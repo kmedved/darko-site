@@ -1,30 +1,30 @@
 {
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "players": [
     {
-      "nba_id": 1629029,
-      "name": "Luka Doncic",
-      "reason": "Shoved by fan after Lakers NBA Cup elimination"
+      "nba_id": 1642276,
+      "name": "Kel'el Ware",
+      "reason": "Career-high 30 points and 13 rebounds stun Thunder"
     },
     {
-      "nba_id": 1641705,
-      "name": "Victor Wembanyama",
-      "reason": "25 points and 16 rebounds help Spurs rally past Lakers"
+      "nba_id": 1628983,
+      "name": "Shai Gilgeous-Alexander",
+      "reason": "31 points cannot prevent fourth straight Thunder loss"
     },
     {
-      "nba_id": 1642843,
-      "name": "Cooper Flagg",
-      "reason": "34-point all-around display fuels comeback win over Suns"
+      "nba_id": 1630578,
+      "name": "Alperen Sengun",
+      "reason": "Leads Rockets with 21 points in 38-point Sixers rout"
     },
     {
-      "nba_id": 203507,
-      "name": "Giannis Antetokounmpo",
-      "reason": "Career-high 23 rebounds help Heat eliminate Knicks"
+      "nba_id": 203944,
+      "name": "Julius Randle",
+      "reason": "Scores 28 as Nets hold off Hornets comeback"
     },
     {
-      "nba_id": 2544,
-      "name": "LeBron James",
-      "reason": "Scores 21 as Sixers reach NBA Cup knockout round"
+      "nba_id": 1629632,
+      "name": "Coby White",
+      "reason": "37 points fall short in narrow loss to Nets"
     }
   ]
 }
