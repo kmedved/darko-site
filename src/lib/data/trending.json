@@ -1,30 +1,30 @@
 {
-  "date": "2026-11-29",
+  "date": "2026-11-30",
   "players": [
     {
-      "nba_id": 1642276,
-      "name": "Kel'el Ware",
-      "reason": "Career-high 30 points and 13 rebounds stun Thunder"
+      "nba_id": 1641705,
+      "name": "Victor Wembanyama",
+      "reason": "40 points, 10 rebounds and seven blocks overwhelm Celtics"
     },
     {
-      "nba_id": 1628983,
-      "name": "Shai Gilgeous-Alexander",
-      "reason": "31 points cannot prevent fourth straight Thunder loss"
+      "nba_id": 203507,
+      "name": "Giannis Antetokounmpo",
+      "reason": "Sets Heat bench-scoring record with 36 against Cavaliers"
     },
     {
-      "nba_id": 1630578,
-      "name": "Alperen Sengun",
-      "reason": "Leads Rockets with 21 points in 38-point Sixers rout"
+      "nba_id": 1629630,
+      "name": "Ja Morant",
+      "reason": "Returns from month-long absence with 24 points and 10 assists"
     },
     {
-      "nba_id": 203944,
-      "name": "Julius Randle",
-      "reason": "Scores 28 as Nets hold off Hornets comeback"
+      "nba_id": 1630567,
+      "name": "Scottie Barnes",
+      "reason": "Matches career high with 41 points in Nuggets win"
     },
     {
-      "nba_id": 1629632,
-      "name": "Coby White",
-      "reason": "37 points fall short in narrow loss to Nets"
+      "nba_id": 1630611,
+      "name": "Gui Santos",
+      "reason": "Buzzer-beating layup lifts Warriors past Clippers"
     }
   ]
 }
