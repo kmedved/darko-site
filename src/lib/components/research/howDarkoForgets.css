@@ -1,0 +1,527 @@
+/* How DARKO Forgets: the essay's stylesheet, scoped to .hdf.
+   Its palette maps onto the site's theme tokens, so all four themes work; only the few colors that
+   need a per-theme contrast tweak are set again for the light themes below. The serif body face,
+   Newsreader, is self-hosted in /fonts/newsreader. Generated from the essay's standalone build;
+   edit here. */
+
+/* Newsreader (SIL Open Font License, static/fonts/newsreader/OFL.txt): variable weight 200-800 and
+   optical size 6-72, roman and italic, Latin and Latin Extended. */
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader/newsreader-latin.woff2') format('woff2');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: normal;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader/newsreader-latin-ext.woff2') format('woff2');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: italic;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader/newsreader-italic-latin.woff2') format('woff2');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: 'Newsreader';
+	font-style: italic;
+	font-weight: 200 800;
+	font-display: swap;
+	src: url('/fonts/newsreader/newsreader-italic-latin-ext.woff2') format('woff2');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+.hdf {
+	--paper: var(--bg);
+	--paper-2: var(--bg-elevated);
+	--surface: var(--bg-surface);
+	--ink: var(--text);
+	--ink-2: var(--text-secondary);
+	--ink-3: var(--text-muted);
+	--rule: var(--border);
+	--grid: var(--border-subtle);
+	--signal: var(--offense);
+	--signal-deep: color-mix(in srgb, var(--offense) 72%, #ffffff);
+	--signal-wash: color-mix(in srgb, var(--offense) 16%, transparent);
+	--cool: var(--defense);
+	--cool-wash: color-mix(in srgb, var(--defense) 16%, transparent);
+	--noise: var(--graphic-muted);
+	--noise-soft: color-mix(in srgb, var(--graphic-muted) 45%, var(--bg-surface));
+	--canzhi: var(--defense);
+	--kostya: var(--offense);
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
+	--font-body: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+	--measure: 37rem;
+	--wide: 70rem;
+	--rail-h: 2.6rem;
+}
+
+:root[data-theme='light'] .hdf,
+:root[data-theme='white'] .hdf {
+	--signal-deep: color-mix(in srgb, var(--offense) 75%, #000000);
+	--noise-soft: color-mix(in srgb, var(--graphic-muted) 38%, var(--bg-surface));
+	--shadow: 0 1px 2px rgba(11, 18, 32, 0.06), 0 8px 28px rgba(11, 18, 32, 0.07);
+}
+
+/* Anchors land below the site's nav and the episode rail. */
+.hdf [id] {
+	scroll-margin-top: calc(var(--nav-sticky-offset) + var(--rail-h) + 1rem);
+}
+
+
+/* Layout: one reading column of Newsreader text (~37rem); figures break out to a wide measure
+   (~70rem); a slim sticky episode rail maps every section to its minute in the 2:21:33 talk.
+   Visual motif: grey dots are evidence, the orange line is belief. */
+
+.hdf * { box-sizing: border-box; }
+.hdf {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1.2rem;
+  line-height: 1.62;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.hdf ::selection { background: var(--signal-wash); }
+.hdf a { color: inherit; text-decoration-line: underline; text-decoration-color: color-mix(in srgb, var(--signal) 70%, transparent); text-decoration-thickness: 0.08em; text-underline-offset: 0.18em; }
+.hdf a:hover { color: inherit; text-decoration-color: var(--signal); }
+.hdf :focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 3px; }
+
+/* ── Episode rail ───────────────────────────────────────── */
+.hdf .rail {
+  position: sticky;
+  top: var(--nav-sticky-offset);
+  z-index: 40;
+  height: var(--rail-h);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.hdf .rail-show { white-space: nowrap; }
+.hdf .rail-show b { color: var(--ink); font-weight: 500; }
+.hdf .rail-track { position: relative; height: 100%; cursor: pointer; }
+.hdf .rail-track svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hdf .rail-now { white-space: nowrap; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); text-align: right; }
+.hdf .rail-now .t { color: var(--ink); }
+@media (max-width: 720px) {
+  .hdf .rail { grid-template-columns: minmax(0, 1fr) auto; }
+  .hdf .rail-show { display: none; }
+  .hdf .rail-now { max-width: 9.5rem; }
+}
+
+/* ── Page frame ─────────────────────────────────────────── */
+.hdf .page { padding-inline: 16px; padding-block: 0 5rem; }
+.hdf .measure { max-width: var(--measure); margin-inline: auto; }
+.hdf .wide { max-width: var(--wide); margin-inline: auto; }
+.hdf .prose > * { max-width: var(--measure); margin-inline: auto; }
+.hdf .prose > .wide, .hdf .prose > figure.wide, .hdf .prose > .full { max-width: var(--wide); }
+.hdf .prose > .full { max-width: none; }
+.hdf p { margin: 0 0 1.15em; text-wrap: pretty; }
+.hdf strong { font-weight: 600; }
+.hdf em { font-style: italic; }
+.hdf .small { font-size: 0.95rem; color: var(--ink-2); }
+.hdf .mono { font-family: var(--font-mono); font-size: 0.86em; letter-spacing: 0.01em; }
+.hdf .nums { font-variant-numeric: tabular-nums; }
+
+/* ── Hero ───────────────────────────────────────────────── */
+.hdf .hero { padding-block: clamp(2rem, 6vw, 4.5rem) 1rem; }
+.hdf .hero-grid { max-width: var(--wide); margin-inline: auto; display: grid; gap: clamp(1.5rem, 3vw, 2.5rem); }
+.hdf .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  align-items: center;
+}
+.hdf .eyebrow .dot { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--signal); display: inline-block; }
+.hdf h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 125%;
+  font-size: clamp(2.9rem, 9.2vw, 7.4rem);
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  margin: 0.25em 0 0.3em;
+  text-wrap: balance;
+}
+.hdf h1 .o { color: var(--signal); }
+.hdf .dek {
+  font-family: var(--font-body);
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  line-height: 1.42;
+  color: var(--ink-2);
+  max-width: 44rem;
+  margin: 0;
+  font-weight: 400;
+  text-wrap: pretty;
+}
+.hdf .byline { margin-top: 1.2rem; font-family: var(--font-display); font-size: 0.92rem; color: var(--ink-3); }
+.hdf .byline a { color: var(--ink-2); }
+
+/* ── Section heads ──────────────────────────────────────── */
+.hdf .act {
+  max-width: var(--wide);
+  margin: clamp(4rem, 9vw, 7rem) auto 0;
+  padding-top: 1.1rem;
+  border-top: 2px solid var(--ink);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.3rem 1.2rem;
+  align-items: baseline;
+}
+.hdf .act-num { font-family: var(--font-display); font-weight: 900; font-stretch: 125%; font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 0.85; color: var(--signal); }
+.hdf .act-title { font-family: var(--font-display); font-weight: 800; font-stretch: 112%; font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.05; text-transform: uppercase; letter-spacing: -0.005em; margin: 0; }
+.hdf .act-sub { grid-column: 2; font-size: 1.05rem; color: var(--ink-2); margin: 0.2rem 0 0; font-style: italic; }
+
+.hdf .sec { margin-top: clamp(3.2rem, 7vw, 5rem); }
+.hdf .sec-head { max-width: var(--measure); margin: 0 auto 1.4rem; }
+.hdf .stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 0.7rem;
+}
+.hdf .stamp .play {
+  width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  background: var(--ink); color: var(--paper);
+  font-size: 0.55rem; padding-left: 0.1rem;
+}
+.hdf .stamp a { text-decoration: none; color: inherit; display: inline-flex; gap: 0.5rem; align-items: center; }
+.hdf .stamp a:hover .play { background: var(--signal); }
+.hdf h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 108%;
+  font-size: clamp(1.85rem, 4.2vw, 2.85rem);
+  line-height: 1.04;
+  letter-spacing: -0.012em;
+  margin: 0;
+  text-wrap: balance;
+}
+.hdf h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
+  margin: 2.2rem auto 0.6rem;
+  text-wrap: balance;
+}
+
+.hdf .lead::first-letter {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 125%;
+  float: left;
+  font-size: 4.3em;
+  line-height: 0.82;
+  margin: 0.06em 0.1em 0 0;
+  color: var(--signal);
+}
+
+/* ── Sidenotes ──────────────────────────────────────────── */
+.hdf .note {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+  border-left: 2px solid var(--rule);
+  padding: 0.1rem 0 0.1rem 0.85rem;
+  margin: -0.4rem auto 1.2rem;
+}
+.hdf .note b { color: var(--ink); font-weight: 600; }
+@media (min-width: 1240px) {
+  /* Float into the right margin of the centered text column: the section is full width, so the
+     margin is computed from the gap between the column and the section edge. */
+  .hdf .note {
+    float: right;
+    clear: right;
+    width: 15.5rem;
+    margin: 0.25rem calc((100% - var(--measure)) / 2 - 17.5rem) 1rem 1.5rem;
+    border-left: 0;
+    border-top: 2px solid var(--signal);
+    padding: 0.55rem 0 0;
+  }
+}
+
+/* ── Figures ────────────────────────────────────────────── */
+.hdf figure { margin: 2.4rem auto 2.6rem; }
+.hdf .fig { max-width: var(--wide); }
+.hdf .fig.mid { max-width: 52rem; }
+.hdf .fig-head { max-width: var(--wide); margin: 0 0 0.9rem; display: grid; gap: 0.25rem; }
+.hdf .fig.mid .fig-head { max-width: 52rem; }
+.hdf .fig-kicker { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--signal-deep); }
+.hdf .fig-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.1rem, 2vw, 1.3rem); line-height: 1.25; color: var(--ink); margin: 0; text-wrap: balance; }
+.hdf .fig-sub { font-family: var(--font-display); font-size: 0.95rem; line-height: 1.45; color: var(--ink-2); margin: 0; max-width: 46rem; }
+.hdf .panel {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: clamp(0.9rem, 2.2vw, 1.4rem);
+  box-shadow: var(--shadow);
+}
+.hdf .chart { position: relative; width: 100%; min-width: 0; }
+.hdf .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.hdf figcaption, .hdf .source {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+  margin-top: 0.75rem;
+  max-width: 52rem;
+}
+.hdf figcaption b { color: var(--ink-2); font-weight: 600; }
+.hdf .readout {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+  min-height: 2.9em;
+  margin-top: 0.55rem;
+}
+.hdf .readout b { color: var(--ink); font-weight: 650; }
+.hdf .readout .hl { color: var(--signal-deep); font-weight: 650; }
+.hdf .split { display: grid; gap: 1.2rem 2rem; }
+@media (min-width: 900px) { .hdf .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .hdf .split.r2 { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+
+/* Controls */
+.hdf .controls { display: flex; flex-wrap: wrap; gap: 0.8rem 1.6rem; align-items: center; margin: 0 0 0.8rem; }
+.hdf .control { display: grid; gap: 0.25rem; min-width: min(15rem, 100%); flex: 1 1 14rem; }
+.hdf .control label, .hdf .control .lab { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); display: flex; justify-content: space-between; gap: 0.5rem; }
+.hdf .control label output, .hdf .control .lab output { color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 0.8rem; }
+.hdf input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 1.6rem; background: transparent; cursor: pointer; margin: 0; }
+.hdf input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--signal) var(--fill, 50%), var(--rule) var(--fill, 50%)); }
+.hdf input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule); }
+.hdf input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--signal); }
+.hdf input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--surface); border: 3px solid var(--signal); margin-top: -0.43rem; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+.hdf input[type="range"]::-moz-range-thumb { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--surface); border: 3px solid var(--signal); box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+.hdf input[type="range"].cool::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--cool) var(--fill, 50%), var(--rule) var(--fill, 50%)); }
+.hdf input[type="range"].cool::-webkit-slider-thumb { border-color: var(--cool); }
+.hdf input[type="range"].cool::-moz-range-progress { background: var(--cool); }
+.hdf input[type="range"].cool::-moz-range-thumb { border-color: var(--cool); }
+.hdf .seg { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
+.hdf .seg button, .hdf .hdf-btn {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 0.38rem 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.hdf .seg button:hover, .hdf .hdf-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+.hdf .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.hdf .hdf-btn.primary { background: var(--signal); border-color: var(--signal); color: #fff; }
+.hdf .hdf-btn.primary:hover { filter: brightness(1.06); color: #fff; }
+.hdf .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+
+/* Chart chrome (SVG) */
+.hdf .axis text, .hdf .tick text { fill: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+.hdf .axis path, .hdf .axis line { stroke: var(--rule); }
+.hdf .axis .domain { display: none; }
+.hdf .grid line { stroke: var(--grid); stroke-width: 1; }
+.hdf .baseline { stroke: var(--ink-3); stroke-width: 1; }
+.hdf .lbl { fill: var(--ink-2); font-family: var(--font-display); font-size: 12px; }
+.hdf .lbl-strong { fill: var(--ink); font-family: var(--font-display); font-size: 12.5px; font-weight: 650; }
+.hdf .lbl-mono { fill: var(--ink-3); font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.04em; }
+.hdf .lbl-halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.hdf .ann-line { stroke: var(--ink-3); stroke-width: 1; fill: none; }
+.hdf .noise-dot { fill: var(--noise); }
+.hdf .signal-line { fill: none; stroke: var(--signal); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.hdf .truth-line { fill: none; stroke: var(--cool); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hdf .band { fill: var(--signal-wash); }
+.hdf .cool-band { fill: var(--cool-wash); }
+.hdf .mark-ring { stroke: var(--surface); stroke-width: 2; }
+
+.hdf .tip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 0.5rem 0.65rem;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  min-width: 8rem;
+  max-width: 16rem;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.12s, transform 0.12s;
+}
+.hdf .tip.on { opacity: 1; transform: none; }
+.hdf .tip .v { font-weight: 700; font-size: 0.95rem; }
+.hdf .tip .k { color: var(--ink-3); font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.hdf .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; font-family: var(--font-display); font-size: 0.82rem; color: var(--ink-2); margin: 0.2rem 0 0.6rem; }
+.hdf .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.hdf .key-line { width: 1.2rem; height: 0; border-top: 2.5px solid currentColor; display: inline-block; }
+.hdf .key-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: currentColor; display: inline-block; }
+.hdf .key-band { width: 1.1rem; height: 0.7rem; border-radius: 2px; background: currentColor; opacity: 0.25; display: inline-block; }
+.hdf .c-signal { color: var(--signal); }
+.hdf .c-cool { color: var(--cool); }
+.hdf .c-aqua { color: var(--aqua); }
+.hdf .c-noise { color: var(--noise); }
+.hdf .c-ink { color: var(--ink); }
+
+.hdf details.table-view { margin-top: 0.7rem; font-family: var(--font-display); font-size: 0.82rem; color: var(--ink-3); }
+.hdf details.table-view summary { cursor: pointer; width: max-content; }
+.hdf details.table-view .tv { overflow-x: auto; margin-top: 0.5rem; }
+.hdf .tv table { border-collapse: collapse; font-size: 0.8rem; min-width: 22rem; }
+.hdf .tv th, .hdf .tv td { padding: 0.25rem 0.7rem 0.25rem 0; text-align: left; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.hdf .tv th { color: var(--ink-3); font-weight: 600; }
+
+/* ── Exchange (the two voices) ──────────────────────────── */
+.hdf .exchange {
+  max-width: 52rem;
+  margin: 2.2rem auto 2.4rem;
+  display: grid;
+  gap: 1rem 1.6rem;
+}
+@media (min-width: 820px) { .hdf .exchange { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.hdf .voice { padding: 1rem 1.1rem 1.05rem; border-radius: 12px; background: var(--paper-2); position: relative; }
+.hdf .voice .who { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.09em; text-transform: uppercase; display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.45rem; color: var(--ink-2); }
+.hdf .voice .who i { width: 0.55rem; height: 0.55rem; border-radius: 50%; display: inline-block; }
+.hdf .voice.canzhi .who i { background: var(--canzhi); }
+.hdf .voice.kostya .who i { background: var(--kostya); }
+.hdf .voice p { font-size: 1.04rem; line-height: 1.5; margin: 0 0 0.5em; }
+.hdf .voice p:last-child { margin-bottom: 0; }
+.hdf .landed { grid-column: 1 / -1; font-family: var(--font-display); font-size: 0.95rem; line-height: 1.5; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 0.8rem; }
+.hdf .landed b { color: var(--ink); font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.09em; text-transform: uppercase; font-weight: 500; margin-right: 0.4rem; }
+
+/* ── Pull quote (the one quote) ─────────────────────────── */
+.hdf .pull {
+  max-width: 46rem;
+  margin: 2.6rem auto;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-size: clamp(1.7rem, 4vw, 2.6rem);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.hdf .pull::before { content: ""; display: block; width: 3rem; height: 4px; background: var(--signal); margin-bottom: 1rem; }
+.hdf .pull cite { display: block; margin-top: 0.8rem; font-family: var(--font-mono); font-weight: 400; font-stretch: 100%; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-style: normal; }
+
+/* ── Callouts & lists ───────────────────────────────────── */
+.hdf .aside-card {
+  max-width: 46rem;
+  margin: 2rem auto;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 1.2rem 1.3rem 1.25rem;
+  background: var(--surface);
+}
+.hdf .aside-card h4 { margin: 0 0 0.5rem; font-family: var(--font-mono); font-weight: 500; font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--signal-deep); }
+.hdf .aside-card p { font-size: 1.05rem; line-height: 1.55; }
+.hdf .aside-card p:last-child { margin-bottom: 0; }
+.hdf .then-now { display: grid; gap: 0.2rem 0.9rem; grid-template-columns: auto minmax(0, 1fr); font-family: var(--font-display); font-size: 0.92rem; line-height: 1.45; color: var(--ink-2); }
+.hdf .then-now dt { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); padding-top: 0.2rem; }
+.hdf .then-now dd { margin: 0 0 0.5rem; }
+
+.hdf .principles { max-width: var(--wide); margin: 2rem auto; display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
+@media (min-width: 760px) { .hdf .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hdf .principle { background: var(--surface); padding: 1.2rem 1.25rem 1.3rem; display: grid; gap: 0.4rem; align-content: start; }
+.hdf .principle .n { font-family: var(--font-display); font-weight: 900; font-stretch: 125%; color: var(--signal); font-size: 1.4rem; line-height: 1; }
+.hdf .principle h4 { margin: 0; font-family: var(--font-display); font-weight: 750; font-size: 1.1rem; line-height: 1.25; }
+.hdf .principle p { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--ink-2); }
+.hdf .principle a.back { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); text-decoration: none; }
+.hdf .principle a.back:hover { color: var(--signal-deep); }
+
+.hdf .toc { max-width: var(--wide); margin: 2.6rem auto 0; display: grid; gap: 0.2rem 2rem; font-family: var(--font-display); }
+@media (min-width: 760px) { .hdf .toc { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); } }
+.hdf .toc a { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--grid); text-decoration: none; color: var(--ink-2); font-size: 0.9rem; line-height: 1.3; }
+.hdf .toc a:hover { color: var(--ink); }
+.hdf .toc a .t { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); padding-top: 0.12rem; }
+
+.hdf .sources { max-width: var(--measure); margin: 0 auto; font-family: var(--font-display); font-size: 0.86rem; line-height: 1.5; color: var(--ink-2); }
+.hdf .sources li { margin-bottom: 0.45rem; }
+.hdf .sources ol, .hdf .sources ul { padding-left: 1.2rem; }
+.hdf footer.colophon { max-width: var(--measure); margin: 4rem auto 0; padding-top: 1.4rem; border-top: 2px solid var(--ink); font-family: var(--font-display); font-size: 0.85rem; color: var(--ink-3); line-height: 1.55; }
+
+/* Illustration helpers */
+.hdf .illo { display: block; width: 100%; height: auto; }
+.hdf .illo .ink { stroke: var(--ink); }
+.hdf .illo .ink-fill { fill: var(--ink); }
+.hdf .illo .paper-fill { fill: var(--surface); }
+.hdf .illo .soft-fill { fill: var(--paper-2); }
+.hdf .illo .rule-stroke { stroke: var(--rule); }
+.hdf .illo .signal-fill { fill: var(--signal); }
+.hdf .illo .signal-stroke { stroke: var(--signal); }
+.hdf .illo .cool-fill { fill: var(--cool); }
+.hdf .illo .cool-stroke { stroke: var(--cool); }
+.hdf .illo .noise-fill { fill: var(--noise); }
+.hdf :where(.illo) text { font-family: var(--font-mono); fill: var(--ink-2); }
+
+.hdf .byline-row { display: flex; align-items: center; gap: 0.9rem; margin-top: 1.2rem; }
+.hdf .byline-row .byline { margin: 0; }
+.hdf .logo-badge { width: 4.4rem; height: auto; flex: none; border-radius: 10px; background: #fff; padding: 0.25rem; border: 1px solid var(--rule); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hdf *, .hdf *::before, .hdf *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* Photographs */
+.hdf .note.photo-note img { display: block; width: 100%; max-width: 16rem; height: auto; border-radius: 6px; margin: 0 0 0.6rem; background: var(--paper-2); }
+.hdf .note.wide-photo img { max-width: 24rem; }
+.hdf .note .credit { display: block; margin-top: 0.4rem; font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); line-height: 1.45; }
+@media (min-width: 1240px) { .hdf .note.photo-note img, .hdf .note.wide-photo img { max-width: none; } }
+.hdf .photo-plate .plate { display: grid; gap: 1.2rem; }
+@media (min-width: 760px) { .hdf .photo-plate .plate { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.hdf .plate-item img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--paper-2); }
+.hdf .plate-item .figcap { margin: 0.6rem 0 0; font-family: var(--font-display); font-size: 0.86rem; line-height: 1.45; color: var(--ink-2); }
+.hdf .plate-item .figcap b { color: var(--ink); font-weight: 650; }
+
+/* Margin notes never collide with wide blocks or leak into the next section */
+.hdf .sec { display: flow-root; }
+@media (min-width: 1240px) {
+  .hdf .prose > figure, .hdf .prose > .exchange, .hdf .prose > .aside-card, .hdf .prose > .pull, .hdf .prose > h3 { clear: both; }
+}
+.hdf .note.wide-photo img { aspect-ratio: 4 / 3; object-fit: cover; }
+.hdf .note.portrait-photo img { aspect-ratio: 1 / 1; object-fit: cover; object-position: 50% 28%; }
+
+@media (min-width: 760px) { .hdf .photo-plate .plate.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+

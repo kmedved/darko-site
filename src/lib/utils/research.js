@@ -2,6 +2,14 @@
 // src/routes/research/<slug>/ and its Markdown in src/lib/content/research/<slug>.md.
 export const RESEARCH_POSTS = [
 	{
+		slug: 'how-darko-forgets',
+		title: 'How DARKO Forgets',
+		date: '2026-12-10',
+		dateLabel: 'December 10, 2026',
+		summary:
+			'A visual companion to Sports on Paper episode 8, rebuilt with interactive figures: how DARKO decides how much the past should count, stat by stat, and what that teaches about learning from noisy data.'
+	},
+	{
 		slug: 'on-descriptive-metrics',
 		title: 'On Descriptive Metrics',
 		date: '2026-11-20',
