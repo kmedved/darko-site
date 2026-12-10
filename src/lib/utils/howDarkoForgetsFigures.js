@@ -57,6 +57,9 @@ function makeRng(seed) {
 }
 
 const fmt = {
+	ord: (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'),
+	ordWord: (n) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] ?? fmt.ord(n),
+	month: (d) => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
 	pct: (v, d = 1) => (v == null || !isFinite(v) ? '–' : (v * 100).toFixed(d) + '%'),
 	num: (v, d = 1) => (v == null || !isFinite(v) ? '–' : (+v).toFixed(d)),
 	signed: (v, d = 1) => (v == null || !isFinite(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d)),
@@ -1325,7 +1328,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#hca-title', root).textContent = 'Home-court advantage had been fading, then crowds vanished';
 		$('#hca-sub', root).textContent = 'Average home margin in regular-season games, in points. In 2020–21, games without fans and games with them are shown separately.';
-		$('#hca-cap', root).textContent = 'Official final scores where available, otherwise possession data; tied or incomplete games excluded. 2020–21 attendance split: 576 games with no fans, 504 with some. Bubble: the 2020 playoffs near Orlando.';
+		$('#hca-cap', root).textContent = 'Official final scores; tied or incomplete games excluded. 2020–21 attendance split: 576 games with no fans, 504 with some. Bubble: the 2020 playoffs near Orlando.';
 		const draw = (w) => {
 			const rows = D.rs;
 			const h = w < 520 ? 260 : 300;
@@ -1375,7 +1378,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#ft-title', root).textContent = 'Free throws fell off a cliff in October 2021, then climbed back';
 		$('#ft-sub', root).textContent = 'League free-throw attempts per 100 field-goal attempts, by month, regular season.';
-		$('#ft-cap', root).textContent = 'League rates from NBA possession data; player rates from NBA box scores (2019–20 covers about 75% of games). "First month" is each player\'s first 30 days of 2021–22.';
+		$('#ft-cap', root).textContent = 'League and player rates from NBA box scores, regular season. "First month" is each player\'s first 30 days of 2021–22.';
 		const months = D.months.filter((d) => d.g >= 20);
 		const parse = (s) => new Date(s + '-15T12:00:00');
 		const draw = (w) => {
@@ -1464,7 +1467,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#runs-title', root).textContent = "The forecast's misses in each season's first 39 nights";
 		$('#runs-sub', root).textContent = "A simple forecaster predicts each night's league free-throw rate from all earlier games. Orange marks a night it guessed too high; blue, too low.";
-		$('#runs-cap', root).textContent = 'Forecast: exponentially weighted league FTA per 100 FGA with a 40-game-night half-life, carried across seasons. Early-season rates usually run a little above the previous spring, so ordinary seasons lean blue. ' + 'NBA possession data.';
+		$('#runs-cap', root).textContent = 'Forecast: exponentially weighted league FTA per 100 FGA with a 40-game-night half-life, carried across seasons. Early-season rates usually run a little above the previous spring, so ordinary seasons lean blue. ' + 'NBA box scores.';
 		const seqs = D.seqs;
 		const draw = (w) => {
 			const rowH = 30;
@@ -1721,7 +1724,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#pre-title', root).textContent = 'Preseason net rating against the regular season that followed';
 		$('#pre-sub', root).textContent = 'Each dot is a team-season, 2020–21 through 2025–26. The 2021–22 Bulls and Blazers are highlighted.';
-		$('#pre-cap', root).textContent = 'Preseason games between NBA teams only (2 to 6 per team), from the NBA’s public box scores; net rating estimated from box-score possessions. 2019–20 preseason box scores were not available.';
+		$('#pre-cap', root).textContent = 'Preseason games between NBA teams only (2 to 6 per team), from NBA.com’s preseason game logs and live box scores. Preseason net rating is estimated from box-score possessions; regular-season net rating uses play-by-play possessions.';
 		const pts = D.points;
 		const hl = new Set(D.hl.map((p) => p.season + p.team));
 		const draw = (w) => {
@@ -1764,7 +1767,7 @@ function registerFigures() {
 		let view = 'raw';
 		$('#surv-title', root).textContent = 'Average the players who are still around and aging looks gentle. Follow the same players and it doesn’t.';
 		$('#surv-sub', root).textContent = 'DPM by age, three ways, from every NBA season since 1997–98.';
-		$('#surv-cap', root).textContent = 'DPM values are retrospective: today’s model replayed through history, not ratings published at the time. “Same players” uses the delta method (each player’s change from one season to the next, weighted by games), chained from age 19. Survival: players whose DPM at 25 was in each band, share still playing at 30, 33 and 36 (debuts 1997–98 to 2015–16).';
+		$('#surv-cap', root).textContent = 'DPM values are retrospective: today’s model replayed through history, not ratings published at the time. “Same players” uses the delta method (each player’s change from one season to the next, weighted by games), chained from age 19. Survival: players whose DPM at 25 was in each band, share still playing at 30, 33 and 36 (players who were 25 in 1997–98 or later and old enough to reach each age by 2024–25).';
 		const tiers = ['< -2', '-2 to 0', '0 to 2', '> 2'];
 		const tierColor = { '< -2': 'var(--noise)', '-2 to 0': 'var(--cool)', '0 to 2': 'var(--aqua)', '> 2': 'var(--signal)' };
 		const draw = (w) => {
@@ -1803,7 +1806,7 @@ function registerFigures() {
 				.attr('fill', view === 'raw' ? 'var(--signal)' : 'var(--noise-soft)').attr('opacity', 0.85).attr('stroke', 'var(--surface)').attr('stroke-width', 1.2)
 				.on('pointerenter', (ev, d) => { const [px, py] = d3.pointer(ev, el); tip.show([{ cls: 'k', text: 'Age ' + d.a }, { cls: 'v', text: 'Average DPM ' + fmt.signed(d.v, 2) }, { text: fmt.int(d.n) + ' player-seasons' }], px, py); })
 				.on('pointerleave', () => tip.hide());
-			g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', w < 560 ? x(38) : x(38) + 8).attr('text-anchor', w < 560 ? 'end' : 'start').attr('y', y(raw[raw.length - 1].v) + (w < 560 ? -12 : 0)).attr('dy', '0.33em').text('everyone still playing');
+			g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', x(38)).attr('text-anchor', 'end').attr('y', y(raw[raw.length - 1].v) + 18).attr('dy', '0.33em').text('everyone still playing');
 			if (view === 'delta') {
 				g.append('path').attr('d', line(curve)).attr('fill', 'none').attr('stroke', 'var(--cool)').attr('stroke-width', 2.8);
 				g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', w < 560 ? x(36) : x(37.5) + 8).attr('text-anchor', w < 560 ? 'end' : 'start').attr('y', y(D.curve[D.curve.length - 2])).attr('dy', '0.33em').text('same players');
@@ -1814,10 +1817,11 @@ function registerFigures() {
 		const describe = () => {
 			const raw36 = D.avg[D.ages.indexOf(36)], raw29 = D.avg[D.ages.indexOf(29)];
 			const c36 = D.curve[D.curve_ages.indexOf(36)];
+			const sv = (tier, age) => D.survival.find((r) => r.tier === tier && r.age === age)?.p_still_playing;
 			const txt = {
 				raw: `Averaged over whoever is still playing, DPM looks nearly flat from 29 to 36 (${fmt.signed(raw29, 1)} to ${fmt.signed(raw36, 1)}). But the sample shrinks from ${fmt.int(D.players[D.ages.indexOf(29)])} player-seasons at 29 to ${fmt.int(D.players[D.ages.indexOf(36)])} at 36, and the ones who remain are the ones who were good enough to stay.`,
-				delta: `Follow the same players from one season to the next and the picture changes: DPM peaks at <b>${D.peak}</b>, and by 36 the typical player has lost <span class="hl">${fmt.num(Math.abs(c36), 1)} points</span> from that peak. Offense peaks at ${D.o_peak}; defense, oddly, at ${D.d_peak}.`,
-				survival: 'Survival depends heavily on quality. Of players who were below −2 at 25, about a quarter were still in the league at 30 and almost none at 36. Of those above +2, two-thirds lasted to 36. Modeling who survives separately from how players age is what lets an aging curve be honest.'
+				delta: `Follow the same players from one season to the next and the picture changes: DPM peaks at <b>${D.peak}</b>, and by 36 the typical player has lost <span class="hl">${fmt.num(Math.abs(c36), 1)} points</span> from that peak. Offense peaks at ${D.o_peak}; defense at ${D.d_peak}.`,
+				survival: `Survival depends heavily on quality. Of players who were below −2 at 25, ${fmt.pct(sv('< -2', 30), 0)} were still in the league at 30 and ${fmt.pct(sv('< -2', 36), 0)} at 36. Of those above +2, ${fmt.pct(sv('> 2', 36), 0)} lasted to 36. Modeling who survives separately from how players age is what lets an aging curve be honest.`
 			};
 			readout.innerHTML = txt[view];
 		};
@@ -1936,7 +1940,11 @@ function registerFigures() {
 			}).on('pointerleave', () => tip.hide());
 		};
 		responsive(el, draw);
-		readout.innerHTML = `Replayed with today's model, Durant's rating slides from ${fmt.signed(S.dpm_pregame_last_game_before_gap, 1)} to ${fmt.signed(S.dpm_pregame_first_game_back, 1)} during the absence, then recovers within a point after <span class="hl">${S.appearances_back_until_within_1pt} games</span>. Durant finished 2020–21 at ${fmt.signed(S.dpm_end_2020_21_regular_season, 1)}, scoring ${S.box_2020_21_regular_season.pts36} points per 36 minutes on ${fmt.pct(S.box_2020_21_regular_season.ts, 1)} true shooting. The version DARKO ran in 2021 took much longer to come around.`;
+		const before = S.dpm_pregame_last_game_before_gap, back = S.dpm_pregame_first_game_back;
+		const absence = before - back < 1
+			? `Replayed with today's model, Durant barely moves: ${fmt.signed(before, 1)} before the injury and <span class="hl">${fmt.signed(back, 1)}</span> in the first game back, ${S.days_between_games} days later.`
+			: `Replayed with today's model, Durant's rating slides from ${fmt.signed(before, 1)} to ${fmt.signed(back, 1)} during the absence, then recovers within a point after <span class="hl">${S.appearances_back_until_within_1pt} games</span>.`;
+		readout.innerHTML = `${absence} Durant finished 2020–21 at ${fmt.signed(S.dpm_end_2020_21_regular_season, 1)}, scoring ${S.box_2020_21_regular_season.pts36} points per 36 minutes on ${fmt.pct(S.box_2020_21_regular_season.ts, 1)} true shooting. The version DARKO ran in 2021 had Durant near +2 and took much longer to come around.`;
 	});
 
 	viz('coach', () => {
@@ -2111,7 +2119,7 @@ function registerFigures() {
 						.on('pointerenter', (ev) => { const [px, py] = d3.pointer(ev, el); tip.show([{ cls: 'k', text: `${p.name}: ${kd.label}` }, { cls: 'v', text: fmt.pct(mk.v, 1) }].concat(mk.n ? [{ text: `${mk.n} attempts` }] : []), px, py); })
 						.on('pointerleave', () => tip.hide());
 				});
-				if (!(after && after.fg3a > 0)) g.append('text').attr('class', 'dyn lbl-mono').attr('x', x(0.442)).attr('y', -14).attr('text-anchor', 'middle').text('never played again after Jan. 19');
+				if (!(after && after.fg3a > 0)) g.append('text').attr('class', 'dyn lbl-mono').attr('x', x(0.442)).attr('y', -14).attr('text-anchor', 'middle').text('never played again after Jan. 16');
 				if (p.name.includes('Curry')) {
 					g.append('rect').attr('class', 'dyn').attr('x', x(0.48)).attr('width', x(0.50) - x(0.48)).attr('y', -6).attr('height', 12).attr('rx', 6).attr('fill', 'var(--cool-wash)').attr('stroke', 'var(--cool)').attr('stroke-width', 1.2);
 					g.append('text').attr('class', 'dyn lbl-mono').attr('x', x(0.49)).attr('y', -12).attr('text-anchor', 'middle').text('DRIP at times');
@@ -2275,15 +2283,18 @@ function registerFigures() {
 		const rows = D.rows.map((r) => ({ t: dateOf(r[0]), dpm: r[1], o: r[2], dd: r[3], age: r[4], played: r[5], phase: r[6] }));
 		const episode = new Date(D.episode + 'T12:00:00');
 		const H = D.headline;
-		$('#sengun-sub', root).textContent = 'Pregame DPM before every game, from the debut through the 2025–26 season. Dots are games played.';
+		const zero = rows.find((r) => r.played && r.dpm >= 0);
+		const endRow = rows.filter((r) => r.t < new Date('2026-07-01T12:00:00')).at(-1);
+		$('#sengun-sub', root).textContent = `Pregame DPM before every game, from the debut through ${fmt.date(rows[rows.length - 1].t)}. Dots are games played.`;
 		$('#sengun-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, not ratings published at the time. DARKO's projected peak value, which I cited on the episode, is a separate long-range model and is not shown.";
 		const draw = (w) => {
 			const h = w < 520 ? 260 : 300, m = { t: 22, r: 18, b: 30, l: 38 };
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', "Alperen Şengün's DPM from 2021 to 2026");
 			const x = d3.scaleTime().domain(d3.extent(rows, (r) => r.t)).range([m.l, w - m.r]);
-			const y = d3.scaleLinear().domain([-3.5, 3.5]).range([h - m.b, m.t]);
-			gridY(svg, y, m, w, [-3, -2, -1, 0, 1, 2, 3], (d) => (d > 0 ? '+' : '') + d);
+			const [lo, hi] = d3.extent(rows, (r) => r.dpm);
+			const y = d3.scaleLinear().domain([Math.min(-3.5, Math.floor(lo) - 0.5), Math.max(3.5, Math.ceil(hi) + 0.5)]).range([h - m.b, m.t]);
+			gridY(svg, y, m, w, d3.range(Math.ceil(y.domain()[0]), Math.floor(y.domain()[1]) + 1), (d) => (d > 0 ? '+' : '') + d);
 			zeroLine(svg, y, m, w);
 			axisX(svg, x, h - m.b, [2022, 2023, 2024, 2025, 2026].map((yy) => new Date(yy + '-01-01T12:00:00')), (d) => d.getFullYear());
 			svg.selectAll('line.ep').data([0]).join('line').attr('class', 'ep').attr('x1', x(episode)).attr('x2', x(episode)).attr('y1', m.t).attr('y2', h - m.b).attr('stroke', 'var(--cool)').attr('stroke-width', 1.5);
@@ -2292,13 +2303,11 @@ function registerFigures() {
 			svg.selectAll('path.signal-line').data([0]).join('path').attr('class', 'signal-line').attr('d', line(rows));
 			svg.selectAll('circle.g').data(rows.filter((r) => r.played)).join('circle').attr('class', 'g').attr('cx', (r) => x(r.t)).attr('cy', (r) => y(r.dpm)).attr('r', 1.9).attr('fill', 'var(--signal)').attr('opacity', 0.6);
 			const epRow = rows.reduce((a, b) => (Math.abs(b.t - episode) < Math.abs(a.t - episode) ? b : a));
-			const last = rows[rows.length - 1];
-			const early = rows.filter((r) => r.t < episode).reduce((a, b) => (b.dpm > a.dpm ? b : a));
 			const marks = [
-				{ r: early, t: `early Dec. 2021: ${fmt.signed(early.dpm, 1)}`, a: 'start', dx: 8, dy: -10 },
-				{ r: epRow, t: `${fmt.signed(H.sengun_jan2022.dpm, 2)} · ${H.sengun_jan2022.rank}th of ${H.sengun_jan2022.of} in the class`, a: 'start', dx: 8, dy: 20 },
-				{ r: last, t: `${fmt.signed(H.sengun_outcome.dpm, 2)} · ${H.sengun_outcome.rank}th`, a: 'end', dx: -8, dy: -12 }
-			];
+				{ r: epRow, t: `${fmt.signed(H.sengun_jan2022.dpm, 2)} · ${fmt.ord(H.sengun_jan2022.rank)} of ${H.sengun_jan2022.of} in the class`, a: 'start', dx: 8, dy: -12 },
+				zero && { r: zero, t: `first above zero: ${fmt.month(zero.t)}`, a: 'start', dx: 8, dy: 20 },
+				endRow && { r: endRow, t: `end of 2025–26: ${fmt.signed(H.sengun_outcome.dpm, 2)} · ${fmt.ord(H.sengun_outcome.rank)}`, a: 'end', dx: -8, dy: 22 }
+			].filter(Boolean);
 			svg.selectAll('g.mk').data(marks).join((e) => { const g = e.append('g').attr('class', 'mk'); g.append('circle'); g.append('text'); return g; }).each(function (mk) {
 				const g = d3.select(this);
 				g.select('circle').attr('cx', x(mk.r.t)).attr('cy', y(mk.r.dpm)).attr('r', 5.5).attr('fill', 'var(--ink)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
@@ -2313,7 +2322,11 @@ function registerFigures() {
 		};
 		responsive(el, draw);
 		const peak = rows.filter((r) => r.t < episode).reduce((a, b) => (b.dpm > a.dpm ? b : a));
-		readout.innerHTML = `Replay the rookie season with today's model and you can see what excited me. Şengün started at ${fmt.signed(rows[0].dpm, 1)}, reached zero within seven games and climbed to <b>${fmt.signed(peak.dpm, 1)}</b> by early December, carried by a defensive rating near ${fmt.signed(peak.dd, 1)}. Then the numbers regressed: on the day of the episode Şengün was at ${fmt.signed(H.sengun_jan2022.dpm, 2)}, seventh of 37 in the class. Five seasons later the rating is <span class="hl">${fmt.signed(H.sengun_outcome.dpm, 2)}</span>, fifth in the class.`;
+		const toZero = zero ? rows.filter((r) => r.played && r.t < zero.t).length : null;
+		const now = rows[rows.length - 1];
+		readout.innerHTML = `Replayed with today's model, the rookie season looks much cooler than the version I described on the show. Şengün started at ${fmt.signed(rows[0].dpm, 1)} and never got above <b>${fmt.signed(peak.dpm, 1)}</b> before the episode; that day the rating was ${fmt.signed(H.sengun_jan2022.dpm, 2)}, ${fmt.ord(H.sengun_jan2022.rank)} of ${H.sengun_jan2022.of} in the class.` +
+			(zero ? ` It took ${toZero} games, until ${fmt.month(zero.t)}, to reach zero.` : '') +
+			` By the end of 2025–26 it was <span class="hl">${fmt.signed(H.sengun_outcome.dpm, 2)}</span>, ${fmt.ordWord(H.sengun_outcome.rank)} in the class, and in ${fmt.month(now.t)} it stands at ${fmt.signed(now.dpm, 1)}.`;
 	});
 
 	viz('class', () => {
@@ -2331,9 +2344,10 @@ function registerFigures() {
 			const h = narrow ? 420 : 460, m = { t: 30, r: narrow ? 104 : 150, b: 16, l: narrow ? 104 : 150 };
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', 'Slope chart of 2021 draft class DPM: January 2022 against 2025-26');
-			const y = d3.scaleLinear().domain([-3.6, 4.2]).range([h - m.b, m.t]);
+			const vals = C.flatMap((c) => [c.jan.dpm, c.outcome]);
+			const y = d3.scaleLinear().domain([Math.min(-3.6, d3.min(vals) - 0.3), Math.max(4.2, d3.max(vals) + 0.3)]).range([h - m.b, m.t]);
 			const xl = m.l, xr = w - m.r;
-			svg.selectAll('text.hd').data([{ x: xl, t: 'January 2022', a: 'middle' }, { x: xr, t: 'Today', a: 'middle' }]).join('text').attr('class', 'hd lbl-mono').attr('x', (d) => d.x).attr('y', 14).attr('text-anchor', (d) => d.a).text((d) => d.t);
+			svg.selectAll('text.hd').data([{ x: xl, t: 'January 2022', a: 'middle' }, { x: xr, t: 'End of 2025–26', a: 'middle' }]).join('text').attr('class', 'hd lbl-mono').attr('x', (d) => d.x).attr('y', 14).attr('text-anchor', (d) => d.a).text((d) => d.t);
 			[xl, xr].forEach((xx, i) => svg.selectAll('line.ax' + i).data([0]).join('line').attr('class', 'ax' + i).attr('x1', xx).attr('x2', xx).attr('y1', m.t - 6).attr('y2', h - m.b).attr('stroke', 'var(--rule)'));
 			const zeroY = y(0);
 			svg.selectAll('line.z').data([0]).join('line').attr('class', 'z').attr('x1', xl).attr('x2', xr).attr('y1', zeroY).attr('y2', zeroY).attr('stroke', 'var(--grid)');
@@ -2377,7 +2391,10 @@ function registerFigures() {
 		};
 		responsive(el, draw);
 		const K = D.headline.correlations;
-		readout.innerHTML = `As a forecast of how the class would turn out, January DPM was barely better than chance: a rank correlation of <span class="hl">${fmt.num(K.spearman_jan2022_dpm_vs_outcome_dpm, 2)}</span> with today's ratings, weaker than draft position (${fmt.num(K.spearman_pick_vs_outcome_dpm, 2)}). Cade Cunningham went from eighth in the class to first; Chris Duarte from second to out of the league. That isn't a flaw in DPM, which measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why I wanted the Turkish league numbers.`;
+		const who = (n) => C.find((c) => c.name === n);
+		const fw = who('Franz Wagner'), cade = who('Cade Cunningham'), sen = who('Alperen Şengün'), duarte = who('Chris Duarte');
+		const jan = K.spearman_jan2022_dpm_vs_outcome_dpm, pick = K.spearman_pick_vs_outcome_dpm;
+		readout.innerHTML = `As a forecast of how the class would turn out, January DPM ${jan > pick ? 'did better than' : 'did no better than'} draft position: a rank correlation of <span class="hl">${fmt.num(jan, 2)}</span> with ratings at the end of 2025–26, against ${fmt.num(pick, 2)} for where players were picked. Franz Wagner was already ${fmt.ordWord(fw.rj)} in January and finished ${fmt.ordWord(fw.ro)}. The misses run both ways: Cade Cunningham climbed from ${fmt.ordWord(cade.rj)} to ${fmt.ordWord(cade.ro)} and Şengün from ${fmt.ordWord(sen.rj)} to ${fmt.ordWord(sen.ro)}, while Chris Duarte went from ${fmt.ordWord(duarte.rj)} to out of the league. DPM measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why I wanted the Turkish league numbers.`;
 		tableView($('details.table-view', root), ['Player', 'Pick', 'Jan 2022 DPM', 'Rank', 'Today', 'Rank'],
 			C.slice().sort((a, b) => a.ro - b.ro).map((c) => [c.name, c.pick || 'undrafted', fmt.signed(c.jan.dpm, 2), c.rj, fmt.signed(c.outcome, 2), c.ro]));
 	});
@@ -2502,7 +2519,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#college-title', root).textContent = 'College teams are three times as far apart as NBA teams';
 		$('#college-sub', root).textContent = `Each dot is a team's net rating in 2021–22, in points per 100 possessions. College ratings are adjusted for opponents.`;
-		$('#college-cap', root).textContent = `NBA: 30 teams, net rating from box scores (spread ±${fmt.num(D.sd.nba, 1)}). College: ${D.ncaa.length} Division I teams, Sports-Reference adjusted net rating (spread ±${fmt.num(D.sd.ncaa, 1)}). Spreads are standard deviations.`;
+		$('#college-cap', root).textContent = `NBA: 30 teams, net rating per 100 possessions (spread ±${fmt.num(D.sd.nba, 1)}). College: ${D.ncaa.length} Division I teams, Sports-Reference adjusted net rating (spread ±${fmt.num(D.sd.ncaa, 1)}). Spreads are standard deviations.`;
 		// deterministic beeswarm: place dots in order of value, nudging vertically to avoid overlap
 		function swarm(vals, x, r, maxRows) {
 			const placed = [];
