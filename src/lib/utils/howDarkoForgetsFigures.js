@@ -2276,7 +2276,7 @@ function registerFigures() {
 		const episode = new Date(D.episode + 'T12:00:00');
 		const H = D.headline;
 		$('#sengun-sub', root).textContent = 'Pregame DPM before every game, from the debut through the 2025–26 season. Dots are games played.';
-		$('#sengun-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, not ratings published at the time. DARKO's projected peak value, which Kostya cited on the episode, is a separate long-range model and is not shown.";
+		$('#sengun-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, not ratings published at the time. DARKO's projected peak value, which I cited on the episode, is a separate long-range model and is not shown.";
 		const draw = (w) => {
 			const h = w < 520 ? 260 : 300, m = { t: 22, r: 18, b: 30, l: 38 };
 			const svg = svgFor(el, w, h);
@@ -2313,7 +2313,7 @@ function registerFigures() {
 		};
 		responsive(el, draw);
 		const peak = rows.filter((r) => r.t < episode).reduce((a, b) => (b.dpm > a.dpm ? b : a));
-		readout.innerHTML = `Replay the rookie season with today's model and you can see what excited Kostya. Şengün started at ${fmt.signed(rows[0].dpm, 1)}, reached zero within seven games and climbed to <b>${fmt.signed(peak.dpm, 1)}</b> by early December, carried by a defensive rating near ${fmt.signed(peak.dd, 1)}. Then the numbers regressed: on the day of the episode Şengün was at ${fmt.signed(H.sengun_jan2022.dpm, 2)}, seventh of 37 in the class. Five seasons later the rating is <span class="hl">${fmt.signed(H.sengun_outcome.dpm, 2)}</span>, fifth in the class.`;
+		readout.innerHTML = `Replay the rookie season with today's model and you can see what excited me. Şengün started at ${fmt.signed(rows[0].dpm, 1)}, reached zero within seven games and climbed to <b>${fmt.signed(peak.dpm, 1)}</b> by early December, carried by a defensive rating near ${fmt.signed(peak.dd, 1)}. Then the numbers regressed: on the day of the episode Şengün was at ${fmt.signed(H.sengun_jan2022.dpm, 2)}, seventh of 37 in the class. Five seasons later the rating is <span class="hl">${fmt.signed(H.sengun_outcome.dpm, 2)}</span>, fifth in the class.`;
 	});
 
 	viz('class', () => {
@@ -2377,7 +2377,7 @@ function registerFigures() {
 		};
 		responsive(el, draw);
 		const K = D.headline.correlations;
-		readout.innerHTML = `As a forecast of how the class would turn out, January DPM was barely better than chance: a rank correlation of <span class="hl">${fmt.num(K.spearman_jan2022_dpm_vs_outcome_dpm, 2)}</span> with today's ratings, weaker than draft position (${fmt.num(K.spearman_pick_vs_outcome_dpm, 2)}). Cade Cunningham went from eighth in the class to first; Chris Duarte from second to out of the league. That isn't a flaw in DPM, which measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why Kostya wanted the Turkish league numbers.`;
+		readout.innerHTML = `As a forecast of how the class would turn out, January DPM was barely better than chance: a rank correlation of <span class="hl">${fmt.num(K.spearman_jan2022_dpm_vs_outcome_dpm, 2)}</span> with today's ratings, weaker than draft position (${fmt.num(K.spearman_pick_vs_outcome_dpm, 2)}). Cade Cunningham went from eighth in the class to first; Chris Duarte from second to out of the league. That isn't a flaw in DPM, which measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why I wanted the Turkish league numbers.`;
 		tableView($('details.table-view', root), ['Player', 'Pick', 'Jan 2022 DPM', 'Rank', 'Today', 'Rank'],
 			C.slice().sort((a, b) => a.ro - b.ro).map((c) => [c.name, c.pick || 'undrafted', fmt.signed(c.jan.dpm, 2), c.rj, fmt.signed(c.outcome, 2), c.ro]));
 	});
@@ -2442,7 +2442,7 @@ function registerFigures() {
 		const epoch = new Date(D.epoch + 'T12:00:00');
 		const dateOf = (d) => new Date(epoch.getTime() + d * 86400000);
 		const episode = new Date('2022-01-26T12:00:00');
-		$('#od-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, so they differ from the numbers quoted on the episode (Kostya cited Morant at about +4 on offense and −2 on defense). Weekly values.";
+		$('#od-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, so they differ from the numbers quoted on the episode (I cited Morant at about +4 on offense and −2 on defense). Weekly values.";
 		const draw = (w) => {
 			const P = D.players.find((p) => p.name === sel);
 			const pts = P.weekly.d.map((d, i) => ({ t: dateOf(d), o: P.weekly.odpm[i], dd: P.weekly.ddpm[i] }));
@@ -2482,8 +2482,8 @@ function registerFigures() {
 				'Ja Morant': 'A primary ball handler whose offense carries a defensive rating below zero.',
 				'Kawhi Leonard': 'Defense peaked before Leonard became a lead scorer; offense rose as the defense settled lower.',
 				'Russell Westbrook': 'The player who broke BPM’s assist-and-rebound interaction.',
-				'Jakob Poeltl': 'One of the hands-up centers Kostya said DARKO grades suspiciously high.',
-				'Isaiah Hartenstein': 'The other center Kostya named as a DARKO favorite.'
+				'Jakob Poeltl': 'One of the hands-up centers I said DARKO grades suspiciously high.',
+				'Isaiah Hartenstein': 'The other center I named as a DARKO favorite.'
 			};
 			readout.innerHTML = `${notes[sel]} On the day of the episode: offense ${fmt.signed(atEp.o, 1)}, defense ${fmt.signed(atEp.dd, 1)}. Peak defense ${fmt.signed(bestD.dd, 1)} (${bestD.t.getFullYear()}); peak offense ${fmt.signed(bestO.o, 1)} (${bestO.t.getFullYear()}).`;
 		};
