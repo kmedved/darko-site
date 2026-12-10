@@ -132,8 +132,21 @@
 @media (max-width: 720px) {
   .hdf .rail { grid-template-columns: minmax(0, 1fr) auto; }
   .hdf .rail-show { display: none; }
-  .hdf .rail-now { max-width: 9.5rem; }
+  /* Phones get the clock alone on load, and a section name only while it fits. */
+  .hdf .rail-now { max-width: min(15rem, 58vw); }
+  .hdf .rail-now .rail-long { display: none; }
 }
+@media (max-width: 380px) {
+  .hdf .rail-now .rail-title { display: none; }
+}
+
+/* While reading, the site nav slides away on scroll-down and returns on scroll-up; the episode rail
+   takes its place at the top. The page sets data-hdf-nav on <html> while it is mounted. */
+:root[data-hdf-nav] .site-nav { transition: transform 0.22s ease, box-shadow 0.22s ease; }
+:root[data-hdf-nav='hidden'] .site-nav { transform: translateY(-100%); box-shadow: none; }
+.hdf .rail { transition: top 0.22s ease; }
+:root[data-hdf-nav='hidden'] .hdf .rail { top: 0; }
+:root[data-hdf-nav='hidden'] .hdf [id] { scroll-margin-top: calc(var(--rail-h) + 1rem); }
 
 /* ── Page frame ─────────────────────────────────────────── */
 .hdf .page { padding-inline: 16px; padding-block: 0 5rem; }
@@ -150,8 +163,8 @@
 .hdf .nums { font-variant-numeric: tabular-nums; }
 
 /* ── Hero ───────────────────────────────────────────────── */
-.hdf .hero { padding-block: clamp(2rem, 6vw, 4.5rem) 1rem; }
-.hdf .hero-grid { max-width: var(--wide); margin-inline: auto; display: grid; gap: clamp(1.5rem, 3vw, 2.5rem); }
+.hdf .hero { padding-block: clamp(1rem, 2.2vw, 1.6rem) 1rem; }
+.hdf .hero-grid { max-width: var(--wide); margin-inline: auto; display: grid; gap: clamp(1.1rem, 2vw, 1.6rem); }
 .hdf .eyebrow {
   font-family: var(--font-mono);
   font-size: 0.74rem;
@@ -168,25 +181,25 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-stretch: 125%;
-  font-size: clamp(2.9rem, 9.2vw, 7.4rem);
+  font-size: clamp(2.9rem, 6.2vw, 5.2rem);
   line-height: 0.88;
   letter-spacing: -0.02em;
   text-transform: uppercase;
-  margin: 0.25em 0 0.3em;
+  margin: 0.14em 0 0.2em;
   text-wrap: balance;
 }
 .hdf h1 .o { color: var(--signal); }
 .hdf .dek {
   font-family: var(--font-body);
-  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  font-size: clamp(1.2rem, 1.9vw, 1.45rem);
   line-height: 1.42;
   color: var(--ink-2);
-  max-width: 44rem;
+  max-width: 54rem;
   margin: 0;
   font-weight: 400;
   text-wrap: pretty;
 }
-.hdf .byline { margin-top: 1.2rem; font-family: var(--font-display); font-size: 0.92rem; color: var(--ink-3); }
+.hdf .byline { margin-top: 0.9rem; font-family: var(--font-display); font-size: 0.92rem; color: var(--ink-3); }
 .hdf .byline a { color: var(--ink-2); }
 
 /* ── Section heads ──────────────────────────────────────── */
@@ -217,14 +230,36 @@
   color: var(--ink-3);
   margin-bottom: 0.7rem;
 }
-.hdf .stamp .play {
-  width: 1.35rem; height: 1.35rem; border-radius: 50%;
-  display: inline-grid; place-items: center;
-  background: var(--ink); color: var(--paper);
-  font-size: 0.55rem; padding-left: 0.1rem;
+/* Section number, then the stretch of the episode it covers: plain tags, nothing to click. */
+.hdf .stamp .num {
+  color: var(--signal-deep);
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
-.hdf .stamp a { text-decoration: none; color: inherit; display: inline-flex; gap: 0.5rem; align-items: center; }
-.hdf .stamp a:hover .play { background: var(--signal); }
+.hdf .stamp .ts {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.12rem 0.45rem;
+  letter-spacing: 0.04em;
+}
+
+/* Copy-a-link anchors after section heads and figure titles */
+.hdf .anchor {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.62em;
+  color: var(--ink-3);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+  vertical-align: 0.12em;
+  padding-inline: 0.15em;
+}
+.hdf h2:hover .anchor, .hdf .fig-title:hover .anchor, .hdf .anchor:focus-visible { opacity: 1; }
+.hdf .anchor:hover { color: var(--signal-deep); }
+.hdf .anchor.copied { opacity: 1; color: var(--signal-deep); }
+.hdf .anchor.copied::after { content: ' copied'; font-size: 0.8em; letter-spacing: 0.04em; }
+@media (hover: none) { .hdf .anchor { opacity: 0.45; } }
 .hdf h2 {
   font-family: var(--font-display);
   font-weight: 800;
@@ -400,6 +435,29 @@
 .hdf .key-line { width: 1.2rem; height: 0; border-top: 2.5px solid currentColor; display: inline-block; }
 .hdf .key-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: currentColor; display: inline-block; }
 .hdf .key-band { width: 1.1rem; height: 0.7rem; border-radius: 2px; background: currentColor; opacity: 0.25; display: inline-block; }
+.hdf .key-dash { width: 1.3rem; height: 0; border-top: 2px dashed currentColor; display: inline-block; }
+.hdf .key-thin { width: 1.2rem; height: 0; border-top: 1px solid currentColor; opacity: 0.6; display: inline-block; }
+.hdf .key-ring { width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 2px solid currentColor; display: inline-block; }
+/* the hero's 14-day ghost line fades once the reader takes the dial */
+.hdf .ghost-line, .hdf .ghost-lbl, .hdf .ghost-key { transition: opacity 0.6s ease; }
+.hdf .ghost-line { opacity: 0.85; }
+.hdf .ghost-line.off, .hdf .ghost-lbl.off, .hdf .ghost-key.off { opacity: 0; }
+.hdf .ghost-key.off { display: none; }
+/* clickable bars in the half-life experiment */
+.hdf .bar-pick { cursor: pointer; outline: none; }
+.hdf .bar-pick:hover rect.bar { opacity: 0.8; }
+.hdf .bar-pick:hover text.n { text-decoration: underline; }
+.hdf .bar-pick:focus-visible rect.hit-row { stroke: var(--signal); stroke-width: 1.5; }
+.hdf .seg .seg-note { align-self: center; margin-left: 0.4rem; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+/* Why 40.5%: all sixteen four-flip sequences */
+.hdf .seq16 { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: 0.35rem; margin: 0.4rem 0 0.6rem; }
+.hdf .seq16-cell { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; padding: 0.25rem 0.45rem; border: 1px solid var(--grid); border-radius: 6px; font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-2); }
+.hdf .seq16-cell.skipped { opacity: 0.5; }
+.hdf .seq16-flips { display: inline-flex; gap: 0.1rem; letter-spacing: 0; }
+.hdf .seq16-flips b { font-weight: 500; }
+.hdf .seq16-flips b.h { color: var(--signal-deep); }
+.hdf .seq16-flips b.t { color: var(--ink-3); }
+.hdf .seq16-note { margin: 0; font-size: 0.84rem; line-height: 1.45; color: var(--ink-2); max-width: 46rem; }
 .hdf .c-signal { color: var(--signal); }
 .hdf .c-cool { color: var(--cool); }
 .hdf .c-aqua { color: var(--aqua); }
@@ -458,6 +516,23 @@
 .hdf .aside-card h4 { margin: 0 0 0.5rem; font-family: var(--font-mono); font-weight: 500; font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--signal-deep); }
 .hdf .aside-card p { font-size: 1.05rem; line-height: 1.55; }
 .hdf .aside-card p:last-child { margin-bottom: 0; }
+/* "2022 → 2026" lookback boxes share one treatment */
+.hdf .later-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--paper);
+  background: var(--signal-deep);
+  border-radius: 4px;
+  padding: 0.08rem 0.4rem;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+.hdf .aside-card.later { border-left: 3px solid var(--signal); }
+.hdf .aside-card.later h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .hdf .then-now { display: grid; gap: 0.2rem 0.9rem; grid-template-columns: auto minmax(0, 1fr); font-family: var(--font-display); font-size: 0.92rem; line-height: 1.45; color: var(--ink-2); }
 .hdf .then-now dt { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); padding-top: 0.2rem; }
 .hdf .then-now dd { margin: 0 0 0.5rem; }
@@ -471,11 +546,32 @@
 .hdf .principle a.back { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); text-decoration: none; }
 .hdf .principle a.back:hover { color: var(--signal-deep); }
 
-.hdf .toc { max-width: var(--wide); margin: 2.6rem auto 0; display: grid; gap: 0.2rem 2rem; font-family: var(--font-display); }
-@media (min-width: 760px) { .hdf .toc { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); } }
-.hdf .toc a { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid var(--grid); text-decoration: none; color: var(--ink-2); font-size: 0.9rem; line-height: 1.3; }
+/* Contents, grouped by act */
+.hdf .toc { max-width: var(--wide); margin: 2.6rem auto 0; display: grid; gap: 1.2rem 2rem; font-family: var(--font-display); }
+@media (min-width: 760px) { .hdf .toc { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); } }
+.hdf .toc .toc-meta { grid-column: 1 / -1; margin: 0; font-size: 0.86rem; color: var(--ink-3); max-width: none; }
+.hdf .toc-act { display: grid; align-content: start; }
+.hdf .toc-act-h { margin: 0 0 0.25rem; display: flex; align-items: baseline; gap: 0.5rem; font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); padding-bottom: 0.35rem; border-bottom: 2px solid var(--ink); }
+.hdf .toc-act-h span { font-family: var(--font-display); font-weight: 900; font-stretch: 125%; font-size: 1rem; letter-spacing: 0; color: var(--signal); }
+.hdf .toc a { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr); gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--grid); text-decoration: none; color: var(--ink-2); font-size: 0.9rem; line-height: 1.3; }
 .hdf .toc a:hover { color: var(--ink); }
-.hdf .toc a .t { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); padding-top: 0.12rem; }
+.hdf .toc a .n { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); padding-top: 0.12rem; }
+.hdf .badge {
+  display: inline-block;
+  margin-left: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal-deep);
+  border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent);
+  border-radius: 999px;
+  padding: 0.02rem 0.42rem;
+  vertical-align: 0.12em;
+  white-space: nowrap;
+}
+.hdf .quick-start { margin-top: 1.4rem; font-family: var(--font-display); font-size: 0.95rem; line-height: 1.5; color: var(--ink-2); border-left: 3px solid var(--signal); padding: 0.2rem 0 0.2rem 0.9rem; }
+.hdf .quick-start b { color: var(--ink); }
 
 .hdf .sources { max-width: var(--measure); margin: 0 auto; font-family: var(--font-display); font-size: 0.86rem; line-height: 1.5; color: var(--ink-2); }
 .hdf .sources li { margin-bottom: 0.45rem; }
@@ -496,9 +592,24 @@
 .hdf .illo .noise-fill { fill: var(--noise); }
 .hdf :where(.illo) text { font-family: var(--font-mono); fill: var(--ink-2); }
 
-.hdf .byline-row { display: flex; align-items: center; gap: 0.9rem; margin-top: 1.2rem; }
+.hdf .byline-row { display: flex; align-items: center; gap: 0.9rem; margin-top: 0.9rem; }
+/* The hero figure keeps its controls on one row and its subtitle wide, so the chart starts above
+   the fold on a laptop screen. */
+.hdf #fig-hero .fig-sub { max-width: 64rem; }
+.hdf #fig-hero .fig-head { margin-bottom: 0.7rem; }
+.hdf .hero-controls { gap: 0.6rem 1.4rem; }
+.hdf .hero-controls .seg { flex: 0 1 auto; }
+.hdf .hero-controls .control { flex: 1 1 12rem; min-width: min(12rem, 100%); }
 .hdf .byline-row .byline { margin: 0; }
 .hdf .logo-badge { width: 4.4rem; height: auto; flex: none; border-radius: 10px; background: #fff; padding: 0.25rem; border: 1px solid var(--rule); }
+/* The logo is drawn on white. On the dark themes it sits in a quiet frame of the page's raised
+   surface and is dimmed a little, so it reads as a framed print rather than a white sticker. */
+:root:not([data-theme='light']):not([data-theme='white']) .hdf .logo-badge {
+  background: var(--paper-2);
+  padding: 0.3rem;
+  border-radius: 12px;
+  filter: brightness(0.86) saturate(0.95);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .hdf *, .hdf *::before, .hdf *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
