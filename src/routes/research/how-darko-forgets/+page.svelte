@@ -107,7 +107,7 @@
 	<div class="rail" role="navigation" aria-label="Where this section sits in the episode">
 		<div class="rail-show">Sports on Paper <b>Ep. 8</b> · Jan 26, 2022</div>
 		<div class="rail-track"></div>
-		<div class="rail-now"><span class="t">2:21:33</span><span class="rail-long"> of conversation</span></div>
+		<div class="rail-now"><span class="t">2:21:33</span><span class="rail-long">{' of conversation'}</span></div>
 	</div>
 
 	<div class="page">

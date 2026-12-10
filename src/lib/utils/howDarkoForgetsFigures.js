@@ -1296,10 +1296,10 @@ function registerFigures() {
 				};
 				h = 440;
 			} else {
-				const col = (w - 40) / 4, bw = col - 34;
+				const col = (w - 40) / 4, bw = col - 30;
 				nodes = {
-					nba: { x: 20, y: 96, w: bw, t: 'NBA.com', s: 'box scores, play-by-play' },
-					box: { x: 20 + col, y: 30, w: bw, t: 'Box scores', s: 'game level, every morning' },
+					nba: { x: 20, y: 96, w: bw, t: 'NBA.com', s: 'the raw game files' },
+					box: { x: 20 + col, y: 30, w: bw, t: 'Box scores', s: 'daily, game level' },
 					pbp: { x: 20 + col, y: 162, w: bw, t: 'pbpstats', s: "one person's site", risky: true },
 					rapm: { x: 20 + 2 * col, y: 162, w: bw, t: 'RAPM targets', s: 'used only to train' },
 					darko: { x: 20 + 3 * col, y: 96, w: bw, t: 'DARKO', s: 'features, models, DPM', ink: true }
@@ -1338,11 +1338,12 @@ function registerFigures() {
 						.attr('class', 'lbl-mono').style('fill', 'var(--signal-deep)').text('could disappear');
 				}
 			});
-			// the daily lane's label, clear of its own edge
+			// The daily lane's label sits above the flat start of its edge, which only bends downward,
+			// so the line never crosses the letters.
 			const lane = narrow
 				? { x: nodes.box.x + 4, y: nodes.box.y + BH + 72, a: 'start' }
-				: { x: (nodes.box.x + nodes.box.w + nodes.darko.x) / 2, y: (nodes.box.y + nodes.darko.y + BH) / 2 - 8, a: 'middle' };
-			svg.append('text').attr('class', 'lbl-mono').attr('x', lane.x).attr('y', lane.y).attr('text-anchor', lane.a).text('daily inputs');
+				: { x: nodes.box.x + nodes.box.w + 12, y: nodes.box.y + BH / 2 - 10, a: 'start' };
+			svg.append('text').attr('class', 'lbl-mono lbl-halo').attr('x', lane.x).attr('y', lane.y).attr('text-anchor', lane.a).text('daily inputs');
 			svg.append('text').attr('class', 'lbl-mono').attr('x', 20).attr('y', narrow ? 20 : h - 4)
 				.text(narrow ? 'Ideal: parse NBA.com yourself.' : "The ideal both agreed on: parse NBA.com's files yourself and depend on no one else's site.");
 		};
@@ -2764,8 +2765,8 @@ function registerFigures() {
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', 'The five players sorted by value, with the weight each gets in the rank-weighted lineup value');
 			const x = d3.scaleBand().domain(d3.range(5)).range([m.l, w - m.r]).paddingInner(0.3);
-			const y = d3.scaleLinear().domain([-4, 17.5]).range([h - m.b, m.t]); // headroom above the +15 a 1.5× star can reach
-			gridY(svg, y, m, w, [0, 5, 10, 15], (d) => (d > 0 ? '+' : '') + d);
+			const y = d3.scaleLinear().domain([-4, 20]).range([h - m.b, m.t]); // headroom above the +15 a 1.5× star can reach
+			gridY(svg, y, m, w, [0, 5, 10, 15, 20], (d) => (d > 0 ? '+' : '') + d);
 			zeroLine(svg, y, m, w);
 			const bw = Math.min(26, x.bandwidth());
 			svg.selectAll('rect.raw').data(sorted).join('rect').attr('class', 'raw').attr('x', (d, i) => x(i) + x.bandwidth() / 2 - bw).attr('width', bw - 2)
