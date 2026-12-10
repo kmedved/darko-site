@@ -1723,14 +1723,14 @@ function registerFigures() {
 		const el = $('#preseason-chart', root), readout = $('#pre-readout', root);
 		const tip = makeTip(el);
 		$('#pre-title', root).textContent = 'Preseason net rating against the regular season that followed';
-		$('#pre-sub', root).textContent = 'Each dot is a team-season, 2020–21 through 2025–26. The 2021–22 Bulls and Blazers are highlighted.';
-		$('#pre-cap', root).textContent = 'Preseason games between NBA teams only (2 to 6 per team), from NBA.com’s preseason game logs and live box scores. Preseason net rating is estimated from box-score possessions; regular-season net rating uses play-by-play possessions.';
+		$('#pre-sub', root).textContent = 'Each dot is a team-season, 2005–06 through 2025–26. The 2021–22 Bulls and Blazers are highlighted.';
+		$('#pre-cap', root).textContent = 'Preseason games between NBA teams only, played before the regular season (2 to 8 per team; the July 2020 bubble scrimmages are left out), from NBA.com’s preseason game logs and live box scores. Preseason net rating is estimated from box-score possessions; regular-season net rating uses play-by-play possessions.';
 		const pts = D.points;
 		const hl = new Set(D.hl.map((p) => p.season + p.team));
 		const draw = (w) => {
 			const h = w < 520 ? 280 : 320, m = { t: 14, r: 16, b: 38, l: 42 };
 			const svg = svgFor(el, w, h);
-			svg.attr('aria-label', 'Scatterplot of preseason net rating against regular-season net rating for 180 team-seasons');
+			svg.attr('aria-label', `Scatterplot of preseason net rating against regular-season net rating for ${pts.length} team-seasons`);
 			const x = d3.scaleLinear().domain([-36, 36]).range([m.l, w - m.r]);
 			const y = d3.scaleLinear().domain([-16, 14]).range([h - m.b, m.t]);
 			gridY(svg, y, m, w, [-15, -10, -5, 0, 5, 10], (d) => (d > 0 ? '+' : '') + d);
@@ -1743,8 +1743,8 @@ function registerFigures() {
 			svg.selectAll('line.fit').data([0]).join('line').attr('class', 'fit').attr('x1', x(-36)).attr('x2', x(36)).attr('y1', y(ym + b * (-36 - xm))).attr('y2', y(ym + b * (36 - xm))).attr('stroke', 'var(--ink-3)').attr('stroke-width', 1.5);
 			const sorted = pts.slice().sort((a, c) => hl.has(a.season + a.team) - hl.has(c.season + c.team));
 			svg.selectAll('circle.t').data(sorted).join('circle').attr('class', 't').attr('cx', (p) => x(Math.max(-36, Math.min(36, p.pre_net)))).attr('cy', (p) => y(p.rs_net))
-				.attr('r', (p) => (hl.has(p.season + p.team) ? 6.5 : 4)).attr('fill', (p) => (hl.has(p.season + p.team) ? (p.team === 'CHI' ? 'var(--cool)' : 'var(--signal)') : 'var(--noise)'))
-				.attr('opacity', (p) => (hl.has(p.season + p.team) ? 1 : 0.6)).attr('stroke', 'var(--surface)').attr('stroke-width', 1.5)
+				.attr('r', (p) => (hl.has(p.season + p.team) ? 6.5 : 3)).attr('fill', (p) => (hl.has(p.season + p.team) ? (p.team === 'CHI' ? 'var(--cool)' : 'var(--signal)') : 'var(--noise)'))
+				.attr('opacity', (p) => (hl.has(p.season + p.team) ? 1 : 0.45)).attr('stroke', 'var(--surface)').attr('stroke-width', (p) => (hl.has(p.season + p.team) ? 1.5 : 0.75))
 				.on('pointerenter', (ev, p) => {
 					const [px, py] = d3.pointer(ev, el);
 					tip.show([{ cls: 'k', text: `${p.season} ${p.team}` }, { cls: 'v', text: `Preseason ${fmt.signed(p.pre_net, 1)} → season ${fmt.signed(p.rs_net, 1)}` }, { text: `${p.pre_g} preseason games; ${fmt.pct(p.rs_wpct, 0)} wins` }], px, py);
@@ -1755,7 +1755,7 @@ function registerFigures() {
 		};
 		responsive(el, draw);
 		const P = D.pooled;
-		readout.innerHTML = `Two to six exhibition games carry a real but modest signal: a correlation of <span class="hl">${fmt.num(P.r_pre_rsnet, 2)}</span> with the season's net rating, against ${fmt.num(P.r_prior_rsnet, 2)} for the previous season's. It isn't redundant with last season, though. Adding the preseason to last year's rating raises the share of variation explained from ${fmt.pct(P.r2_prior_only, 0)} to ${fmt.pct(P.r2_prior_plus_pre, 0)}.`;
+		readout.innerHTML = `Two to eight exhibition games carry a real but modest signal: a correlation of <span class="hl">${fmt.num(P.r_pre_rsnet, 2)}</span> with the season's net rating, against ${fmt.num(P.r_prior_rsnet, 2)} for the previous season's. It isn't redundant with last season, though. Adding the preseason to last year's rating raises the share of variation explained from ${fmt.pct(P.r2_prior_only, 0)} to ${fmt.pct(P.r2_prior_plus_pre, 0)}.`;
 	});
 
 	viz('survivors', () => {
@@ -2254,7 +2254,7 @@ function registerFigures() {
 				: 'With long sequences the bias shrinks toward zero, which is why it matters most for short streaks within a game.';
 			if (HH && n === 4 && history.length > 300) {
 				const k1 = HH.pooled.k1;
-				txt += ` In NBA games from 2019 to 2026, players hit ${fmt.pct(k1.p_make_after_make, 1)} of threes after a made three and ${fmt.pct(k1.p_make_after_miss, 1)} after a miss.`;
+				txt += ` In NBA games since 1996–97, players hit ${fmt.pct(k1.p_make_after_make, 1)} of threes after a made three and ${fmt.pct(k1.p_make_after_miss, 1)} after a miss.`;
 			}
 			readout.innerHTML = txt;
 		};
