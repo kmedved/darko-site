@@ -230,26 +230,6 @@ Exponential decay is half of DARKO's memory. The other half is a modified Kalman
 
 Canzhi had never used one, so I reached for the textbook example. You are tracking a rocket by radar. Every radar return is noisy, because a cloud is in the way or the instrument is only good to within a few miles. Between returns, the rocket keeps moving. The filter balances those two facts. It carries an estimate along with a measure of its own uncertainty, and it moves the estimate part of the way toward each new measurement. That fraction, the Kalman gain, is large when the filter is unsure of itself or the measurement is precise, and small when the filter is confident or the measurement is noisy.
 
-<aside class="note" id="note-kalman"><b>From the moon to the box score.</b> Rudolf Kálmán published the method in 1960. That fall he presented it at NASA's Ames Research Center, where Stanley Schmidt's team, working on navigation for a flight around the moon, turned it into the extended Kalman filter. Through MIT's Instrumentation Laboratory it went into Apollo's guidance computer, and versions of it still track aircraft today.</aside>
-
-<figure class="fig photo-plate" id="fig-apollo">
-<div class="plate three">
-<div class="plate-item">
-<img alt="Color portrait of Rudolf Kálmán in his late seventies, white-haired, in a pinstriped suit and checked tie, against a blue patterned backdrop" decoding="async" height="800" loading="lazy" src="/research-figures/how-darko-forgets/kalman-2007.jpg" style="object-position: 62% 38%" width="1200"/>
-<p class="figcap"><b>Rudolf Kálmán, December 2007,</b> as an emeritus professor at ETH Zürich. The following year the filter won him the National Academy of Engineering's Charles Stark Draper Prize.</p>
-</div>
-<div class="plate-item">
-<img alt="Black-and-white photograph: a man stands at an IBM printer while a woman sits at the IBM 704's control console in a room full of cabinets" decoding="async" height="963" loading="lazy" src="/research-figures/how-darko-forgets/ames-ibm704-1958.jpg" width="1200"/>
-<p class="figcap"><b>Ames Research Center, October 1958.</b> William A. Mersman and Marcelline Chartz at the lab's IBM 704. Schmidt's team worked out its navigation filter on Ames's 704.</p>
-</div>
-<div class="plate-item">
-<img alt="Color photograph: astronaut Jim Lovell, eye pressed to the spacecraft's navigation optics, with a keypad display unit above" decoding="async" height="829" loading="lazy" src="/research-figures/how-darko-forgets/apollo8-lovell-1968.jpg" width="1200"/>
-<p class="figcap"><b>Apollo 8, December 1968.</b> Jim Lovell at the command module's guidance and navigation station, eye to the optics, with the computer's display and keyboard at upper right.</p>
-</div>
-</div>
-<figcaption>Photos: Kálmán, <a href="https://commons.wikimedia.org/wiki/File:ETH-BIB-Kalman,_Rudolf_E._(1930-2016)-HK_04-01925.jpg">ETH-Bibliothek Zürich, Bildarchiv / photographer unknown / HK_04-01925</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, resized and cropped (this version is shared under the same license); Ames and Apollo 8, NASA.</figcaption>
-</figure>
-
 Swap the rocket for a player's true shooting ability, or rebounding, or anything else. Talent moves: players improve, age and get hurt. Each game is a noisy reading of it.
 
 <figure class="fig" id="fig-kalman">
@@ -1217,7 +1197,7 @@ How fast should you forget? Faster than you think for some things, much slower f
 </ul>
 <h3>History and research</h3>
 <ul>
-<li>R. E. Kálmán, “A New Approach to Linear Filtering and Prediction Problems,” <em>Journal of Basic Engineering</em> 82 (1960): <a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a>. L. A. McGee and S. F. Schmidt, <a href="https://ntrs.nasa.gov/citations/19860003843">“Discovery of the Kalman Filter as a Practical Tool for Aerospace and Industry,”</a> NASA TM-86847 (1985).</li>
+<li>R. E. Kálmán, “A New Approach to Linear Filtering and Prediction Problems,” <em>Journal of Basic Engineering</em> 82 (1960): <a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a>.</li>
 <li>E. S. Gardner, <a href="https://ideas.repec.org/a/eee/intfor/v22y2006i4p637-666.html">“Exponential smoothing: The state of the art, Part II,”</a> <em>International Journal of Forecasting</em> (2006), on Robert G. Brown, Charles Holt and Peter Winters.</li>
 <li>Tom Tango's <a href="https://www.tangotiger.net/marcel/">Marcel</a> projection system, the deliberately simple baseball baseline built on recency weights, regression to the mean and age.</li>
 <li>B. Efron and C. Morris, “Data Analysis Using Stein's Estimator and Its Generalizations,” <em>Journal of the American Statistical Association</em> (1975), and <a href="https://www.scientificamerican.com/article/steins-paradox-in-statistics">“Stein's Paradox in Statistics,”</a> <em>Scientific American</em> (1977).</li>
@@ -1232,8 +1212,7 @@ How fast should you forget? Faster than you think for some things, much slower f
 <li><b>DPM histories</b> (Şengün, the 2021 class, Durant, offense and defense, aging) are retrospective: today's DARKO replayed through every past game, using only information available before each game. They are not an archive of the ratings DARKO published at the time, so they can differ from numbers quoted on the episode.</li>
 <li><b>League-level charts</b> (seasonality, the All-Star break, home court, garbage time, playoffs) use about 7 million NBA possessions from 1997–98 through 2025–26. Home-court figures use official final scores.</li>
 <li><b>Player game logs</b> (the hero chart, the half-life experiment, league and player free-throw rates, DRIP's shooters, Brandon Ingram) come from NBA box scores, complete from 1996–97. The hero chart runs through December 8, 2026; the half-life experiment uses every earlier game since 1996–97 as history. The hot-hand analysis uses 1,602,807 three-point attempts from the play-by-play of 35,301 regular-season games, 1996–97 through 2025–26: the NBA's feed from 2019–20 on, with Basketball-Reference filling the 272 games of 2019–20 it lacks, and Basketball-Reference's play-by-play before that, keeping only games whose play-by-play matches the box score. The counting bias is measured by shuffling each player's shots within each game. Preseason games (2005–06 through 2025–26, without the July 2020 bubble scrimmages) come from NBA.com's preseason game logs and live box scores.</li>
-<li><b>Portrait of Rudolf Kálmán</b> (December 2007): <a href="https://commons.wikimedia.org/wiki/File:ETH-BIB-Kalman,_Rudolf_E._(1930-2016)-HK_04-01925.jpg">ETH-Bibliothek Zürich, Bildarchiv / photographer unknown / HK_04-01925</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; resized and cropped here, and that adapted version is shared under the same license.</li>
-<li><b>Other photographs</b>, all public domain, via Wikimedia Commons: a destroyer's depth charges off Attu, May 1943 (U.S. Navy, 80-G-65977, Naval History and Heritage Command); the IBM 704 at NASA Ames, October 1958 (NASA, ARC-1958-A-24321); Jim Lovell aboard Apollo 8, December 1968 (NASA, S69-35097); Francis Galton, 1890s (Eveleen Myers; National Portrait Gallery, London).</li>
+<li><b>Photographs</b>, both public domain, via Wikimedia Commons: a destroyer's depth charges off Attu, May 1943 (U.S. Navy, 80-G-65977, Naval History and Heritage Command); Francis Galton, 1890s (Eveleen Myers; National Portrait Gallery, London).</li>
 <li><b>Simulations</b> (the Kalman filter, plus-minus, coaches, daily fantasy and coin flips) are illustrations with made-up parameters, labeled as such in each caption.</li>
 </ul>
 </div>
