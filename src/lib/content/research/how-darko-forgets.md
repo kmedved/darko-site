@@ -16,15 +16,15 @@
 <div class="fig-head">
 <div class="fig-kicker">Every dot is a game</div>
 <p class="fig-title">Stephen Curry's threes, one game at a time</p>
-<p class="fig-sub">Each dot is one night's shooting percentage, sized by attempts. The darker a dot, the more it still counts toward the orange line, a running belief about how well the player really shoots. Drag the memory to change how fast old games fade, or move “today” back in time.</p>
+<p class="fig-sub">Each dot is one night's shooting percentage, sized by attempts. The darker a dot, the more it still counts toward the orange line, a running belief about how well the player really shoots. Drag the memory to change how fast old games fade, or move “today” back in time. The faint dashed line is a 14-day memory chasing the same games.</p>
 </div>
-<div aria-label="Choose a shooter" class="seg" id="hero-pick" role="group" style="margin-bottom:.7rem">
-<button aria-pressed="true" data-v="curry" type="button">Curry's threes</button>
-<button aria-pressed="false" data-v="eason" type="button">A hot start</button>
-<button aria-pressed="false" data-v="naw" type="button">A real improvement</button>
-<button aria-pressed="false" data-v="sga" type="button">Free throws</button>
+<div class="controls hero-controls">
+<div aria-label="Choose a shooter" class="seg" id="hero-pick" role="group">
+<button aria-pressed="true" data-v="curry" type="button">Curry · 3P%</button>
+<button aria-pressed="false" data-v="eason" type="button">Tari Eason · hot start</button>
+<button aria-pressed="false" data-v="naw" type="button">Alexander-Walker · leap</button>
+<button aria-pressed="false" data-v="sga" type="button">SGA · free throws</button>
 </div>
-<div class="controls">
 <div class="control">
 <label for="hero-hl">Memory (half-life) <output id="hero-hl-out">265 days</output></label>
 <input id="hero-hl" max="100" min="0" step="1" type="range" value="62"/>
@@ -39,6 +39,8 @@
 <div aria-hidden="true" class="legend">
 <span><i class="key-dot c-noise"></i>One game (bigger = more attempts)</span>
 <span><i class="key-line c-signal"></i>Belief going into each game</span>
+<span class="ghost-key"><i class="key-dash c-noise"></i>A 14-day memory, for contrast</span>
+<span><i class="key-thin c-ink"></i>League average</span>
 <span><i class="key-line c-cool"></i>“Today”</span>
 </div>
 </div>
@@ -57,29 +59,48 @@ On January 26, 2022, I joined Canzhi Ye on the *Sports on Paper* podcast for two
 
 What follows is a guided tour of that conversation, slightly rearranged and extended with data, history and a few experiments you can run yourself. Underneath the topics runs one question, and it is the central question of learning from noisy data: how fast should you forget?
 
+It has been almost five years since we recorded, so I also kept score. Wherever a story kept going, a box marked <span class="later-tag">2022 → 2026</span> says what happened next.
+
 <nav aria-label="Contents" class="toc">
-<a href="#s-origins"><span class="t">0:46</span><span>A projection system for the middle of the season</span></a>
-<a href="#s-decay"><span class="t">5:05</span><span>Weight every game</span></a>
-<a href="#s-kalman"><span class="t">8:10</span><span>Tracking a rocket</span></a>
-<a href="#s-velocity"><span class="t">16:53</span><span>Speed and acceleration</span></a>
-<a href="#s-features"><span class="t">11:10</span><span>Three hundred and forty features</span></a>
-<a href="#s-machine"><span class="t">13:40</span><span>The machine room</span></a>
-<a href="#s-league"><span class="t">21:30</span><span>Relative to the league</span></a>
-<a href="#s-refs"><span class="t">30:45</span><span>The season the whistles changed</span></a>
-<a href="#s-time"><span class="t">37:50</span><span>Time, not seasons</span></a>
-<a href="#s-defense"><span class="t">42:40</span><span>The invisible half of the floor</span></a>
-<a href="#s-garbage"><span class="t">52:35</span><span>Downweight it, don't toss it</span></a>
-<a href="#s-plumbing"><span class="t">55:46</span><span>Plumbing</span></a>
-<a href="#s-survivors"><span class="t">1:02:20</span><span>The survivors</span></a>
-<a href="#s-dfs"><span class="t">1:10:50</span><span>The edge isn't the projection</span></a>
-<a href="#s-market"><span class="t">1:19:40</span><span>Ask the market</span></a>
-<a href="#s-thin"><span class="t">1:26:55</span><span>Where data runs thin</span></a>
-<a href="#s-playoffs"><span class="t">1:43:10</span><span>Spring is different, a little</span></a>
-<a href="#s-hothand"><span class="t">1:46:25</span><span>The hot hand</span></a>
-<a href="#s-sengun"><span class="t">1:55:40</span><span>The Şengün test</span></a>
-<a href="#s-team"><span class="t">2:00:54</span><span>Building a team</span></a>
-<a href="#s-coda"><span class="t">2:21:33</span><span>What the episode is about</span></a>
+<p class="toc-meta">About 40 minutes to read · <span class="badge">Try it</span> marks a section with an experiment you can run</p>
+<div class="toc-act">
+<p class="toc-act-h"><span>I</span>The machine</p>
+<a href="#s-origins"><span class="n">01</span><span>A projection system for the middle of the season</span></a>
+<a href="#s-decay"><span class="n">02</span><span>Weight every game<span class="badge">Try it</span></span></a>
+<a href="#s-kalman"><span class="n">03</span><span>Tracking a rocket<span class="badge">Try it</span></span></a>
+<a href="#s-velocity"><span class="n">04</span><span>Speed and acceleration</span></a>
+<a href="#s-features"><span class="n">05</span><span>Three hundred and forty features</span></a>
+</div>
+<div class="toc-act">
+<p class="toc-act-h"><span>II</span>A moving world</p>
+<a href="#s-league"><span class="n">06</span><span>Relative to the league</span></a>
+<a href="#s-refs"><span class="n">07</span><span>The season the whistles changed</span></a>
+<a href="#s-time"><span class="n">08</span><span>Time, not seasons</span></a>
+</div>
+<div class="toc-act">
+<p class="toc-act-h"><span>III</span>What counts as evidence</p>
+<a href="#s-defense"><span class="n">09</span><span>The invisible half of the floor<span class="badge">Try it</span></span></a>
+<a href="#s-garbage"><span class="n">10</span><span>Downweight it, don't toss it<span class="badge">Try it</span></span></a>
+<a href="#s-plumbing"><span class="n">11</span><span>Plumbing</span></a>
+<a href="#s-survivors"><span class="n">12</span><span>The survivors</span></a>
+</div>
+<div class="toc-act">
+<p class="toc-act-h"><span>IV</span>Keeping score</p>
+<a href="#s-dfs"><span class="n">13</span><span>The edge isn't the projection<span class="badge">Try it</span></span></a>
+<a href="#s-market"><span class="n">14</span><span>Ask the market</span></a>
+<a href="#s-thin"><span class="n">15</span><span>Where data runs thin<span class="badge">Try it</span></span></a>
+<a href="#s-playoffs"><span class="n">16</span><span>Spring is different, a little</span></a>
+<a href="#s-hothand"><span class="n">17</span><span>The hot hand<span class="badge">Try it</span></span></a>
+</div>
+<div class="toc-act">
+<p class="toc-act-h"><span>V</span>Judgment</p>
+<a href="#s-sengun"><span class="n">18</span><span>The Şengün test</span></a>
+<a href="#s-team"><span class="n">19</span><span>Building a team<span class="badge">Try it</span></span></a>
+<a href="#s-coda"><span class="n">20</span><span>What the episode is about</span></a>
+</div>
 </nav>
+
+<p class="quick-start"><b>Two minutes?</b> Try three experiments: <a href="#fig-kalman">give a player a 60-game injury</a>, <a href="#fig-dfs">run a season of daily fantasy with no skill</a> and <a href="#fig-coins">flip coins until the hot-hand paradox shows up</a>.</p>
 
 </article>
 
@@ -92,7 +113,7 @@ What follows is a guided tour of that conversation, slightly rearranged and exte
 <section class="sec prose has-notes" id="s-origins" data-t="46" data-t2="305" data-short="A daily system">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>0:46 – 5:05</span></div>
+<div class="stamp"><span class="num">01</span><span class="ts">0:46 – 5:05</span></div>
 <h2>A projection system for the middle of the season</h2>
 </header>
 
@@ -104,18 +125,18 @@ Baseball's best-known projection systems, such as ZiPS and Steamer, forecast the
 
 <aside class="note"><b>The name.</b> DARKO stands for Daily Adjusted and Regressed Kalman Optimized projections. In 2022 it lived in a Shiny app built by Andrew Patton.</aside>
 
-DARKO starts from the other end. Every morning it re-estimates every player in the league from everything they have done up to the night before. It produces box-score projections for the next game and DPM, short for Daily Plus Minus: the points per 100 possessions a player adds over an average one. Its big idea, as I put it on the show, was handling the in-season weighting properly: deciding how much recency should count.
+DARKO starts from the other end. Every morning it re-estimates every player in the league from everything they have done up to the night before. It produces box-score projections for the next game and DPM, short for Daily Plus Minus: the points per 100 possessions a player adds over an average one. Its big idea was handling the in-season weighting properly: deciding how much recency should count.
 
 </section>
 
 <section class="sec prose has-notes" id="s-decay" data-t="305" data-t2="490" data-short="Weight every game">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>5:05 – 8:10</span></div>
+<div class="stamp"><span class="num">02</span><span class="ts">5:05 – 8:10</span></div>
 <h2>Weight every game</h2>
 </header>
 
-<aside class="note photo-note wide-photo"><img alt="Aerial photograph: a U.S. Navy destroyer steaming away from four white rings of foam where its depth charges exploded" decoding="async" height="880" loading="lazy" src="/research-figures/how-darko-forgets/navy-1943.jpg" width="1148"/><b>Born tracking submarines.</b> Exponential smoothing began with Robert G. Brown, a U.S. Navy analyst who in 1944 built it into a fire-control device that tracked enemy submarines. After the war Brown used it to forecast demand for spare parts; Charles Holt and Peter Winters extended it to trends and seasons in 1957 and 1960.<span class="credit">A Navy destroyer's depth charges off Attu, May 1943. U.S. Navy photo 80-G-65977</span></aside>
+<aside class="note photo-note wide-photo"><img alt="Aerial photograph: a U.S. Navy destroyer steaming away from four white rings of foam where its depth charges exploded" decoding="async" height="880" loading="lazy" src="/research-figures/how-darko-forgets/navy-1943.jpg" width="1148"/><b>Born tracking submarines.</b> Exponential smoothing began with Robert G. Brown, a U.S. Navy analyst who in 1944 built it into a fire-control device that tracked enemy submarines. After the war he used it to forecast demand for spare parts; Charles Holt and Peter Winters extended it to trends and seasons in 1957 and 1960.<span class="credit">A Navy destroyer's depth charges off Attu, May 1943. U.S. Navy photo 80-G-65977</span></aside>
 
 The idea came from Tom Tango, the baseball analyst who writes as Tangotiger. Keep every game a player has ever played, but multiply each game's weight by some number β for every day since it happened. Last night's game counts fully. A game from 30 days ago counts β<sup>30</sup>. Then search for the β that predicts best.
 
@@ -155,6 +176,11 @@ The useful way to think about β is its half-life: how long until a game counts 
 <p class="fig-title">DARKO forgets a player's role in days and their shooting touch over years</p>
 <p class="fig-sub">Half-life of each stat in DARKO's current fit, on a log scale. Hover or tap a dot for the stat.</p>
 </div>
+<div aria-hidden="true" class="legend">
+<span><i class="key-dot c-cool"></i>Role</span>
+<span><i class="key-dot c-noise"></i>Volume and rate</span>
+<span><i class="key-dot c-signal"></i>Shooting touch</span>
+</div>
 <div class="chart" id="halflives-chart"></div>
 <details class="table-view"><summary>Table view</summary><div class="tv"></div></details>
 </div>
@@ -178,7 +204,7 @@ The same logic can be tested with nothing but game logs. For every player-game f
 <div class="split r2">
 <div class="chart" id="experiment-chart"></div>
 <div>
-<p class="fig-sub" style="margin-bottom:.4rem"><b>How predictable is the next game?</b> How much the best memory cuts next-game error, compared with guessing the league average.</p>
+<p class="fig-sub" style="margin-bottom:.4rem"><b>How predictable is the next game?</b> How much the best memory cuts next-game error, compared with guessing the league average. Click a bar to see that stat's curve.</p>
 <div class="chart" id="experiment-bars"></div>
 </div>
 </div>
@@ -187,42 +213,22 @@ The same logic can be tested with nothing but game logs. For every player-game f
 <figcaption id="exp-cap">Method: for 153,680 player-games from 2020–21 through 2025–26, each player's next-game rate was forecast from an exponentially weighted average of earlier games, shrunk toward the league average with a prior tuned for each memory length. The clock is DARKO's own: calendar days, with each stat's cap on how much a single gap can count. Errors are squared and weighted by minutes or attempts. NBA box scores; every game since 1996–97 counts as history.</figcaption>
 </figure>
 
-<p id="exp-text">Every curve rises and then falls. Too short a memory chases noise; too long a memory misses real change. And the peaks line up with DARKO. Ranked from shortest to longest, the best memories in this simple test match DARKO's published half-lives almost exactly (a rank correlation of 0.97), and plugging in DARKO's own numbers captures at least 99.5 percent of the best possible gain for every stat but two-point shooting, which gets 98.9 percent. Minutes want a memory of about a week; steals and three-point percentage want most of a year or more.</p>
+<p id="exp-text">Every curve rises and then falls. Too short a memory chases noise; too long a memory misses real change. And the peaks line up with DARKO. Ranked from shortest to longest, the best memories in this simple test match DARKO's published half-lives almost exactly (a rank correlation of 0.97), and DARKO's own numbers land at or next to the top of every curve. Minutes want a memory of about a week; steals and three-point percentage want most of a year or more.</p>
 
-The second panel explains why the shooting memories are so long. Memory helps most where the next game is predictable at all, as with minutes and shot volume. For three-point percentage, even the best possible memory improves on a league-average guess by less than 1 percent. A single night of three-point shooting is almost pure noise, so a forecaster has to collect a lot of nights before it learns anything. By Darryl Blackport's estimate, three-point percentage needs about 750 attempts, two seasons for a busy shooter, before it is roughly 70 percent skill and 30 percent luck. The curves are also flat near their peaks. For free throws, anything from about 200 days to nearly two years works nearly as well, which is a reminder that the exact number matters less than its order of magnitude.
+The second panel explains why the shooting memories are so long. Memory helps most where the next game is predictable at all, as with minutes and shot volume. For three-point percentage, even the best possible memory improves on a league-average guess by less than 1 percent. A single night of three-point shooting is almost pure noise, so a forecaster has to collect a lot of nights before it learns anything. By Darryl Blackport's estimate, three-point percentage needs [about 750 attempts](/research/stabilization-rates-and-the-padding-approach), two seasons for a busy shooter, before it is roughly 70 percent skill and 30 percent luck. The curves are also flat near their peaks. For free throws, anything from about 200 days to nearly two years works nearly as well, which is a reminder that the exact number matters less than its order of magnitude.
 
 </section>
 
 <section class="sec prose has-notes" id="s-kalman" data-t="490" data-t2="670" data-short="Tracking a rocket">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>8:10 – 11:05</span></div>
+<div class="stamp"><span class="num">03</span><span class="ts">8:10 – 11:05</span></div>
 <h2>Tracking a rocket</h2>
 </header>
 
 Exponential decay is half of DARKO's memory. The other half is a modified Kalman filter, run in parallel over the same inputs.
 
 Canzhi had never used one, so I reached for the textbook example. You are tracking a rocket by radar. Every radar return is noisy, because a cloud is in the way or the instrument is only good to within a few miles. Between returns, the rocket keeps moving. The filter balances those two facts. It carries an estimate along with a measure of its own uncertainty, and it moves the estimate part of the way toward each new measurement. That fraction, the Kalman gain, is large when the filter is unsure of itself or the measurement is precise, and small when the filter is confident or the measurement is noisy.
-
-<aside class="note" id="note-kalman"><b>From the moon to the box score.</b> Rudolf Kálmán published the method in 1960. That fall Kálmán presented it at NASA's Ames Research Center, where Stanley Schmidt's team, working on navigation for a flight around the moon, turned it into the extended Kalman filter. Through MIT's Instrumentation Laboratory it went into Apollo's guidance computer, and versions of it still track aircraft today.</aside>
-
-<figure class="fig photo-plate" id="fig-apollo">
-<div class="plate three">
-<div class="plate-item">
-<img alt="Color portrait of Rudolf Kálmán in his late seventies, white-haired, in a pinstriped suit and checked tie, against a blue patterned backdrop" decoding="async" height="800" loading="lazy" src="/research-figures/how-darko-forgets/kalman-2007.jpg" style="object-position: 62% 38%" width="1200"/>
-<p class="figcap"><b>Rudolf Kálmán, December 2007,</b> as an emeritus professor at ETH Zürich. The following year the filter won Kálmán the National Academy of Engineering's Charles Stark Draper Prize.</p>
-</div>
-<div class="plate-item">
-<img alt="Black-and-white photograph: a man stands at an IBM printer while a woman sits at the IBM 704's control console in a room full of cabinets" decoding="async" height="963" loading="lazy" src="/research-figures/how-darko-forgets/ames-ibm704-1958.jpg" width="1200"/>
-<p class="figcap"><b>Ames Research Center, October 1958.</b> William A. Mersman and Marcelline Chartz at the lab's IBM 704. Schmidt's team worked out its navigation filter on Ames's 704.</p>
-</div>
-<div class="plate-item">
-<img alt="Color photograph: astronaut Jim Lovell, eye pressed to the spacecraft's navigation optics, with a keypad display unit above" decoding="async" height="829" loading="lazy" src="/research-figures/how-darko-forgets/apollo8-lovell-1968.jpg" width="1200"/>
-<p class="figcap"><b>Apollo 8, December 1968.</b> Jim Lovell at the command module's guidance and navigation station, eye to the optics, with the computer's display and keyboard at upper right.</p>
-</div>
-</div>
-<figcaption>Photos: Kálmán, <a href="https://commons.wikimedia.org/wiki/File:ETH-BIB-Kalman,_Rudolf_E._(1930-2016)-HK_04-01925.jpg">ETH-Bibliothek Zürich, Bildarchiv / photographer unknown / HK_04-01925</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, resized and cropped (this version is shared under the same license); Ames and Apollo 8, NASA.</figcaption>
-</figure>
 
 Swap the rocket for a player's true shooting ability, or rebounding, or anything else. Talent moves: players improve, age and get hurt. Each game is a noisy reading of it.
 
@@ -261,7 +267,7 @@ Swap the rocket for a player's true shooting ability, or rebounding, or anything
 
 Move the sliders and a pattern appears. After a few dozen games the gain stops changing, and a filter with a constant gain is exactly exponential decay. Its half-life is set by a single ratio: how much talent moves from one game to the next against how noisy one game is. So the two halves of DARKO's memory are close relatives. I knew that feeding both to the model would create collinearity, and fed both anyway, expecting the later feature-selection step to sort out the overlap.
 
-The filter also explains a piece of sports-statistics folklore. Analysts talk about a stat's stabilization point, the sample size at which it is half skill and half noise. In Kalman terms, that is simply the point where the gain falls to one half: from then on, each new game moves the belief less than halfway toward that game's result.
+Analysts also talk about a stat's stabilization point, the sample size at which it is half skill and half noise. It sounds like the moment the Kalman gain falls to one half, but it isn't. A stabilization point asks how repeatable a player's average is after a given number of games. Kalman gain asks how far to move the estimate after this one game. When talent changes quickly and games aren't too noisy, the filter can keep moving more than halfway toward each new result.
 
 The modification matters in basketball. A textbook filter treats every measurement as equally informative. A game with one three-point attempt says far less than a game with twelve, so DARKO's version accepts a sample weight for every game. One more property of the filter will matter later. While no measurements arrive, uncertainty keeps growing. A player who sits out for months comes back with a wide band of doubt, so the first games back move the estimate a lot. Try the injury button, and remember it when we get to Kevin Durant.
 
@@ -270,13 +276,13 @@ The modification matters in basketball. A textbook filter treats every measureme
 <section class="sec prose has-notes" id="s-velocity" data-t="1013" data-t2="1279" data-short="Speed and acceleration">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>16:53 – 21:19</span></div>
+<div class="stamp"><span class="num">04</span><span class="ts">16:53 – 21:19</span></div>
 <h2>Speed and acceleration</h2>
 </header>
 
 A listener, Zach Feldman, asked how DARKO handles stats that change together. Canzhi had the canonical case in mind: Brandon Ingram.
 
-Free-throw shooting and three-point shooting draw on the same touch, and each predicts the other. When Ingram's three-point shooting jumped, a model that only looked at decayed averages should have been skeptical, because three-point percentage is noisy and jumps are usually luck. But Ingram's free-throw percentage was climbing fast at the same time. Alongside each stat's level, DARKO tracks its first and second derivatives, the speed and acceleration of a skill. When related skills accelerate together, the model can believe a breakout sooner than either stat would justify on its own.
+Free-throw shooting and three-point shooting draw on the same touch, and each predicts the other. When Ingram's three-point shooting jumped, a model that only looked at decayed averages should have been skeptical, because three-point percentage is noisy and jumps are usually luck. But his free-throw percentage was climbing fast at the same time. Alongside each stat's level, DARKO tracks its first and second derivatives, the speed and acceleration of a skill. When related skills accelerate together, the model can believe a breakout sooner than either stat would justify on its own.
 
 <figure class="fig mid" id="fig-ingram">
 <div class="panel">
@@ -295,10 +301,10 @@ I check whether features like these earn their place in two ways. SHAP values at
 
 </section>
 
-<section class="sec prose has-notes" id="s-features" data-t="670" data-t2="813" data-short="340 features, one tree">
+<section class="sec prose has-notes" id="s-features" data-t="670" data-t2="1013" data-short="340 features, one tree">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>11:10 – 13:33 · 59:35 – 1:02:14 · 1:06:08</span></div>
+<div class="stamp"><span class="num">05</span><span class="ts">11:10 – 16:53 · 59:35 – 1:02:14 · 1:06:08</span></div>
 <h2>Three hundred and forty features, one tree</h2>
 </header>
 
@@ -326,23 +332,16 @@ The features feed LightGBM, a gradient-boosted tree library. I came to it a litt
 <div class="exchange">
 <div class="voice canzhi"><div class="who"><i></i>Canzhi</div><p>Why select features at all? Gradient-boosted trees are supposed to ignore useless inputs on their own.</p></div>
 <div class="voice kostya"><div class="who"><i></i>Me</div><p>Mostly speed. Pruning hasn't bought much accuracy, but 30 features fit dramatically faster than 340, and that makes tuning practical. Lower variance and easier interpretation are real benefits, but secondary ones.</p></div>
-<div class="landed"><b>Where it landed</b>A practical trade-off, stated plainly. Canzhi, who dislikes over-engineering, approved.</div>
+<div class="landed"><b>Where it landed</b>Speed is reason enough. Canzhi, no fan of over-engineering, agreed.</div>
 </div>
 
 The design pays off in reuse. Because every feature already summarizes a player's history, a new question is just a new target. In 2022 I was pointing the same feature store at survival in the league, at DPM several years out, even at future salary, each a few lines of code. Most time-series models force a fresh decision about lag windows (the last 10 days, or 30, or 50?) every time they are built. DARKO's decayed features make that decision once.
 
-The design also extends. A listener, Luke Connelly, asked whether it could handle very sparse stats, such as left-block post-ups. I thought so. Darryl Blackport's pbpstats tracks about 350 box-score measures and DARKO used 85; adding another mostly means choosing its denominator, the sample weight that says how much evidence a game holds. If a stat turns out to be pure noise, its filter regresses everyone to the league average, the feature carries no information, and selection drops it.
+The design also extends. A listener, Luke Connelly, asked whether it could handle very sparse stats, such as left-block post-ups. It could. Darryl Blackport's pbpstats tracks about 350 box-score measures and DARKO used 85; adding another mostly means choosing its denominator, the sample weight that says how much evidence a game holds. If a stat turns out to be pure noise, its filter regresses everyone to the league average, the feature carries no information, and selection drops it.
 
-</section>
+### The machine room
 
-<section class="sec prose has-notes" id="s-machine" data-t="820" data-t2="1013" data-short="The machine room">
-
-<header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>13:40 – 16:53</span></div>
-<h2>The machine room</h2>
-</header>
-
-None of this ran in a data center. In 2022, producing DARKO meant running 15 or 16 Jupyter notebooks in sequence every morning on a prebuilt gaming PC, neon lights and all, though I'm no gamer. I had a demanding day job as a lawyer, had learned to code at 32 or 33, and credited GitHub Copilot with ending my long war with syntax. Canzhi's verdict: DARKO was over-engineered and under-engineered at the same time.
+None of this ran in a data center. In 2022, producing DARKO meant running 15 or 16 Jupyter notebooks in sequence every morning on a prebuilt gaming PC, neon lights and all, though I'm no gamer. I had a demanding day job as a lawyer, had learned to code at 32 or 33, and GitHub Copilot had ended my long war with syntax. Canzhi's verdict: DARKO was over-engineered and under-engineered at the same time.
 
 <figure class="fig mid" id="fig-pc">
 <div aria-label="Illustration: a glowing gaming PC running a chain of sixteen notebooks each morning" class="chart" id="pc-illo"></div>
@@ -361,7 +360,7 @@ I agreed that somebody should rewrite it. But offered a choice between six month
 <section class="sec prose has-notes" id="s-league" data-t="1290" data-t2="1845" data-short="Relative to the league">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>21:30 – 30:45</span></div>
+<div class="stamp"><span class="num">06</span><span class="ts">21:30 – 30:45</span></div>
 <h2>Relative to the league</h2>
 </header>
 
@@ -397,7 +396,7 @@ Modeling the league turned up what I call seasonality. Teams start the season sl
 <figcaption id="asb-cap"></figcaption>
 </figure>
 
-Twenty-five normal seasons of data back the opening-weeks pattern strongly. In the first two weeks, teams turn the ball over about one more time per 100 possessions and score almost three fewer points per 100 than over the rest of the season, and that was true in every one of 25 normal seasons. The post-break reset is real but smaller, and a little different from how I described it on the show. For the first few games back, teams play faster and score less efficiently. Assists and turnovers barely move.
+Twenty-five normal seasons back the opening-weeks pattern without exception: every one of them starts sloppier than it ends. The post-break reset is real but smaller, and a little different from how I described it on the show. For the first few games back, teams play faster and score less efficiently. Assists and turnovers barely move.
 
 Canzhi pointed out that this was a fan's intuition, rust and sloppiness, borne out by data, and suggested that with fine-grained tracking data on player speed and workload you might be able to explain the pattern instead of just modeling it. I agreed. The better your data, the less you need proxies.
 
@@ -423,13 +422,13 @@ The pandemic also broke a constant that every model had leaned on. From 1997–9
 <section class="sec prose has-notes" id="s-refs" data-t="1845" data-t2="2267" data-short="The whistles changed">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>30:45 – 37:47</span></div>
+<div class="stamp"><span class="num">07</span><span class="ts">30:45 – 37:47</span></div>
 <h2>The season the whistles changed</h2>
 </header>
 
 Before the 2021–22 season, the NBA told referees to stop rewarding what it called non-basketball moves: the lunges into defenders, leg kicks and rip-throughs that shooters had learned to use to draw fouls.
 
-I was skeptical that you could simply tell referees to call a better game. It worked, at least for a while, and DARKO went wrong in a way it almost never does. It over-predicted fouls and free throws in game after game, 12 or 13 in a row.
+I was skeptical that you could simply tell referees to call a better game. It worked, at least for a while, and DARKO went wrong in a way it almost never does. It over-predicted fouls and free throws in game after game: by my count on the show, 12 or 13 in a row.
 
 <figure class="fig" id="fig-ftrule">
 <div class="panel">
@@ -442,6 +441,11 @@ I was skeptical that you could simply tell referees to call a better game. It wo
 <div class="split" style="margin-top:1rem">
 <div>
 <p class="fig-sub" style="margin-bottom:.5rem"><b>The players who lived at the line.</b> Free-throw attempts per 36 minutes, by season.</p>
+<div aria-hidden="true" class="legend">
+<span><i class="key-dot c-noise"></i>2020–21</span>
+<span><i class="key-dot c-signal"></i>First month of 2021–22</span>
+<span><i class="key-dot c-cool"></i>Rest of 2021–22</span>
+</div>
 <div class="chart" id="ftplayers-chart"></div>
 </div>
 <div class="readout" id="ftrule-readout" style="align-self:center"></div>
@@ -450,7 +454,7 @@ I was skeptical that you could simply tell referees to call a better game. It wo
 <figcaption id="ft-cap"></figcaption>
 </figure>
 
-Every model misses. This miss was different because of its direction. A well-calibrated model's errors look like coin flips: too high, too low, too low, too high. If each miss were a fair coin, 13 straight misses on the high side would come up about once in 8,000 tries. The run was the model's own alarm that the world had changed. DARKO's sense of normal variation came from 24 years of NBA data, and nothing in those years looked like this.
+Every model misses. This miss was different because of its direction. A well-calibrated model's errors look like coin flips: too high, too low, too low, too high. If each miss were a fair coin, 13 straight misses on the high side would come up about once in 8,000 tries. The run was the model's own alarm that the world had changed. DARKO's sense of normal variation came from 24 years of NBA data, and nothing in those years looked like this. The simple forecaster below, rebuilt from box scores, tells the same story: it guessed too high on each of the season's first 10 nights, and later 14 in a row.
 
 <figure class="fig" id="fig-runs">
 <div class="panel">
@@ -480,7 +484,7 @@ The fix I made wasn't aimed at free throws. It gave the league-trend model more 
 <section class="sec prose has-notes" id="s-time" data-t="2270" data-t2="2557" data-short="Time, not seasons">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>37:50 – 42:37</span></div>
+<div class="stamp"><span class="num">08</span><span class="ts">37:50 – 42:37</span></div>
 <h2>Time, not seasons</h2>
 </header>
 
@@ -498,7 +502,7 @@ Other events get the same treatment. When a player changes teams, or a team chan
 </div>
 </figure>
 
-What DARKO doesn't have is a flag for a new season. I tried one and found little value. About 150 days of decay, plus the team-change and coach-change adjustments, already captured nearly everything a new season means. Canzhi liked that: a season is an arbitrary cutoff, and what matters is that time passed and circumstances changed. Measure those directly and the boundary takes care of itself.
+What DARKO doesn't have is a flag for a new season. I tried one and found little value. About 150 days of decay, plus the team-change and coach-change adjustments, already captured nearly everything a new season means. Canzhi agreed: a season is an arbitrary cutoff, and what matters is that time passed and circumstances changed. Measure those directly and the boundary takes care of itself.
 
 </section>
 
@@ -511,7 +515,7 @@ What DARKO doesn't have is a flag for a new season. I tried one and found little
 <section class="sec prose has-notes" id="s-defense" data-t="2560" data-t2="3138" data-short="Defense and RAPM">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>42:40 – 52:18</span></div>
+<div class="stamp"><span class="num">09</span><span class="ts">42:40 – 52:18</span></div>
 <h2>The invisible half of the floor</h2>
 </header>
 
@@ -551,8 +555,8 @@ RAPM, regularized adjusted plus-minus, works like this. Break every game into st
 <div class="aside-card">
 <h4>Twenty years of plus-minus</h4>
 <dl class="then-now">
-<dt>2004</dt><dd>Dan Rosenbaum publishes adjusted plus-minus, and blends it with a box-score regression, the first statistical plus-minus. Rosenbaum also downweights garbage time.</dd>
-<dt>2010</dt><dd>Joseph Sill adds ridge regression. Unregularized one-season APM, Sill shows, predicts games worse than home-court advantage alone.</dd>
+<dt>2004</dt><dd>Dan Rosenbaum publishes adjusted plus-minus, and blends it with a box-score regression, the first statistical plus-minus. He also downweights garbage time.</dd>
+<dt>2010</dt><dd>Joseph Sill adds ridge regression, and shows that unregularized one-season APM predicts games worse than home-court advantage alone.</dd>
 <dt>2014</dt><dd>ESPN's Real Plus-Minus, built by Jeremias Engelmann, shrinks toward a box-score prior instead of zero. Daniel Myers's BPM fits the box score to long-run RAPM.</dd>
 <dt>2019–21</dt><dd>RAPTOR, LEBRON, EPM and DRIP, each some mix of box score, tracking data and a regularized on/off model. DARKO's DPM belongs to the same family.</dd>
 </dl>
@@ -592,8 +596,8 @@ RAPM, regularized adjusted plus-minus, works like this. Break every game into st
 
 <div class="exchange">
 <div class="voice canzhi"><div class="who"><i></i>Canzhi</div><p>It bothers me that every box-score metric is still fit to RAPM, a method more than a decade old with known flaws. Ridge pulls every player toward zero, and everyone knows that's the wrong prior.</p><p>If a person told the model to pull five stars toward +2 instead, it would surely do better. A human trivially improves RAPM.</p></div>
-<div class="voice kostya"><div class="who"><i></i>Me</div><p>Always ridge regress. With enough games and varied enough rotations, the penalty would shrink on its own and RAPM would land on APM anyway, so a well-fit RAPM should beat APM.</p><p>But the point about priors is right. You could fit the box-score model to a prior-informed RAPM instead, one that pulls LeBron toward +5 because LeBron's box score says so.</p></div>
-<div class="landed"><b>Where it landed</b>Then the idea turned recursive. Use the box-score model as RAPM's prior, refit the box-score model to that better RAPM, and repeat, each round adding less but still adding something. As far as I knew at the time, nobody had published such a thing, and it seemed like too much of a pain to build.</div>
+<div class="voice kostya"><div class="who"><i></i>Me</div><p>Always ridge regress. With enough games and varied enough rotations, the penalty would shrink on its own and RAPM would land on APM anyway, so a well-fit RAPM should beat APM.</p><p>But the point about priors is right. You could fit the box-score model to a prior-informed RAPM instead, one that pulls LeBron toward +5 because his box score says so.</p></div>
+<div class="landed"><b>Where it landed</b>Then we made it recursive. Use the box-score model as RAPM's prior, refit the box-score model to that better RAPM, and repeat, each round adding less but still adding something. As far as I knew then, nobody had published such a thing, and it looked like too much of a pain to build.</div>
 </div>
 
 I also had a cautionary tale about getting too clever. An early version of DARKO's plus-minus, built before good RAPM data was available, was fit to daily plus-minus adjusted for opponents but not for teammates. With 20 years and 800,000 rows of box scores, the noise should have washed out. It didn't. The result was so entangled with team quality that the top nine players all came from one team. The lesson I took was not to reinvent the wheel.
@@ -603,15 +607,15 @@ I also had a cautionary tale about getting too clever. An early version of DARKO
 <section class="sec prose has-notes" id="s-garbage" data-t="3155" data-t2="3420" data-short="Garbage time, preseason">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>52:35 – 55:40 · 1:35:00 – 1:41:30</span></div>
+<div class="stamp"><span class="num">10</span><span class="ts">52:35 – 55:40 · 1:35:00 – 1:41:30</span></div>
 <h2>Downweight it, don't toss it</h2>
 </header>
 
-Canzhi wondered whether garbage time, the minutes after a game has been decided, pollutes the numbers. I think the worry is oversold. There isn't that much of it, it largely cancels out, and it holds real information. I pointed to a result from Ken Pomeroy's college ratings. Cap every margin of victory at 20 points and the ratings predict worse. Cap at 30 and they're still worse than not capping at all. Winning by 50 says more than winning by 30, just progressively less.
+Canzhi wondered whether garbage time, the minutes after a game has been decided, pollutes the numbers. I think the worry is oversold. There isn't that much of it, it largely cancels out, and it holds real information. Ken Pomeroy's college ratings make the case. Cap every margin of victory at 20 points and the ratings predict worse. Cap at 30 and they're still worse than not capping at all. Winning by 50 says more than winning by 30, just progressively less.
 
 <blockquote class="pull">“Downweight it but don't toss it.”<cite>From the episode, on garbage time</cite></blockquote>
 
-One elegant way to downweight is to raise each margin to a power k between 0 and 1, so a 30-point win counts for less than 30 without being ignored. The same trick works on a player's on/off numbers. I also mentioned, without going into detail, that the time-decayed RAPM DARKO used at the time layered in a win-probability model, which weighs possessions by how much the game was still in doubt.
+One elegant way to downweight is to raise each margin to a power k between 0 and 1, so a 30-point win counts for less than 30 without being ignored. The same trick works on a player's on/off numbers. The time-decayed RAPM DARKO used at the time went further and layered in a win-probability model, which weighs possessions by how much the game was still in doubt.
 
 <figure class="fig" id="fig-garbage">
 <div class="panel">
@@ -652,7 +656,7 @@ One elegant way to downweight is to raise each margin to a power k between 0 and
 
 ### The preseason is still basketball
 
-The same instinct makes me a believer in the preseason, a stretch most fans ignore, though not inside DARKO, which uses no preseason games at all. This was a separate, team-level project. Basketball stabilizes quickly. By my estimate, it takes only about seven games for a team's net rating to say something real. So I pulled NBA.com's preseason game logs back to 2004, computed each team's preseason net rating and an opponent-adjusted version of it, and checked how well they predicted the regular season. In my research at the time, they were powerful predictors.
+The same instinct makes me a believer in the preseason, a stretch most fans ignore, though not inside DARKO, which uses no preseason games at all. This was a separate, team-level project. Basketball stabilizes quickly. By my estimate, it takes only about seven games for a team's net rating to say something real. So I pulled NBA.com's preseason game logs back to 2004, computed each team's preseason net rating and an opponent-adjusted version of it, and checked how well they predicted the regular season. My research at the time found them powerful predictors.
 
 I credit Kevin Pelton with the idea, including a refinement: teams that won 60 games the year before tend to coast through the preseason, and their numbers deserve less weight. In 2021–22, my preseason model was running away with an informal win-projection contest on Twitter. It disliked the Blazers, whom other models liked, and it liked the Bulls. A player-level version, which could count Jayson Tatum's preseason minutes far more heavily than a training-camp invitee's, should do even better.
 
@@ -669,18 +673,20 @@ I credit Kevin Pelton with the idea, including a refinement: teams that won 60 g
 <figcaption id="pre-cap"></figcaption>
 </figure>
 
-Garbage time probably works the same way, I suspect. A plus-minus model built only from blowout minutes would likely be remarkably informative. Canzhi, whose database labels every possession with a leverage index, offered to try it.
+The highlighted Bulls show the limits of a few exhibition games. They were 30–17 and second in the East on the day the episode aired, but Lonzo Ball had already played his last game of the season, on January 14. They went 16–19 the rest of the way and finished 46–36, with a net rating just below zero.
+
+I suspect garbage time works the same way. A plus-minus model built only from blowout minutes would likely be remarkably informative. Canzhi, whose database labels every possession with a leverage index, offered to try it.
 
 </section>
 
 <section class="sec prose has-notes" id="s-plumbing" data-t="3346" data-t2="3734" data-short="Plumbing">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>55:46 – 58:40 · 1:23:45 – 1:26:30 · 1:33:15</span></div>
+<div class="stamp"><span class="num">11</span><span class="ts">55:46 – 58:40 · 1:23:45 – 1:26:30 · 1:33:15</span></div>
 <h2>Plumbing</h2>
 </header>
 
-Some of DARKO's design comes from fear. I deliberately built it on game-level box scores rather than play-by-play, using play-by-play only for training targets, because the play-by-play source could disappear. The best public source of parsed play-by-play is Darryl Blackport's pbpstats, and a site run by one person is fragile. Early in the 2021–22 season, Blackport said the NBA had grown boring and it was unclear how long the site would last. It was the nightmare scenario. Blackport stayed, and my advice to listeners was to support the project's Patreon.
+Some of DARKO's design comes from fear. I deliberately built it on game-level box scores rather than play-by-play, using play-by-play only for training targets, because the play-by-play source could disappear. The best public source of parsed play-by-play is Darryl Blackport's pbpstats, and a site run by one person is fragile. Early in the 2021–22 season, Blackport said the NBA had grown boring and it was unclear how long the site would last. It was the nightmare scenario. The site survived, and my advice to listeners was to support the project's Patreon.
 
 <figure class="fig mid" id="fig-pipes">
 <div aria-label="Diagram: DARKO's data dependencies, from NBA.com through pbpstats to DARKO" class="chart" id="pipes-illo"></div>
@@ -690,9 +696,9 @@ Canzhi's view was that a system built from scratch should derive everything, box
 
 Scrapers are the other weak link. I had found a package that scraped historical betting lines, and then the betting site changed its API. So a feature only goes into DARKO if it exists for every game from some date forward, with no holes. DARKO's history in 2022 began in 1997–98. I skipped the first play-by-play season, 1996–97, because the data was too broken (games in which the players' minutes added up to about 200 instead of 240), a rare exception to my rule against discarding data. The history was also being pushed back into the 1980s, to answer the Jordan question, which meant imputing everything the old box scores never recorded.
 
-<div class="aside-card" id="plumbing-now">
-<h4>What happened next</h4>
-<p id="plumbing-now-text">darko.app now carries DPM for every season since 1996–97, and the Jordan question got a different kind of answer: a with-or-without RAPM, built the same way for every season back to 1956–57.</p>
+<div class="aside-card later" id="plumbing-now">
+<h4><span class="later-tag">2022 → 2026</span>What happened next</h4>
+<p id="plumbing-now-text">darko.app now carries DPM for every season since 1996–97, and the Jordan question got a different kind of answer: a <a href="/wowy">with-or-without RAPM</a>, built the same way for every season back to 1956–57.</p>
 </div>
 
 </section>
@@ -700,7 +706,7 @@ Scrapers are the other weak link. I had found a package that scraped historical 
 <section class="sec prose has-notes" id="s-survivors" data-t="3740" data-t2="4243" data-short="The survivors">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:02:20 – 1:10:43</span></div>
+<div class="stamp"><span class="num">12</span><span class="ts">1:02:20 – 1:10:43</span></div>
 <h2>The survivors</h2>
 </header>
 
@@ -711,11 +717,10 @@ My next project in 2022 was long-range projection: where will a player be in fiv
 <div class="fig-head">
 <div class="fig-kicker">Survivorship bias</div>
 <p class="fig-title" id="surv-title">Average players by age, and you'll conclude that 37-year-olds are improving</p>
-<p class="fig-sub" id="surv-sub">Three ways to look at the same careers.</p>
+<p class="fig-sub" id="surv-sub">Two ways to look at the same careers.</p>
 </div>
 <div aria-label="View" class="seg" id="surv-pick" role="group">
-<button aria-pressed="true" data-v="raw" type="button">Everyone still playing</button>
-<button aria-pressed="false" data-v="delta" type="button">The same players, year over year</button>
+<button aria-pressed="true" data-v="aging" type="button">Aging curves</button>
 <button aria-pressed="false" data-v="survival" type="button">Who is still playing</button>
 </div>
 <div class="chart" id="surv-chart"></div>
@@ -730,13 +735,13 @@ The split has a freeing side effect. The aging model can be optimistic about a p
 
 ### Distributions, not points
 
-Long-range projections need honest uncertainty. For that, I had been using NGBoost, natural gradient boosting, which in my tests matched LightGBM's accuracy while predicting a whole distribution instead of a single number. It was slower and more annoying to use. I was also following XGBoostLSS, an extension of XGBoost to full distributions by the statistician Alexander März, which for about two years existed as a paper and a repository with no code in it, while people, me among them, asked about it in the issues. A few weeks before the episode, the code arrived. Canzhi teased that I could be found in every one of these repositories asking for sample-weight support. I confirmed it.
+Long-range projections need honest uncertainty. For that, I had been using NGBoost, natural gradient boosting, which in my tests matched LightGBM's accuracy while predicting a whole distribution instead of a single number. It was slower and more annoying to use. I was also following XGBoostLSS, an extension of XGBoost to full distributions by the statistician Alexander März, which for about two years existed as a paper and a repository with no code in it, while people, me among them, asked about it in the issues. A few weeks before the episode, the code arrived. Canzhi teased that I could be found in every one of these repositories asking for sample-weight support. Guilty.
 
 <aside class="note"><b>Contributor.</b> I added early stopping to NGBoost in 2021; the change was merged into the main project.</aside>
 
-<div class="aside-card" id="survivors-now">
-<h4>What happened next</h4>
-<p>The survival model became darko.app's Longevity page, which estimates how many seasons each active player has left and when they might retire.</p>
+<div class="aside-card later" id="survivors-now">
+<h4><span class="later-tag">2022 → 2026</span>What happened next</h4>
+<p>The survival model became darko.app's <a href="/longevity">Longevity page</a>, which estimates how many seasons each active player has left and when they might retire.</p>
 </div>
 
 </section>
@@ -750,7 +755,7 @@ Long-range projections need honest uncertainty. For that, I had been using NGBoo
 <section class="sec prose has-notes" id="s-dfs" data-t="4250" data-t2="4774" data-short="The edge isn't the projection">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:10:50 – 1:19:34</span></div>
+<div class="stamp"><span class="num">13</span><span class="ts">1:10:50 – 1:19:34</span></div>
 <h2>The edge isn't the projection</h2>
 </header>
 
@@ -787,13 +792,13 @@ Point spreads and game totals are different. They sit at the heart of what DARKO
 <section class="sec prose has-notes" id="s-market" data-t="4780" data-t2="5200" data-short="Ask the market">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:19:40 – 1:26:40</span></div>
+<div class="stamp"><span class="num">14</span><span class="ts">1:19:40 – 1:26:40</span></div>
 <h2>Ask the market</h2>
 </header>
 
 A listener asked when the betting market had exposed a flaw in DARKO. I had a clear example. For about 12 games in a row during the 2020–21 season, DARKO faded the Brooklyn Nets, because it was low on Kevin Durant.
 
-Two things were happening. Plus-minus-style metrics tend to be lower on Durant than other stats are. And Durant was coming back from a torn Achilles tendon after a year and a half away. DARKO had no injury parameter, but it didn't need one to be skeptical. With exponential decay, all that time off had faded Durant's history, and the estimate had regressed heavily toward average. In the abstract, I still thought that was right, since most players don't return from a year and a half away at full strength. Durant did, and the model took a long time to believe it. I overrode it when betting. DARKO said about +2; my own estimate was more like +5 or +6.
+Two things were happening. Plus-minus-style metrics tend to be lower on Durant than other stats are. And he was coming back from a torn Achilles tendon after a year and a half away. DARKO had no injury parameter, but it didn't need one to be skeptical. With exponential decay, all that time off had faded his history, and the estimate had regressed heavily toward average. In the abstract, I still thought that was right, since most players don't return from a year and a half away at full strength. Durant did, and the model took a long time to believe it. I overrode it when betting. DARKO said about +2; my own estimate was more like +5 or +6.
 
 <figure class="fig" id="fig-durant">
 <div class="panel">
@@ -802,13 +807,18 @@ Two things were happening. Plus-minus-style metrics tend to be lower on Durant t
 <p class="fig-title" id="durant-title">Kevin Durant's DPM, before and after the Achilles</p>
 <p class="fig-sub" id="durant-sub"></p>
 </div>
+<div aria-hidden="true" class="legend">
+<span><i class="key-line c-signal"></i>Today's DARKO, replayed</span>
+<span><i class="key-dot c-signal"></i>A game played</span>
+<span><i class="key-dash c-noise"></i>Illustration: calendar decay with no cap on the gap</span>
+</div>
 <div class="chart" id="durant-chart"></div>
 <div class="readout" id="durant-readout"></div>
 </div>
 <figcaption id="durant-cap"></figcaption>
 </figure>
 
-The fix I made echoes the Kalman filter's logic. When a player missed a lot of time, DARKO still regressed them toward the mean, but it raised their learning rate when they returned, so the first games back moved the estimate more. The change improved the model overall, not just for Durant. Today's DARKO, replayed in the chart above, goes further: it hardly discounts Durant for the time away at all, and the first game back starts about where my own estimate was.
+The fix I made echoes the Kalman filter's logic. When a player missed a lot of time, DARKO still regressed them toward the mean, but it raised their learning rate when they returned, so the first games back moved the estimate more. The change improved the model overall, not just for Durant. Today's DARKO, replayed in the chart above, goes further: it hardly discounts him for the time away at all, and the first game back starts about where my own estimate was. The dashed line shows the original problem in its purest form. Decay by the calendar alone, with no cap on how much a long gap can count, drags a +5.5 player to about +2 by the first game back, and it takes him more than a dozen games to climb back within a point.
 
 Canzhi asked whether closing lines could become a feature, since the market's final number aggregates everything bettors know. I agreed they would be incredibly informative, especially about pace. The obstacle was plumbing again: incomplete historical spread data and scrapers that break.
 
@@ -817,7 +827,7 @@ Canzhi asked whether closing lines could become a feature, since the market's fi
 <section class="sec prose has-notes" id="s-thin" data-t="5215" data-t2="6185" data-short="Where data runs thin">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:26:55 – 1:33:00 · 1:41:30 – 1:43:05</span></div>
+<div class="stamp"><span class="num">15</span><span class="ts">1:26:55 – 1:33:00 · 1:41:30 – 1:43:05</span></div>
 <h2>Where data runs thin</h2>
 </header>
 
@@ -839,7 +849,7 @@ The deeper problems are statistical. The NBA's 30 teams are close in quality, an
 <figcaption id="college-cap"></figcaption>
 </figure>
 
-Could NBA-trained weights work for college? Not a dumb idea, I said. Sports Reference's college BPM is trained on NBA data, and sorting by it produces a sensible list of the best players. Jake Flancer, who wrote one of the R packages for college data and had since joined the Rockets, had challenged me to build a public NBA draft model, which could in turn give NBA DARKO better priors for rookies. In 2022, DARKO started rookies from height, weight, age and draft position, and knew nothing about how they actually played.
+Could NBA-trained weights work for college? It's not a dumb idea. Sports Reference's college BPM is trained on NBA data, and sorting by it produces a sensible list of the best players. Jake Flancer, who wrote one of the R packages for college data and had since joined the Rockets, had challenged me to build a public NBA draft model, which could in turn give NBA DARKO better priors for rookies. In 2022, DARKO started rookies from height, weight, age and draft position, and knew nothing about how they actually played.
 
 ### Coaches
 
@@ -867,14 +877,14 @@ Canzhi brought up one of my tweets: RAPM for coaches. The idea, which I credit t
 <figcaption>Illustrative simulation: 24 coaches, each with a true effect between −1 and +1, whose teams change slowly. Not real coach ratings.</figcaption>
 </figure>
 
-The published version deliberately used the same regularization strength as for players. Letting the coaches' penalty float to whatever fit the data best shrank every coach to essentially zero. The data can't separate a coach from the roster, which changes far more slowly than lineups do. I called coach RAPM a fun frivolity with no predictive power.
+The published version deliberately used the same regularization strength as for players. Letting the coaches' penalty float to whatever fit the data best shrank every coach to essentially zero. The data can't separate a coach from the roster, which changes far more slowly than lineups do. Coach RAPM is a fun frivolity with no predictive power.
 
 </section>
 
 <section class="sec prose has-notes" id="s-playoffs" data-t="6190" data-t2="6383" data-short="The playoffs">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:43:10 – 1:46:23</span></div>
+<div class="stamp"><span class="num">16</span><span class="ts">1:43:10 – 1:46:23</span></div>
 <h2>Spring is different, a little</h2>
 </header>
 
@@ -903,7 +913,7 @@ The bottom of the list was full of Trail Blazers, and I can't say for sure what 
 <section class="sec prose has-notes" id="s-hothand" data-t="6385" data-t2="6928" data-short="The hot hand">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:46:25 – 1:55:28</span></div>
+<div class="stamp"><span class="num">17</span><span class="ts">1:46:25 – 1:55:28</span></div>
 <h2>The hot hand</h2>
 </header>
 
@@ -911,7 +921,7 @@ A new projection system called DRIP had appeared that season at The Analyst, bui
 
 <aside class="note"><b>Close cousins.</b> DRIP's launch write-up described it as similar in spirit to DARKO's DPM, built from the same kinds of parts (regression to the mean, Bayesian filters, boosted trees), and thanked me. DARKO's About page, in turn, thanks Walker for help with its design and math.</aside>
 
-I checked. If DARKO were missing a short-term hot hand, its errors would show it: after a player went 7 for 10 from three, DARKO would systematically under-project the next game. The check found nothing but noise. I then added a caution that applies to every null result. A study done wrong produces the same answer as a study done right that finds no effect.
+I checked. If DARKO were missing a short-term hot hand, its errors would show it: after a player went 7 for 10 from three, DARKO would systematically under-project the next game. The check found nothing but noise. And a caution applies to every null result: a study done wrong produces the same answer as a study done right that finds no effect.
 
 <figure class="fig" id="fig-drip">
 <div class="panel">
@@ -932,7 +942,7 @@ That led to the hot hand itself. For decades, the research said it was a fallacy
 <div aria-label="Illustration: a bell curve with a simple belief on the left, a confident correction in the middle and the simple belief again on the right" class="chart" id="midwit-illo"></div>
 </figure>
 
-Canzhi brought up the midwit meme, a bell curve with a naive take on the left, a confident correction in the middle, and the naive take again on the right, now held for better reasons. Canzhi admitted to having been the one in the middle, arguing that shots are independent events. It's a favorite meme of mine, since I've played that midwit many times, especially during the baseball analytics wars, where overrating Adam Dunn was a lesson in humility.
+Canzhi brought up the midwit meme, a bell curve with a naive take on the left, a confident correction in the middle, and the naive take again on the right, now held for better reasons. He admitted he had been the one in the middle, arguing that shots are independent events. It's a favorite meme of mine, since I've played that midwit many times, especially during the baseball analytics wars, where overrating Adam Dunn was a lesson in humility.
 
 The twist came from a paper by Joshua Miller and Adam Sanjurjo, linked in the episode's show notes. The classic hot-hand studies, they showed, contained a subtle bias in the way they counted. I had to write a simulator just to be convinced. You can run one here.
 
@@ -962,15 +972,36 @@ The twist came from a paper by Joshua Miller and Adam Sanjurjo, linked in the ep
 </div>
 <div class="readout" id="coin-readout" style="align-self:start"></div>
 </div>
+<details class="table-view coin-16" id="coin-16"><summary>Why 40.5%? See all 16 sequences</summary><div class="tv"></div></details>
 </div>
 <figcaption>For each sequence, take the share of flips that follow a heads and are themselves heads, then average those shares across sequences. Sequences with no heads before the last flip are skipped, as in the classic studies.</figcaption>
 </figure>
 
 <p id="hothand-real">Correct for the bias and the original evidence flips. In the classic 1985 study by Thomas Gilovich, Robert Vallone and Amos Tversky, Cornell players shooting in a controlled drill hit 49 percent after three makes and 45 percent after three misses, a gap the authors judged to be noise. But under that design, a shooter with no hot hand at all would be expected to show a gap of about minus 8 points. Measured against that baseline, the average shooter was about 13 points better after a streak, roughly the difference between a median NBA three-point shooter and the league's best. Data from the NBA Three-Point Contest show a similar effect.</p>
 
-Real NBA games are murkier. Across 1,602,807 three-point attempts since 1996–97, players made 35.7 percent after a made three and 36.2 percent after a miss. Most of that gap is the counting bias: shuffling each player's shots within each game, which destroys any streakiness, still produces a gap of about a third of a point. What's left is a slight cold hand after a single make, 0.2 points, probably because shooters take harder shots when they feel hot (a 2014 study using player tracking found exactly that, and a 1-to-2-point hot hand once shot difficulty was accounted for), and a small but real warm hand after three straight makes: +1.1 points, almost five standard errors from zero. It looks larger in older seasons, about +2 points before 2009 against +0.5 since 2019–20, though the older play-by-play has no second source to check it against. Game data can't settle the question, because shooters and defenses both react to streaks. It's exactly the kind of evidence that leaves a careful forecaster where I was on the show: a strong prior, a weak signal, and no reason to overreact.
+Real NBA games are murkier. Across 1.6 million three-point attempts since 1996–97, players made slightly fewer threes right after a make than right after a miss, and most of that gap is the counting bias. Correct for it and two things are left: a slight cold hand after a single make, probably because shooters take harder shots when they feel hot (a 2014 study using player tracking found exactly that, and a 1-to-2-point hot hand once shot difficulty was accounted for), and a small but real warm hand after three straight makes. It looks larger in older seasons, about +2 points before 2009 against +0.5 since 2019–20, though the older play-by-play has no second source to check it against.
 
-I allowed that Walker might have found something real, and that failing to find it didn't mean it wasn't there. Settling it would take DRIP's game-by-game projections, which were never published.
+<figure class="fig" id="fig-hothand">
+<div class="panel">
+<div class="fig-head">
+<div class="fig-kicker">1.6 million threes</div>
+<p class="fig-title" id="hh-title">In NBA games, the counting bias hides a small warm streak</p>
+<p class="fig-sub" id="hh-sub">How much more often shooters make the next three after a make than after a miss, in percentage points.</p>
+</div>
+<div aria-hidden="true" class="legend">
+<span><i class="key-dot c-noise"></i>Raw gap</span>
+<span><i class="key-ring c-noise"></i>What pure chance produces</span>
+<span><i class="key-dot c-signal"></i>Hot hand, corrected (with 95% interval)</span>
+</div>
+<div class="chart" id="hothand-chart"></div>
+<div aria-live="polite" class="readout" id="hh-readout"></div>
+</div>
+<figcaption id="hh-cap"></figcaption>
+</figure>
+
+Game data can't settle the question, because shooters and defenses both react to streaks. It's exactly the kind of evidence that leaves a careful forecaster where I was on the show: a strong prior, a weak signal, and no reason to overreact.
+
+Walker may still have found something real; failing to find an effect doesn't mean it isn't there. Settling it would take DRIP's game-by-game projections, which were never published.
 
 Canzhi wondered whether DARKO was simply slow to catch role changes, such as Wiggins taking more catch-and-shoot threes. I didn't think so. DARKO already tracks catch-and-shoot shooting, which stabilizes faster than other kinds, so a shift in shot diet should show up quickly. Whatever DRIP had found looked more like a hot hand over a few games than a change in role.
 
@@ -985,17 +1016,17 @@ Canzhi wondered whether DARKO was simply slow to catch role changes, such as Wig
 <section class="sec prose has-notes" id="s-sengun" data-t="6940" data-t2="7250" data-short="The Şengün test">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>1:55:40 – 2:00:50</span></div>
+<div class="stamp"><span class="num">18</span><span class="ts">1:55:40 – 2:00:50</span></div>
 <h2>The Şengün test</h2>
 </header>
 
-By my account on the show, eight or nine games into the 2021–22 season, DARKO ranked Alperen Şengün, a 19-year-old rookie the Rockets had acquired with the 16th pick, as the third- or fourth-best prospect in the 2021 draft class by projected peak value. I shared it in a Slack group of NBA analysts and took heat for it. The complaint was that the model was wildly overreacting to a handful of games.
+On the show, I said that eight or nine games into the 2021–22 season, DARKO had ranked Alperen Şengün, a 19-year-old rookie the Rockets had acquired with the 16th pick, as the third- or fourth-best prospect in the 2021 draft class by projected peak value. I shared it in a Slack group of NBA analysts and took heat for it. The complaint was that the model was wildly overreacting to a handful of games.
 
-<aside class="note photo-note portrait-photo"><img alt="Black-and-white profile portrait of Francis Galton as an old man, with white side-whiskers" decoding="async" height="776" loading="lazy" src="/research-figures/how-darko-forgets/galton-1890s.jpg" width="520"/><b>An old idea.</b> Francis Galton named the effect in 1886, after finding that the children of unusually tall parents were tall too, but on average less extreme. Galton called it regression toward mediocrity; statisticians now say regression to the mean.<span class="credit">Portrait by Eveleen Myers, 1890s. National Portrait Gallery, London</span></aside>
+<aside class="note photo-note portrait-photo"><img alt="Black-and-white profile portrait of Francis Galton as an old man, with white side-whiskers" decoding="async" height="776" loading="lazy" src="/research-figures/how-darko-forgets/galton-1890s.jpg" width="520"/><b>An old idea.</b> Francis Galton named the effect in 1886, after finding that the children of unusually tall parents were tall too, but on average less extreme. He called it regression toward mediocrity; statisticians now say regression to the mean.<span class="credit">Portrait by Eveleen Myers, 1890s. National Portrait Gallery, London</span></aside>
 
-My defense was empirical. Look back at how players ranked after eight or nine games and you find real signal, along with misses. Anthony Edwards, for one, started terribly. Şengün had a great steal rate and a good assist rate in limited minutes. Those numbers had to be regressed, as everything does, but they were real NBA skills, and I was unapologetic. Şengün, in my view, was simply good.
+My defense was empirical. Look back at how players ranked after eight or nine games and you find real signal, along with misses. Anthony Edwards, for one, started terribly. Şengün had a great steal rate and a good assist rate in limited minutes. Those numbers had to be regressed, as everything does, but they were real NBA skills, and I was unapologetic. In my view, he was simply good.
 
-If anything, the model knew too little. DARKO didn't use Şengün's Turkish league stats, and, as I recalled it, Kevin Pelton's translations of international numbers had ranked Şengün first in the class. Şengün had been named MVP of the Turkish league at 18 and was one of the youngest players in the draft, an age at which a few months matter. I recalled a famous baseball study finding that a player's age relative to the rest of the draft class was worth several rounds of draft position, with big implications for Mike Trout. By 25 or 26 the aging curve is nearly flat. At 18 or 19, players improve noticeably by the day.
+If anything, the model knew too little. DARKO didn't use his Turkish league stats, and Kevin Pelton's translations of international numbers had, as I remember it, ranked him first in the class. He had been named MVP of the Turkish league at 18 and was one of the youngest players in the draft, an age at which a few months matter. A famous baseball study found that a player's age relative to the rest of the draft class was worth several rounds of draft position, with big implications for Mike Trout. By 25 or 26 the aging curve is nearly flat. At 18 or 19, players improve noticeably by the day.
 
 <figure class="fig mid" id="fig-efron">
 <div class="panel">
@@ -1011,6 +1042,8 @@ If anything, the model knew too little. DARKO didn't use Şengün's Turkish leag
 </figure>
 
 The same arithmetic applies to a rookie's first nine games. A model that took them at face value would be wild; one that ignored them would be useless. DARKO's job is to land in between, and age changes where in between is right.
+
+Two different numbers are easy to mix up here. The ranking I cited on the show came from DARKO's projection of peak value, which leans heavily on age. DPM, charted below, measures how good a player is right now, and by that measure the rookie Şengün was well below average: −3.2 on the day of the episode, 29th of 37 in his class. A 19-year-old's present and future are different questions.
 
 <figure class="fig" id="fig-sengun">
 <div class="panel">
@@ -1039,9 +1072,9 @@ The same arithmetic applies to a rookie's first nine games. A model that took th
 <figcaption id="class-cap"></figcaption>
 </figure>
 
-<div class="aside-card">
-<h4>What happened next</h4>
-<p>Şengün became an All-Star in 2025, as a coaches' pick, and again in 2026 as an injury replacement. Şengün was the second Turkish player ever chosen, after Mehmet Okur, and led Turkey to the 2025 EuroBasket final. The argument has since turned around: by the summer of 2026, The Ringer counted Şengün among the stars that impact metrics, DPM included, are skeptical of, even as DARKO's rating climbed from about zero at the end of 2022–23 to +3.4 two seasons later. It finished 2025–26 at +2.3.</p>
+<div class="aside-card later">
+<h4><span class="later-tag">2022 → 2026</span>What happened next</h4>
+<p>Şengün became an All-Star in 2025, as a coaches' pick, and again in 2026 as an injury replacement. He was the second Turkish player ever chosen, after Mehmet Okur, and he led Turkey to the 2025 EuroBasket final. The argument has since turned around: by the summer of 2026, The Ringer counted him among the stars that impact metrics, DPM included, are skeptical of, even as DARKO's rating climbed from about zero at the end of 2022–23 to +3.4 two seasons later. It finished 2025–26 at +2.3.</p>
 </div>
 
 </section>
@@ -1049,7 +1082,7 @@ The same arithmetic applies to a rookie's first nine games. A model that took th
 <section class="sec prose has-notes" id="s-team" data-t="7254" data-t2="8441" data-short="Building a team">
 
 <header class="sec-head">
-<div class="stamp"><span aria-hidden="true" class="play">▶</span><span>2:00:54 – 2:20:41</span></div>
+<div class="stamp"><span class="num">19</span><span class="ts">2:00:54 – 2:20:41</span></div>
 <h2>Building a team</h2>
 </header>
 
@@ -1061,7 +1094,7 @@ Would I lean on DARKO more than other public systems? Yes, and the reason is a q
 
 ### Is a lineup the sum of its players?
 
-Fit and synergy are real. I once argued that Jae Crowder, briefly a top-10 RAPM player, compared favorably with Kyrie Irving when Crowder went to Cleveland in the 2017 trade that brought Irving to Boston. And Canzhi and I had both tested one kind of synergy directly. Is a lineup with one +10 player and four average ones better than five +2 players, with the same total? We both found that inequality helps.
+Fit and synergy are real. I once argued that Jae Crowder, briefly a top-10 RAPM player, compared favorably with Kyrie Irving in the 2017 trade that sent Crowder to Cleveland and Irving to Boston. And Canzhi and I had both tested one kind of synergy directly. Is a lineup with one +10 player and four average ones better than five +2 players, with the same total? We both found that inequality helps.
 
 I let an optimizer fit weights by rank within a lineup. The best player counted about 1.5 times, the second about 1.3 times, the third about once. The results matched what I had hoped for, which is always a reason for suspicion. Canzhi had measured lineup inequality with a Gini coefficient. As an antitrust lawyer, I preferred the Herfindahl–Hirschman Index that regulators use to measure market concentration.
 
@@ -1076,6 +1109,10 @@ I let an optimizer fit weights by rank within a lineup. The best player counted 
 <button aria-pressed="true" data-v="star" type="button">One star, four average</button>
 <button aria-pressed="false" data-v="even" type="button">Five +2s</button>
 <button aria-pressed="false" data-v="duo" type="button">Two stars</button>
+<span class="seg-note">Illustrative archetypes:</span>
+<button aria-pressed="false" data-v="helio" type="button">Heliocentric star</button>
+<button aria-pressed="false" data-v="big3" type="button">Big three, thin bench</button>
+<button aria-pressed="false" data-v="deep" type="button">Deep, no star</button>
 </div>
 <div class="split r2">
 <div class="controls" id="lineup-sliders" style="display:grid;gap:.4rem;margin:0"></div>
@@ -1088,20 +1125,20 @@ I let an optimizer fit weights by rank within a lineup. The best player counted 
 
 Unusual lineups are another matter. RAPM predicts real stretches of play well because coaches build normal lineups. Ask what three centers would do together and there is no training data. I pointed to Krishna Narsu's work on player roles and the lineup tool at BBall Index as attempts to quantify it, without having seen the research behind them. Everyone agrees synergy is real; it's just a hassle to model, and for ordinary lineups the gain is probably a couple of percent.
 
-Scarcity matters too. At Draymond Green's peak, I was tempted to take Green first in a draft like this one, because nobody else could do what Green did, while capable primary ball handlers are available later.
+Scarcity matters too. At Draymond Green's peak, I was tempted to take him first in a draft like this one, because nobody else could do what he did, while capable primary ball handlers are available later.
 
 ### Gaming the metric, and the cost of carrying the ball
 
-Could a player game an all-in-one metric? My canonical example was Russell Westbrook and BPM, which included an interaction between assists and rebounds, since rebounds by guards and assists by big men are worth more than usual. The effect is real, learned from ten years of RAPM. But no player in that data looked like Westbrook, and out of sample the interaction produced an outlandish BPM around +14. I didn't think Westbrook was gaming anything; the metric had simply met something it had never seen.
+Could a player game an all-in-one metric? My canonical example was Russell Westbrook and BPM, which included an interaction between assists and rebounds, since rebounds by guards and assists by big men are worth more than usual. The effect is real, learned from ten years of RAPM. But no player in that data looked like Westbrook, and out of sample the interaction produced an outlandish BPM around +14. I didn't think he was gaming anything; the metric had simply met something it had never seen.
 
-The bias I worried about runs the other way. Primary ball-handling guards tend to grade around −2 on defense, a hole that's hard to climb out of. So DARKO was much lower on Ja Morant than Morant's reputation: about +4 on offense and −2 on defense, a good player but not a star. Is that defense real, or the price of carrying the offense? Kawhi Leonard's defensive numbers fell after Leonard became a primary option, which I suspected was no coincidence. It's hard to study, because roles change in response to talent, and single-game defensive measures are weak. But a team builder could exploit it. A roster full of ball handlers might not pay the full −2 for each of them.
+The bias I worried about runs the other way. Primary ball-handling guards tend to grade around −2 on defense, a hole that's hard to climb out of. So DARKO was much lower on Ja Morant than his reputation: about +4 on offense and −2 on defense, a good player but not a star. Is that defense real, or the price of carrying the offense? Kawhi Leonard's defensive numbers fell after he became a primary option, which I suspected was no coincidence. It's hard to study, because roles change in response to talent, and single-game defensive measures are weak. But a team builder could exploit it. A roster full of ball handlers might not pay the full −2 for each of them.
 
 <figure class="fig" id="fig-od">
 <div class="panel">
 <div class="fig-head">
-<div class="fig-kicker">Offense and defense</div>
-<p class="fig-title" id="od-title">The cost of carrying the ball</p>
-<p class="fig-sub" id="od-sub">Offensive and defensive DPM over time.</p>
+<div class="fig-kicker">Five players from the episode</div>
+<p class="fig-title" id="od-title">Ball handlers and hands-up centers: offense against defense</p>
+<p class="fig-sub" id="od-sub">Offensive and defensive DPM over time for the three ball handlers and the two centers I said DARKO grades suspiciously high.</p>
 </div>
 <div aria-label="Choose a player" class="seg" id="od-pick" role="group"></div>
 <div class="chart" id="od-chart"></div>
@@ -1118,7 +1155,7 @@ Canzhi floated one last idea: position-specific DARKO ratings for possession-lev
 <section class="sec prose" id="s-coda" data-t="8441" data-t2="8493" data-short="What it's about">
 
 <header class="sec-head">
-<div class="stamp"><span>Coda</span></div>
+<div class="stamp"><span class="num">20</span><span class="ts">Coda</span></div>
 <h2>What the episode is really about</h2>
 </header>
 
@@ -1156,15 +1193,15 @@ How fast should you forget? Faster than you think for some things, much slower f
 <h3 style="margin-top:0">The conversation</h3>
 <ul>
 <li><em>Sports on Paper</em>, episode 8, “Kostya Medvedovsky, DARKO and assorted NBA analytics topics,” hosted by Canzhi Ye, released January 26, 2022 (2:21:33): <a href="https://open.spotify.com/episode/2S4dqtsdntTNwxdlYuA7pr">Spotify</a>, <a href="https://podcasts.apple.com/us/podcast/8-kostya-medvedovsky-darko-and-assorted-nba-analytics/id1469516033?i=1000549030577">Apple Podcasts</a>. Timestamps in this piece refer to that recording. Remarks from the episode are paraphrased, except for one marked quotation.</li>
-<li>DARKO's published half-lives, DPM blend constants and model summary: the <a href="https://darko.app/about">darko.app About page</a>.</li>
+<li>DARKO's published half-lives, DPM blend constants and model summary: the <a href="/about">darko.app About page</a>.</li>
 </ul>
 <h3>History and research</h3>
 <ul>
-<li>R. E. Kálmán, “A New Approach to Linear Filtering and Prediction Problems,” <em>Journal of Basic Engineering</em> 82 (1960): <a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a>. L. A. McGee and S. F. Schmidt, <a href="https://ntrs.nasa.gov/citations/19860003843">“Discovery of the Kalman Filter as a Practical Tool for Aerospace and Industry,”</a> NASA TM-86847 (1985).</li>
+<li>R. E. Kálmán, “A New Approach to Linear Filtering and Prediction Problems,” <em>Journal of Basic Engineering</em> 82 (1960): <a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a>.</li>
 <li>E. S. Gardner, <a href="https://ideas.repec.org/a/eee/intfor/v22y2006i4p637-666.html">“Exponential smoothing: The state of the art, Part II,”</a> <em>International Journal of Forecasting</em> (2006), on Robert G. Brown, Charles Holt and Peter Winters.</li>
-<li>Tom Tango's <a href="http://www.tangotiger.net/marcel/">Marcel</a> projection system, the deliberately simple baseball baseline built on recency weights, regression to the mean and age.</li>
+<li>Tom Tango's <a href="https://www.tangotiger.net/marcel/">Marcel</a> projection system, the deliberately simple baseball baseline built on recency weights, regression to the mean and age.</li>
 <li>B. Efron and C. Morris, “Data Analysis Using Stein's Estimator and Its Generalizations,” <em>Journal of the American Statistical Association</em> (1975), and <a href="https://www.scientificamerican.com/article/steins-paradox-in-statistics">“Stein's Paradox in Statistics,”</a> <em>Scientific American</em> (1977).</li>
-<li>D. Rosenbaum, <a href="http://www.82games.com/comm30.htm">“Measuring How NBA Players Help Their Teams Win,”</a> 82games.com (2004). J. Sill, <a href="https://www.sloansportsconference.com/research-papers/improved-nba-adjusted-using-regularization-and-out-of-sample-testing">“Improved NBA Adjusted +/− Using Regularization and Out-of-Sample Testing,”</a> MIT Sloan Sports Analytics Conference (2010). ESPN, <a href="https://www.espn.com/nba/story/_/id/10740818/introducing-real-plus-minus">“Introducing Real Plus-Minus”</a> (2014). D. Myers, <a href="https://www.basketball-reference.com/about/bpm2.html">Box Plus/Minus 2.0</a> (2020).</li>
+<li>D. Rosenbaum, <a href="https://www.82games.com/comm30.htm">“Measuring How NBA Players Help Their Teams Win,”</a> 82games.com (2004). J. Sill, <a href="https://www.sloansportsconference.com/research-papers/improved-nba-adjusted-using-regularization-and-out-of-sample-testing">“Improved NBA Adjusted +/− Using Regularization and Out-of-Sample Testing,”</a> MIT Sloan Sports Analytics Conference (2010). ESPN, <a href="https://www.espn.com/nba/story/_/id/10740818/introducing-real-plus-minus">“Introducing Real Plus-Minus”</a> (2014). D. Myers, <a href="https://www.basketball-reference.com/about/bpm2.html">Box Plus/Minus 2.0</a> (2020).</li>
 <li>T. Gilovich, R. Vallone and A. Tversky, “The hot hand in basketball: On the misperception of random sequences,” <em>Cognitive Psychology</em> 17 (1985). J. B. Miller and A. Sanjurjo, <a href="https://www.econometricsociety.org/doi/10.3982/ECTA14943">“Surprised by the Hot Hand Fallacy? A Truth in the Law of Small Numbers,”</a> <em>Econometrica</em> 86 (2018), the paper linked in the episode's show notes. A. Bocskocsky, J. Ezekowitz and C. Stein, <a href="https://www.sloansportsconference.com/research-papers/the-hot-hand-a-new-approach-to-an-old-fallacy">“The Hot Hand: A New Approach to an Old ‘Fallacy’,”</a> MIT Sloan Sports Analytics Conference (2014).</li>
 <li>The Analyst, <a href="https://theanalyst.com/articles/nba-drip-daily-updated-rating-of-individual-performance/">“DRIP: Daily-Updated Rating of Individual Performance”</a> (2021).</li>
 <li>Garbage time follows <a href="https://cleaningtheglass.com/stats/guide/garbage_time">Cleaning the Glass's definition</a>. College team ratings: <a href="https://www.sports-reference.com/cbb/seasons/men/2022-ratings.html">Sports-Reference, 2021–22</a>. Brandon Ingram's season shooting: <a href="https://www.basketball-reference.com/players/i/ingrabr01.html">Basketball-Reference</a>.</li>
@@ -1175,8 +1212,7 @@ How fast should you forget? Faster than you think for some things, much slower f
 <li><b>DPM histories</b> (Şengün, the 2021 class, Durant, offense and defense, aging) are retrospective: today's DARKO replayed through every past game, using only information available before each game. They are not an archive of the ratings DARKO published at the time, so they can differ from numbers quoted on the episode.</li>
 <li><b>League-level charts</b> (seasonality, the All-Star break, home court, garbage time, playoffs) use about 7 million NBA possessions from 1997–98 through 2025–26. Home-court figures use official final scores.</li>
 <li><b>Player game logs</b> (the hero chart, the half-life experiment, league and player free-throw rates, DRIP's shooters, Brandon Ingram) come from NBA box scores, complete from 1996–97. The hero chart runs through December 8, 2026; the half-life experiment uses every earlier game since 1996–97 as history. The hot-hand analysis uses 1,602,807 three-point attempts from the play-by-play of 35,301 regular-season games, 1996–97 through 2025–26: the NBA's feed from 2019–20 on, with Basketball-Reference filling the 272 games of 2019–20 it lacks, and Basketball-Reference's play-by-play before that, keeping only games whose play-by-play matches the box score. The counting bias is measured by shuffling each player's shots within each game. Preseason games (2005–06 through 2025–26, without the July 2020 bubble scrimmages) come from NBA.com's preseason game logs and live box scores.</li>
-<li><b>Portrait of Rudolf Kálmán</b> (December 2007): <a href="https://commons.wikimedia.org/wiki/File:ETH-BIB-Kalman,_Rudolf_E._(1930-2016)-HK_04-01925.jpg">ETH-Bibliothek Zürich, Bildarchiv / photographer unknown / HK_04-01925</a>, licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; resized and cropped here, and that adapted version is shared under the same license.</li>
-<li><b>Other photographs</b>, all public domain, via Wikimedia Commons: a destroyer's depth charges off Attu, May 1943 (U.S. Navy, 80-G-65977, Naval History and Heritage Command); the IBM 704 at NASA Ames, October 1958 (NASA, ARC-1958-A-24321); Jim Lovell aboard Apollo 8, December 1968 (NASA, S69-35097); Francis Galton, 1890s (Eveleen Myers; National Portrait Gallery, London).</li>
+<li><b>Photographs</b>, both public domain, via Wikimedia Commons: a destroyer's depth charges off Attu, May 1943 (U.S. Navy, 80-G-65977, Naval History and Heritage Command); Francis Galton, 1890s (Eveleen Myers; National Portrait Gallery, London).</li>
 <li><b>Simulations</b> (the Kalman filter, plus-minus, coaches, daily fantasy and coin flips) are illustrations with made-up parameters, labeled as such in each caption.</li>
 </ul>
 </div>

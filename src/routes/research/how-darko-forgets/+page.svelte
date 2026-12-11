@@ -21,6 +21,51 @@
 
 	let essay = $state();
 
+	// While reading, the site nav slides away on scroll-down and comes back on scroll-up, so only the
+	// slim episode rail stays pinned (the stylesheet keys off data-hdf-nav on <html>). It stays put
+	// near the top of the page, while a nav menu is open, and while the nav has keyboard focus.
+	function autoHideNav() {
+		const html = document.documentElement;
+		const nav = document.querySelector('.site-nav');
+		if (!nav) return () => {};
+		const set = (state) => {
+			if (html.dataset.hdfNav !== state) html.dataset.hdfNav = state;
+		};
+		const busy = () =>
+			nav.contains(document.activeElement) ||
+			Boolean(nav.querySelector('details[open], .mobile-menu-btn[aria-expanded="true"], .tm-expand[aria-expanded="true"]')) ||
+			Boolean(document.querySelector('.mobile-drawer.open'));
+		let anchor = window.scrollY;
+		const onScroll = () => {
+			const y = window.scrollY;
+			if (y < 160 || busy()) {
+				set('shown');
+				anchor = y;
+				return;
+			}
+			if (y - anchor > 32) {
+				set('hidden');
+				anchor = y;
+			} else if (anchor - y > 32) {
+				set('shown');
+				anchor = y;
+			} else if (html.dataset.hdfNav === 'hidden' ? y > anchor : y < anchor) {
+				anchor = y;
+			}
+		};
+		const onFocus = () => set('shown');
+		set('shown');
+		window.addEventListener('scroll', onScroll, { passive: true });
+		nav.addEventListener('focusin', onFocus);
+		return () => {
+			window.removeEventListener('scroll', onScroll);
+			nav.removeEventListener('focusin', onFocus);
+			delete html.dataset.hdfNav;
+		};
+	}
+
+	onMount(() => autoHideNav());
+
 	onMount(() => {
 		let destroy = () => {};
 		let gone = false;
@@ -62,7 +107,7 @@
 	<div class="rail" role="navigation" aria-label="Where this section sits in the episode">
 		<div class="rail-show">Sports on Paper <b>Ep. 8</b> · Jan 26, 2022</div>
 		<div class="rail-track"></div>
-		<div class="rail-now">2:21:33 of conversation</div>
+		<div class="rail-now"><span class="t">2:21:33</span><span class="rail-long">{' of conversation'}</span></div>
 	</div>
 
 	<div class="page">

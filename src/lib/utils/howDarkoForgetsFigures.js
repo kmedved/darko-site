@@ -83,12 +83,43 @@ const fmt = {
 	date: (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 };
 
+/* Keep every label inside its SVG: a <text> that spills past an edge is nudged back in. The SVGs
+   draw at 1:1 (viewBox width = rendered width), so screen pixels are user units. */
+function clampTexts(el) {
+	for (const svg of el.querySelectorAll('svg')) {
+		const box = svg.getBoundingClientRect();
+		if (!box.width || !box.height) continue;
+		for (const t of svg.querySelectorAll('text')) {
+			if (!t.textContent) continue;
+			const r = t.getBoundingClientRect();
+			if (!r.width) continue;
+			let dx = 0, dy = 0;
+			if (r.right > box.right - 1) dx = box.right - 1 - r.right;
+			if (r.left + dx < box.left + 1) dx = box.left + 1 - r.left;
+			if (r.top < box.top) dy = box.top - r.top;
+			else if (r.bottom > box.bottom) dy = box.bottom - r.bottom;
+			if (dx) t.setAttribute('x', (+t.getAttribute('x') || 0) + dx);
+			if (dy) t.setAttribute('y', (+t.getAttribute('y') || 0) + dy);
+		}
+	}
+}
+
+/* The widest of some strings as SVG text of a given class and size, measured in place. */
+function textWidth(svg, strings, cls, size) {
+	const probe = svg.append('text').attr('class', cls).style('font-size', size).attr('opacity', 0);
+	let max = 0;
+	for (const s of strings) { probe.text(s); max = Math.max(max, probe.node().getComputedTextLength()); }
+	probe.remove();
+	return max;
+}
+
 /* Draw on mount and whenever the container's width changes. */
 function responsive(el, draw) {
 	let w = 0;
+	const paint = (nw) => { draw(nw); clampTexts(el); };
 	const run = () => {
 		const nw = Math.round(el.getBoundingClientRect().width);
-		if (nw > 0 && nw !== w) { w = nw; draw(w); }
+		if (nw > 0 && nw !== w) { w = nw; paint(w); }
 	};
 	if ('ResizeObserver' in window) {
 		const ro = new ResizeObserver(() => requestAnimationFrame(run));
@@ -99,7 +130,7 @@ function responsive(el, draw) {
 		onDispose(() => window.removeEventListener('resize', run));
 	}
 	run();
-	return () => { w = Math.round(el.getBoundingClientRect().width) || w; if (w) draw(w); };
+	return () => { w = Math.round(el.getBoundingClientRect().width) || w; if (w) paint(w); };
 }
 
 function svgFor(el, w, h) {
@@ -225,12 +256,16 @@ function initRail() {
 		if (idx !== current) {
 			current = idx;
 			now.replaceChildren();
+			const t = document.createElement('span'); t.className = 't';
+			const rest = document.createElement('span');
 			if (idx >= 0) {
-				const t = document.createElement('span'); t.className = 't'; t.textContent = fmt.hms(secs[idx].t);
-				now.append(t, document.createTextNode(' · ' + secs[idx].title));
+				t.textContent = fmt.hms(secs[idx].t);
+				rest.className = 'rail-title'; rest.textContent = ' · ' + secs[idx].title;
 			} else {
-				now.textContent = '2:21:33 of conversation';
+				t.textContent = fmt.hms(EPISODE.seconds);
+				rest.className = 'rail-long'; rest.textContent = ' of conversation';
 			}
+			now.append(t, rest);
 			redraw();
 		}
 	};
@@ -249,6 +284,32 @@ function initRail() {
 	update();
 }
 
+/* A subtle "#" after each section heading and figure title: it copies a deep link to that spot. */
+function addAnchors() {
+	const targets = [
+		...$$('section.sec[id] > .sec-head h2').map((h) => [h, h.closest('section').id, 'section']),
+		...$$('figure.fig[id] .fig-title').map((t) => [t, t.closest('figure').id, 'figure'])
+	];
+	for (const [el, id, kind] of targets) {
+		if (el.querySelector('.anchor')) continue;
+		const a = document.createElement('a');
+		a.className = 'anchor';
+		a.href = '#' + id;
+		a.textContent = '#';
+		a.setAttribute('aria-label', `Copy a link to this ${kind}`);
+		a.addEventListener('click', (ev) => {
+			ev.preventDefault();
+			history.replaceState(history.state, '', '#' + id);
+			const done = () => {
+				a.classList.add('copied');
+				setTimeout(() => a.classList.remove('copied'), 1600);
+			};
+			if (navigator.clipboard?.writeText) navigator.clipboard.writeText(location.href).then(done, () => {});
+		});
+		el.append(' ', a);
+	}
+}
+
 const VIZ = [];
 function viz(name, fn) { VIZ.push({ name, fn }); }
 function boot() {
@@ -256,6 +317,7 @@ function boot() {
 	for (const v of VIZ) {
 		try { v.fn(); } catch (e) { console.error('figure failed:', v.name, e); }
 	}
+	addAnchors();
 }
 
 /* Shared chart chrome: recessive horizontal grid with left labels, and a bottom axis. */
@@ -302,6 +364,9 @@ function registerFigures() {
 		let hl = S.hl;
 		let T = P.d.length - 1;
 		let est = [], after = [], clock = [], mu = [];
+		// A 14-day memory chasing the same games, shown faintly until the reader moves the dial.
+		const GHOST_HL = 14;
+		let ghost = [], ghostOn = true;
 
 		const seasonOf = (i) => { let s = P.seasons[0].season; for (const x of P.seasons) if (i >= x.first) s = x.season; return s; };
 		const leagueRate = (season) => { const L = D.league[String(season)]; return L ? (P.stat === 'fg3' ? L.fg3_pct : L.ft_pct) : 0.36; };
@@ -315,21 +380,25 @@ function registerFigures() {
 				clock[i] = t;
 				mu[i] = leagueRate(seasonOf(i));
 			}
-			let sm = 0, sa = 0;
+			let sm = 0, sa = 0, gm = 0, ga = 0;
+			ghost = new Array(n);
 			for (let i = 0; i < n; i++) {
 				if (i > 0) {
 					const f = Math.pow(0.5, (clock[i] - clock[i - 1]) / hl);
 					sm = f * (sm + P.m[i - 1]); sa = f * (sa + P.a[i - 1]);
+					const fg = Math.pow(0.5, (clock[i] - clock[i - 1]) / GHOST_HL);
+					gm = fg * (gm + P.m[i - 1]); ga = fg * (ga + P.a[i - 1]);
 				}
 				est[i] = (sm + S.k * mu[i]) / (sa + S.k);
 				after[i] = (sm * 1 + P.m[i] + S.k * mu[i]) / (sa + P.a[i] + S.k);
+				ghost[i] = (gm + S.k * mu[i]) / (ga + S.k);
 			}
 		}
 
 		let geom = null;
 		function draw(w) {
-			const h = w < 560 ? 270 : Math.min(360, Math.max(300, w * 0.32));
-			const m = { t: 14, r: 12, b: 30, l: 40 };
+			const h = w < 560 ? 270 : Math.min(340, Math.max(290, w * 0.29));
+			const m = { t: 14, r: w < 560 ? 12 : 78, b: 30, l: 40 };
 			const n = P.d.length;
 			const svg = svgFor(chartEl, w, h);
 			svg.attr('aria-label', `${P.title}: ${n} games, with a decayed estimate line`);
@@ -369,6 +438,9 @@ function registerFigures() {
 				.attr('cx', (i) => x(i)).attr('cy', (i) => y(P.m[i] / P.a[i])).attr('r', (i) => r(P.a[i]))
 				.attr('class', 'noise-dot');
 
+			svg.selectAll('path.ghost-line').data([0]).join('path').attr('class', 'ghost-line')
+				.attr('fill', 'none').attr('stroke', 'var(--ink-3)').attr('stroke-width', 1.4).attr('stroke-dasharray', '4 3');
+			svg.selectAll('text.ghost-lbl').data([0]).join('text').attr('class', 'ghost-lbl lbl-mono lbl-halo');
 			svg.selectAll('path.signal-line').data([0]).join('path').attr('class', 'signal-line');
 			svg.selectAll('path.future-line').data([0]).join('path').attr('class', 'future-line')
 				.attr('fill', 'none').attr('stroke', 'var(--signal)').attr('stroke-width', 1.5).attr('opacity', 0.35);
@@ -405,6 +477,12 @@ function registerFigures() {
 			const pts = d3.range(n).map((i) => [i, est[i]]);
 			svg.select('path.signal-line').attr('d', line(pts.slice(0, T + 1).concat([[T + 0.0001, after[T]]])));
 			svg.select('path.future-line').attr('d', T < n - 1 ? line(pts.slice(T + 1)) : null);
+			svg.select('path.ghost-line').attr('d', line(d3.range(T + 1).map((i) => [i, ghost[i]]))).classed('off', !ghostOn);
+			const gx = Math.max(m.l + 4, x(T) - (w < 560 ? 90 : 150));
+			const gi = Math.max(0, Math.min(T, Math.round(x.invert(gx))));
+			svg.select('text.ghost-lbl').classed('off', !ghostOn).attr('text-anchor', 'middle')
+				.attr('x', x(gi)).attr('y', Math.min(h - m.b - 4, y(Math.min(1, ghost[gi])) + (ghost[gi] > est[gi] ? -10 : 18)))
+				.text('14-day memory');
 			svg.select('g.dots').selectAll('circle')
 				.attr('opacity', (i) => (i > T ? 0.08 : 0.1 + 0.9 * Math.pow(0.5, (clock[T] - clock[i]) / hl)))
 				.attr('fill', (i) => (i > T ? 'none' : null))
@@ -414,8 +492,11 @@ function registerFigures() {
 			const leftSide = x(T) > w - 150;
 			svg.select('text.now-lbl').attr('x', x(T) + (leftSide ? -9 : 9)).attr('y', y(after[T]) - 9)
 				.attr('text-anchor', leftSide ? 'end' : 'start').text(fmt.pct(after[T], 1));
-			const s0 = P.seasons[0];
-			svg.select('text.lg-lbl').attr('x', x(s0.first - 0.4)).attr('y', y(leagueRate(s0.season)) - 5).text('league avg');
+			// "league avg" sits in the right margin, level with the last season's league line (the legend
+			// carries it on phones, where there is no margin to spare).
+			const sLast = P.seasons[P.seasons.length - 1];
+			svg.select('text.lg-lbl').attr('x', x(n - 0.4) + 6).attr('y', y(leagueRate(sLast.season))).attr('dy', '0.33em')
+				.text(w < 560 ? '' : 'league avg');
 
 			// readout
 			const wts = d3.range(T + 1).map((i) => Math.pow(0.5, (clock[T] - clock[i]) / hl) * P.a[i]);
@@ -430,11 +511,16 @@ function registerFigures() {
 				(yrW != null ? `; a game from a year earlier counts ${fmt.pct(yrW, 0)} as much as the latest.` : '.') +
 				(priorShare > 0.3 ? ` The league-average prior still supplies ${fmt.pct(priorShare, 0)}.` : '');
 			dayOut.textContent = fmt.date(dateOf(P.d[T]));
+			clampTexts(chartEl);
 		}
 
 		compute();
 		const redraw = responsive(chartEl, draw);
-		const setHl = (v) => { hl = toHl(v); hlOut.textContent = fmt.days(hl) + (Math.abs(hl - S.hl) / S.hl < 0.03 ? ' (DARKO)' : ''); compute(); update(); };
+		const ghostKey = $('.ghost-key', root);
+		const setHl = (v) => {
+			if (ghostOn) { ghostOn = false; ghostKey?.classList.add('off'); }
+			hl = toHl(v); hlOut.textContent = fmt.days(hl) + (Math.abs(hl - S.hl) / S.hl < 0.03 ? ' (DARKO)' : ''); compute(); update();
+		};
 		bindRange(hlIn, setHl);
 		bindRange(dayIn, (v) => { T = Math.round((v / 1000) * (P.d.length - 1)); update(); });
 
@@ -445,7 +531,7 @@ function registerFigures() {
 			hl = S.hl; hlIn.value = toV(hl); paintRange(hlIn);
 			hlOut.textContent = fmt.days(hl) + ' (DARKO)';
 			T = P.d.length - 1; dayIn.value = 1000; paintRange(dayIn);
-			titleEl.textContent = P.title + ', one game at a time';
+			titleEl.firstChild.nodeValue = P.title + ', one game at a time';
 			compute(); redraw();
 		});
 		hlIn.value = toV(hl); paintRange(hlIn);
@@ -473,7 +559,7 @@ function registerFigures() {
 
 		const draw = (w) => {
 			const h = Math.max(220, Math.min(300, w * 0.42));
-			const m = { t: 18, r: 14, b: 34, l: 40 };
+			const m = { t: 18, r: 36, b: 34, l: 40 };
 			const svg = svgFor(chartEl, w, h);
 			const x = d3.scaleLinear().domain([0, N]).range([m.l, w - m.r]);
 			const y = d3.scaleLinear().domain([0, 1]).range([h - m.b, m.t]);
@@ -588,10 +674,10 @@ function registerFigures() {
 			});
 			row.select('line.stem').attr('x1', m.l).attr('x2', (d) => x(d.days)).attr('y1', (d, i) => y(i)).attr('y2', (d, i) => y(i))
 				.attr('stroke', 'var(--grid)').attr('stroke-width', 1);
-			row.select('circle.pt').attr('cx', (d) => x(d.days)).attr('cy', (d, i) => y(i)).attr('r', (d) => (d.featured ? 5.5 : 4.2))
+			row.select('circle.pt').attr('cx', (d) => x(d.days)).attr('cy', (d, i) => y(i)).attr('r', 4.8)
 				.attr('fill', (d) => color[kind(d)]).attr('stroke', 'var(--surface)').attr('stroke-width', 2);
 			row.select('text.name').attr('x', m.l - 10).attr('y', (d, i) => y(i)).attr('dy', '0.33em').attr('text-anchor', 'end')
-				.attr('class', (d) => 'name ' + (d.featured ? 'lbl-strong' : 'lbl'))
+				.attr('class', 'name lbl')
 				.style('font-size', narrow ? '11px' : '12px')
 				.text((d) => d.label);
 			row.select('text.val').attr('x', (d) => x(d.days) + 9).attr('y', (d, i) => y(i)).attr('dy', '0.33em')
@@ -602,7 +688,8 @@ function registerFigures() {
 			const ftRow = rows.findIndex((d) => d.key === 'ft_pct');
 			const notes = narrow ? [] : [
 				{ i: 1, text: 'Role: forgotten in days', anchor: 'start', dx: 60 },
-				{ i: ftRow, text: 'Shooting touch: remembered for a year or more', anchor: 'start', dx: 64 }
+				// left of the dot, over its own row's stem: to the right there is no room
+				{ i: ftRow, text: 'Shooting touch: remembered for a year or more', anchor: 'end', dx: -16 }
 			];
 			ann.selectAll('text').data(notes).join('text').attr('class', 'lbl-strong lbl-halo')
 				.attr('x', (n) => x(rows[n.i].days) + n.dx).attr('y', (n) => y(n.i) + 4).attr('text-anchor', (n) => n.anchor).text((n) => n.text);
@@ -646,7 +733,13 @@ function registerFigures() {
 			b.setAttribute('aria-pressed', String(k === sel));
 			pick.appendChild(b);
 		});
-		bindSeg(pick, (k) => { sel = k; redraw(); redrawBars(); describe(); });
+		// The seg buttons cover seven stats; clicking any bar on the right selects the other eight too.
+		const select = (k) => {
+			sel = k;
+			$$('button', pick).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === k)));
+			redraw(); redrawBars(); describe();
+		};
+		bindSeg(pick, select);
 
 		const xs = E.h_days.map((v) => (v == null ? INF_X : v));
 		const shareAt = (s, days) => {
@@ -661,8 +754,8 @@ function registerFigures() {
 		};
 
 		const draw = (w) => {
-			const h = w < 560 ? 260 : 320;
-			const m = { t: 16, r: 16, b: 38, l: 44 };
+			const h = w < 560 ? 270 : 330;
+			const m = { t: 30, r: 16, b: 38, l: 44 };
 			const svg = svgFor(chartEl, w, h);
 			const x = d3.scaleLog().domain([2, INF_X]).range([m.l, w - m.r]);
 			const y = d3.scaleLinear().domain([0, 1.02]).range([h - m.b, m.t]);
@@ -714,9 +807,19 @@ function registerFigures() {
 			const svg = svgFor(barsEl, w, h);
 			svg.attr('aria-label', 'How much a player\'s history improves a next-game forecast over the league average, by stat');
 			const x = d3.scaleLinear().domain([0, 70]).range([m.l, w - m.r]);
-			const g = svg.selectAll('g.r').data(rows, (d) => d.key).join((e) => { const r = e.append('g').attr('class', 'r'); r.append('rect'); r.append('text').attr('class', 'n'); r.append('text').attr('class', 'v'); return r; });
-			g.attr('transform', (d, i) => `translate(0,${m.t + i * rowH})`);
-			g.select('rect').attr('x', m.l).attr('y', 3).attr('height', rowH - 6).attr('rx', 2)
+			const g = svg.selectAll('g.r').data(rows, (d) => d.key).join((e) => {
+				const r = e.append('g').attr('class', 'r bar-pick').attr('tabindex', 0).attr('role', 'button');
+				r.append('rect').attr('class', 'hit-row');
+				r.append('rect').attr('class', 'bar'); r.append('text').attr('class', 'n'); r.append('text').attr('class', 'v');
+				return r;
+			});
+			g.attr('transform', (d, i) => `translate(0,${m.t + i * rowH})`)
+				.attr('aria-label', (d) => `Show the curve for ${short[d.key] || d.label}`)
+				.attr('aria-pressed', (d) => String(d.key === sel))
+				.on('click', (ev, d) => select(d.key))
+				.on('keydown', (ev, d) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(d.key); } });
+			g.select('rect.hit-row').attr('x', 0).attr('y', 0).attr('width', w).attr('height', rowH).attr('fill', 'transparent');
+			g.select('rect.bar').attr('x', m.l).attr('y', 3).attr('height', rowH - 6).attr('rx', 2)
 				.attr('width', (d) => Math.max(1.5, x(d.skill) - m.l))
 				.attr('fill', (d) => (d.key === sel ? 'var(--signal)' : 'var(--noise-soft)'));
 			g.select('text.n').attr('x', m.l - 8).attr('y', rowH / 2).attr('dy', '0.33em').attr('text-anchor', 'end')
@@ -839,14 +942,14 @@ function registerFigures() {
 		const describe = () => {
 			const q = qOf(+qIn.value), r = rOf(+rIn.value);
 			const s = steady(q, r);
-			qOut.textContent = `±${fmt.num(q, q < 0.2 ? 2 : 1)} pts per game`;
-			rOut.textContent = `±${fmt.num(r, 0)} pts`;
+			qOut.textContent = `±${fmt.num(q, q < 0.2 ? 2 : 1)} pct pts per game`;
+			rOut.textContent = `±${fmt.num(r, 0)} pct pts`;
 			let extra = '';
 			if (gap && sim) {
 				const before = sim.sd[GAP0 - 1], after = sim.sd[GAP1 - 1];
 				const r2 = r * r;
 				const Kback = (after * after) / (after * after + r2);
-				extra = ` During the injury the player loses 5 points of shooting, and the filter's uncertainty grows from ±${fmt.num(before, 1)} to ±${fmt.num(after, 1)}. So the first game back moves the belief <span class="hl">${fmt.pct(Kback, 0)}</span> of the way, against ${fmt.pct(s.K, 0)} normally, and the filter catches up faster than its usual memory would allow.`;
+				extra = ` During the injury the player loses 5 percentage points of shooting, and the filter's uncertainty grows from ±${fmt.num(before, 1)} to ±${fmt.num(after, 1)}. So the first game back moves the belief <span class="hl">${fmt.pct(Kback, 0)}</span> of the way, against ${fmt.pct(s.K, 0)} normally, and the filter catches up faster than its usual memory would allow.`;
 			}
 			readout.innerHTML = `Once it settles, the filter moves <b>${fmt.pct(s.K, s.K < 0.1 ? 1 : 0)}</b> of the way toward each new game: exactly exponential decay with a half-life of <span class="hl">${s.half < 10 ? fmt.num(s.half, 1) : Math.round(s.half)} games</span>.` + extra;
 		};
@@ -872,12 +975,16 @@ function registerFigures() {
 		const el = $('#ingram-chart', root);
 		const tip = makeTip(el);
 		const draw = (w) => {
-			const h = w < 520 ? 250 : 290;
+			// Percentages on top; a strip of attempts per game underneath, so the 2019-20 jump in
+			// three-point volume shows alongside the jump in accuracy.
+			const stripH = 52;
+			const h = (w < 520 ? 250 : 290) + stripH + 14;
 			const m = { t: 18, r: w < 520 ? 70 : 96, b: 30, l: 42 };
+			const yBot = h - m.b - stripH - 14;
 			const svg = svgFor(el, w, h);
-			svg.attr('aria-label', "Brandon Ingram's free-throw and three-point percentages by season, 2016-17 to 2025-26");
+			svg.attr('aria-label', "Brandon Ingram's free-throw and three-point percentages and attempts per game by season, 2016-17 to 2025-26");
 			const x = d3.scalePoint().domain(D.map((d) => d.s)).range([m.l + 8, w - m.r]).padding(0.2);
-			const y = d3.scaleLinear().domain([0.25, 0.95]).range([h - m.b, m.t]);
+			const y = d3.scaleLinear().domain([0.25, 0.95]).range([yBot, m.t]);
 			gridY(svg, y, m, w, [0.3, 0.5, 0.7, 0.9], (d) => fmt.pct(d, 0));
 			axisX(svg, x, h - m.b, D.map((d) => d.s).filter((s, i) => w > 620 || i % 3 === 0), (s) => s.slice(2, 4) + '–' + s.slice(5, 7));
 			// breakout band
@@ -889,12 +996,31 @@ function registerFigures() {
 				{ k: 'ft', label: 'Free-throw %', color: 'var(--cool)', size: 'fta' },
 				{ k: 'fg3', label: 'Three-point %', color: 'var(--signal)', size: 'fg3a' }
 			];
-			const r = d3.scaleSqrt().domain([0, 7]).range([0, 7.5]);
+			// attempts strip
+			const sb = h - m.b - 4;
+			const vy = d3.scaleLinear().domain([0, 7]).range([0, stripH - 8]);
+			const vbw = Math.max(3, Math.min(9, step * 0.22));
+			svg.selectAll('line.vbase').data([0]).join('line').attr('class', 'vbase').attr('x1', m.l).attr('x2', w - m.r).attr('y1', sb).attr('y2', sb).attr('stroke', 'var(--rule)');
+			const lastX = x(D[D.length - 1].s) + 12;
+			svg.selectAll('text.vlab').data(['attempts', 'per game']).join('text').attr('class', 'vlab lbl-mono')
+				.attr('x', lastX).attr('y', (d, i) => sb - 18 + i * 12).text((d) => d);
+			const vols = D.flatMap((d) => series.map((s, j) => ({ d, s, j })));
+			svg.selectAll('rect.vol').data(vols).join('rect').attr('class', 'vol')
+				.attr('x', (v) => x(v.d.s) + (v.j === 0 ? -vbw - 1 : 1)).attr('width', vbw)
+				.attr('y', (v) => sb - vy(v.d[v.s.size])).attr('height', (v) => vy(v.d[v.s.size])).attr('rx', 1.5)
+				.attr('fill', (v) => v.s.color).attr('opacity', (v) => (v.d.s === '2019-20' ? 1 : 0.6));
+			const before = D.find((d) => d.s === '2018-19'), jump = D.find((d) => d.s === '2019-20');
+			if (before && jump) {
+				svg.selectAll('text.jump').data([0]).join('text').attr('class', 'jump lbl-strong lbl-halo').attr('text-anchor', 'middle')
+					.attr('x', bx).attr('y', sb - vy(jump.fg3a) - 7)
+					.text(`${before.fg3a} → ${jump.fg3a} threes a game`);
+			}
+			const r = d3.scaleSqrt().domain([0, 7]).range([0, 9]);
 			const line = d3.line().x((d) => x(d.s)).y((d) => y(d.v));
 			const g = svg.selectAll('g.ser').data(series, (s) => s.k).join((e) => { const gg = e.append('g').attr('class', 'ser'); gg.append('path'); gg.append('text').attr('class', 'end'); return gg; });
 			g.select('path').attr('d', (s) => line(D.map((d) => ({ s: d.s, v: d[s.k] })))).attr('fill', 'none').attr('stroke', (s) => s.color).attr('stroke-width', 2.2);
 			g.selectAll('circle').data((s) => D.map((d) => ({ s, d }))).join('circle')
-				.attr('cx', (p) => x(p.d.s)).attr('cy', (p) => y(p.d[p.s.k])).attr('r', (p) => Math.max(3.5, r(p.d[p.s.size])))
+				.attr('cx', (p) => x(p.d.s)).attr('cy', (p) => y(p.d[p.s.k])).attr('r', (p) => Math.max(2.8, r(p.d[p.s.size])))
 				.attr('fill', (p) => p.s.color).attr('stroke', 'var(--surface)').attr('stroke-width', 2)
 				.on('pointerenter', (ev, p) => {
 					const [px, py] = d3.pointer(ev, el);
@@ -929,7 +1055,7 @@ function registerFigures() {
 		const draw = (w) => {
 			const wide = w >= 760;
 			const stages = [
-				{ t: 'Every game', s: 'Box scores and play-by-play since 1996–97' },
+				{ t: 'Every game', s: 'Box scores and play-by-play since 1997–98' },
 				{ t: '85 stats', s: 'each measured against the league average that day, net of opponent' },
 				{ t: '≈340 features', s: 'four per stat, plus height, weight and age' },
 				{ t: '≈20 survive', s: 'feature selection per box-score stat (DPM keeps 100–120)' },
@@ -1074,8 +1200,9 @@ function registerFigures() {
 				svg.append('path').attr('d', `M${tx + tw + 6},${cy} L${startX + cw / 2 - 12},${cy}`).attr('stroke', 'url(#neon)').attr('stroke-width', 2.5);
 				const out = svg.append('g').attr('transform', `translate(${w - 122},${cy - 34})`);
 				out.append('rect').attr('width', 112).attr('height', 68).attr('rx', 10).attr('fill', 'var(--ink)');
-				out.append('text').attr('x', 56).attr('y', 28).attr('text-anchor', 'middle').attr('fill', 'var(--paper)').style('font-family', 'var(--font-display)').style('font-weight', 900).style('font-stretch', '125%').style('font-size', '17px').text('DARKO');
-				out.append('text').attr('x', 56).attr('y', 48).attr('text-anchor', 'middle').attr('fill', 'var(--noise-soft)').style('font-family', 'var(--font-mono)').style('font-size', '10px').text("today's ratings");
+				// Inline fills: the stylesheet's `.illo text` rule would otherwise paint ink on the ink box.
+				out.append('text').attr('x', 56).attr('y', 28).attr('text-anchor', 'middle').style('fill', 'var(--paper)').style('font-family', 'var(--font-display)').style('font-weight', 900).style('font-stretch', '125%').style('font-size', '17px').text('DARKO');
+				out.append('text').attr('x', 56).attr('y', 48).attr('text-anchor', 'middle').style('fill', 'var(--paper)').style('opacity', 0.82).style('font-family', 'var(--font-mono)').style('font-size', '10px').text("today's ratings");
 				svg.append('path').attr('d', `M${endX - cw / 2 + 12},${cy} L${w - 128},${cy}`).attr('stroke', 'var(--rule)').attr('stroke-width', 2);
 			}
 			svg.append('text').attr('class', 'lbl-mono').attr('x', narrow ? w / 2 : (startX + endX) / 2).attr('y', narrow ? cy + rows * 52 + 4 : cy + 50).attr('text-anchor', 'middle')
@@ -1149,42 +1276,75 @@ function registerFigures() {
 	viz('pipes', () => {
 		const el = $('#pipes-illo');
 		if (!el) return;
+		// A fork, as the prose describes it: daily box scores feed DARKO directly, while play-by-play
+		// reaches it only through pbpstats, as RAPM training targets.
 		const draw = (w) => {
 			const narrow = w < 620;
-			const nodes = [
-				{ t: 'NBA.com', s: 'raw play-by-play' },
-				{ t: 'pbpstats', s: "one person's site and parser" },
-				{ t: 'Box scores', s: 'game-level inputs' },
-				{ t: 'DARKO', s: 'features, models, DPM' }
-			];
-			const h = narrow ? 360 : 190;
-			const svg = svgFor(el, w, h);
-			svg.attr('class', 'main illo').attr('aria-label', 'Diagram: NBA.com play-by-play flows through pbpstats into box scores and DARKO; pbpstats is a single point of failure');
+			const BH = 58;
+			const svg = svgFor(el, w, 10);
+			svg.attr('class', 'main illo').attr('aria-label', "Diagram: NBA.com box scores feed DARKO's daily features directly; NBA.com play-by-play reaches DARKO only through pbpstats, as RAPM training targets");
 			svg.selectAll('*').remove();
-			const n = nodes.length;
-			nodes.forEach((nd, i) => {
-				const bw = narrow ? w - 40 : (w - 60) / n - 30;
-				const x = narrow ? 20 : 20 + i * ((w - 40) / n);
-				const y = narrow ? 18 + i * 84 : 50;
-				const g = svg.append('g').attr('transform', `translate(${x},${y})`);
-				const risky = i === 1;
-				g.append('rect').attr('width', bw).attr('height', 58).attr('rx', 10)
-					.attr('fill', i === 3 ? 'var(--ink)' : 'var(--surface)')
-					.attr('stroke', risky ? 'var(--signal)' : 'var(--rule)').attr('stroke-width', risky ? 2.5 : 1.2)
-					.attr('stroke-dasharray', null);
-				g.append('text').attr('x', 14).attr('y', 25).attr('class', 'lbl-strong').style('font-size', '14px').attr('fill', i === 3 ? 'var(--paper)' : null)
-					.style('fill', i === 3 ? 'var(--paper)' : null).text(nd.t);
-				g.append('text').attr('x', 14).attr('y', 43).attr('class', 'lbl').style('font-size', '11.5px').style('fill', i === 3 ? 'var(--noise-soft)' : null).text(nd.s);
-				if (risky) {
-					g.append('text').attr('x', bw / 2).attr('y', narrow ? -8 : -12).attr('text-anchor', 'middle').attr('class', 'lbl-mono').style('fill', 'var(--signal-deep)')
-						.text('single point of failure');
-				}
-				if (i < n - 1) {
-					if (narrow) svg.append('path').attr('d', `M${w / 2},${y + 62} l0,18`).attr('stroke', 'var(--ink-3)').attr('stroke-width', 1.5).attr('marker-end', null);
-					else svg.append('path').attr('d', `M${x + bw + 4},${y + 29} l${(w - 40) / n - bw - 8},0`).attr('stroke', 'var(--ink-3)').attr('stroke-width', 1.5);
+			let nodes, h;
+			if (narrow) {
+				const half = (w - 40 - 16) / 2;
+				nodes = {
+					nba: { x: 20, y: 34, w: w - 40, t: 'NBA.com', s: 'box scores and play-by-play' },
+					box: { x: 20, y: 140, w: half, t: 'Box scores', s: 'every morning' },
+					pbp: { x: 36 + half, y: 140, w: half, t: 'pbpstats', s: "one person's site", risky: true },
+					rapm: { x: 36 + half, y: 240, w: half, t: 'RAPM targets', s: 'for training only' },
+					darko: { x: 20, y: 340, w: w - 40, t: 'DARKO', s: 'features, models, DPM', ink: true }
+				};
+				h = 440;
+			} else {
+				const col = (w - 40) / 4, bw = col - 30;
+				nodes = {
+					nba: { x: 20, y: 96, w: bw, t: 'NBA.com', s: 'the raw game files' },
+					box: { x: 20 + col, y: 30, w: bw, t: 'Box scores', s: 'daily, game level' },
+					pbp: { x: 20 + col, y: 162, w: bw, t: 'pbpstats', s: "one person's site", risky: true },
+					rapm: { x: 20 + 2 * col, y: 162, w: bw, t: 'RAPM targets', s: 'used only to train' },
+					darko: { x: 20 + 3 * col, y: 96, w: bw, t: 'DARKO', s: 'features, models, DPM', ink: true }
+				};
+				h = 262;
+			}
+			svg.attr('viewBox', `0 0 ${w} ${h}`).attr('height', h);
+			const mid = (n) => ({ l: [n.x, n.y + BH / 2], r: [n.x + n.w, n.y + BH / 2], t: [n.x + n.w / 2, n.y], b: [n.x + n.w / 2, n.y + BH] });
+			const edges = narrow
+				? [['nba', 'b', 'box', 't'], ['nba', 'b', 'pbp', 't'], ['box', 'b', 'darko', 't'], ['pbp', 'b', 'rapm', 't'], ['rapm', 'b', 'darko', 't']]
+				: [['nba', 'r', 'box', 'l'], ['nba', 'r', 'pbp', 'l'], ['box', 'r', 'darko', 'l'], ['pbp', 'r', 'rapm', 'l'], ['rapm', 'r', 'darko', 'l']];
+			const link = d3.link(narrow ? d3.curveBumpY : d3.curveBumpX);
+			edges.forEach(([a, as, b, bs]) => {
+				const p0 = mid(nodes[a])[as], p1 = mid(nodes[b])[bs];
+				const end = narrow ? [p1[0], p1[1] - 6] : [p1[0] - 6, p1[1]];
+				const lane = a === 'pbp' || b === 'pbp' || a === 'rapm';
+				svg.append('path').attr('d', link({ source: p0, target: end })).attr('fill', 'none')
+					.attr('stroke', lane ? 'var(--ink-3)' : 'var(--ink-2)').attr('stroke-width', lane ? 1.4 : 2)
+					.attr('stroke-dasharray', lane ? '5 4' : null);
+				const head = narrow ? `M${end[0] - 4},${end[1] - 1} L${end[0]},${end[1] + 5} L${end[0] + 4},${end[1] - 1}` : `M${end[0] - 1},${end[1] - 4} L${end[0] + 5},${end[1]} L${end[0] - 1},${end[1] + 4}`;
+				svg.append('path').attr('d', head).attr('fill', 'none').attr('stroke', lane ? 'var(--ink-3)' : 'var(--ink-2)').attr('stroke-width', 1.5);
+			});
+			Object.values(nodes).forEach((nd) => {
+				const g = svg.append('g').attr('transform', `translate(${nd.x},${nd.y})`);
+				g.append('rect').attr('width', nd.w).attr('height', BH).attr('rx', 10)
+					.attr('fill', nd.ink ? 'var(--ink)' : 'var(--surface)')
+					.attr('stroke', nd.risky ? 'var(--signal)' : nd.ink ? 'var(--ink)' : 'var(--rule)').attr('stroke-width', nd.risky ? 2.5 : 1.2);
+				// Inline fills: the stylesheet's `.illo text` rule would otherwise paint ink on the ink box.
+				g.append('text').attr('x', 14).attr('y', 25).attr('class', 'lbl-strong').style('font-size', '14px')
+					.style('fill', nd.ink ? 'var(--paper)' : null).text(nd.t);
+				g.append('text').attr('x', 14).attr('y', 43).attr('class', 'lbl').style('font-size', '11.5px')
+					.style('fill', nd.ink ? 'var(--paper)' : null).style('opacity', nd.ink ? 0.82 : null).text(nd.s);
+				if (nd.risky) {
+					// beside the edge that leaves the box's bottom on phones, centered under it otherwise
+					g.append('text').attr('x', narrow ? nd.w / 2 - 6 : nd.w / 2).attr('y', BH + 16).attr('text-anchor', narrow ? 'end' : 'middle')
+						.attr('class', 'lbl-mono').style('fill', 'var(--signal-deep)').text('could disappear');
 				}
 			});
-			svg.append('text').attr('class', 'lbl-mono').attr('x', narrow ? 20 : 20).attr('y', h - 10)
+			// The daily lane's label sits above the flat start of its edge, which only bends downward,
+			// so the line never crosses the letters.
+			const lane = narrow
+				? { x: nodes.box.x + 4, y: nodes.box.y + BH + 72, a: 'start' }
+				: { x: nodes.box.x + nodes.box.w + 12, y: nodes.box.y + BH / 2 - 10, a: 'start' };
+			svg.append('text').attr('class', 'lbl-mono lbl-halo').attr('x', lane.x).attr('y', lane.y).attr('text-anchor', lane.a).text('daily inputs');
+			svg.append('text').attr('class', 'lbl-mono').attr('x', 20).attr('y', narrow ? 20 : h - 4)
 				.text(narrow ? 'Ideal: parse NBA.com yourself.' : "The ideal both agreed on: parse NBA.com's files yourself and depend on no one else's site.");
 		};
 		responsive(el, draw);
@@ -1223,7 +1383,7 @@ function registerFigures() {
 			const S = SEASON_STATS.find((s) => s.k === sel);
 			const pts = D.weeks.map((d) => ({ x: d.week, v: d[sel + '_dev'], se: d[sel + '_dev_se'] })).filter((d) => d.v != null);
 			const h = w < 560 ? 250 : 290;
-			const m = { t: 16, r: 14, b: 32, l: 46 };
+			const m = { t: 16, r: 30, b: 32, l: 46 };
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', `${S.label} by week of season relative to the season average`);
 			const ext = d3.extent(pts.flatMap((d) => [d.v - d.se, d.v + d.se]));
@@ -1328,7 +1488,7 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#hca-title', root).textContent = 'Home-court advantage had been fading, then crowds vanished';
 		$('#hca-sub', root).textContent = 'Average home margin in regular-season games, in points. In 2020–21, games without fans and games with them are shown separately.';
-		$('#hca-cap', root).textContent = 'Official final scores; tied or incomplete games excluded. 2020–21 attendance split: 576 games with no fans, 504 with some. Bubble: the 2020 playoffs near Orlando.';
+		$('#hca-cap', root).textContent = `Official final scores; tied or incomplete games excluded. 2020–21 attendance split: ${fmt.int(D.fans2021.no_fans.g)} games with no fans, ${fmt.int(D.fans2021.with_fans.g)} with some.`;
 		const draw = (w) => {
 			const rows = D.rs;
 			const h = w < 520 ? 260 : 300;
@@ -1344,8 +1504,9 @@ function registerFigures() {
 				.attr('y1', (d) => y(d.mm - d.mm_se)).attr('y2', (d) => y(d.mm + d.mm_se)).attr('stroke', 'var(--noise-soft)').attr('stroke-width', 2);
 			svg.selectAll('path.l').data([0]).join('path').attr('class', 'l').attr('d', d3.line().x((d) => x(d.end)).y((d) => y(d.mm))(rows))
 				.attr('fill', 'none').attr('stroke', 'var(--noise)').attr('stroke-width', 1.5);
-			svg.selectAll('circle.p').data(rows).join('circle').attr('class', 'p').attr('cx', (d) => x(d.end)).attr('cy', (d) => y(d.mm)).attr('r', 4)
-				.attr('fill', (d) => (d.end >= 2020 && d.end <= 2021 ? 'var(--signal)' : 'var(--ink-3)')).attr('stroke', 'var(--surface)').attr('stroke-width', 2)
+			// 2020-21 as a whole is ink; its two attendance halves get their own colored dots beside it.
+			svg.selectAll('circle.p').data(rows).join('circle').attr('class', 'p').attr('cx', (d) => x(d.end)).attr('cy', (d) => y(d.mm)).attr('r', (d) => (d.end === 2021 ? 4.8 : 4))
+				.attr('fill', (d) => (d.end === 2021 ? 'var(--ink)' : 'var(--ink-3)')).attr('stroke', 'var(--surface)').attr('stroke-width', 2)
 				.on('pointerenter', (ev, d) => {
 					const [px, py] = d3.pointer(ev, el);
 					tip.show([{ cls: 'k', text: d.season }, { cls: 'v', text: `Home margin ${fmt.signed(d.mm, 2)}` }, { text: `Home teams won ${fmt.pct(d.hwp, 1)}` }], px, py);
@@ -1361,6 +1522,9 @@ function registerFigures() {
 					g.select('circle').attr('cx', x(a.x)).attr('cy', y(a.v)).attr('r', 4.5).attr('fill', a.c).attr('stroke', 'var(--surface)').attr('stroke-width', 2);
 					const flip = x(a.x) + 110 > w; g.select('text').attr('class', 'lbl-strong lbl-halo').attr('x', x(a.x) + (flip ? -8 : 8)).attr('text-anchor', flip ? 'end' : 'start').attr('y', y(a.v)).attr('dy', '0.33em').text(a.t);
 				});
+			const all21 = rows.find((d) => d.end === 2021);
+			svg.selectAll('text.all21').data(all21 ? [all21] : []).join('text').attr('class', 'all21 lbl-strong lbl-halo')
+				.attr('x', (d) => x(d.end) - 8).attr('y', (d) => y(d.mm) + 18).attr('text-anchor', 'end').text((d) => `2020–21, all games ${fmt.signed(d.mm, 1)}`);
 			const pre = D.headline.rs_1998_2019;
 			svg.selectAll('text.prelab').data([0]).join('text').attr('class', 'prelab lbl lbl-halo').attr('x', x(1998.6)).attr('y', y(1.2))
 				.text(`1998–2019: home teams won ${fmt.pct(pre.hwp, 1)}, by ${fmt.num(pre.mm, 1)} a game`);
@@ -1378,8 +1542,13 @@ function registerFigures() {
 		const tip = makeTip(el);
 		$('#ft-title', root).textContent = 'Free throws fell off a cliff in October 2021, then climbed back';
 		$('#ft-sub', root).textContent = 'League free-throw attempts per 100 field-goal attempts, by month, regular season.';
-		$('#ft-cap', root).textContent = 'League and player rates from NBA box scores, regular season. "First month" is each player\'s first 30 days of 2021–22.';
 		const months = D.months.filter((d) => d.g >= 20);
+		// A season with fewer than six months of games is still being played.
+		const lastSeason = months[months.length - 1].s;
+		const tailMonths = months.filter((d) => d.s === lastSeason);
+		const partial = tailMonths.length < 6 ? { tail: tailMonths, label: `${lastSeason.slice(0, 4)}–${lastSeason.slice(5)}` } : null;
+		$('#ft-cap', root).textContent = 'League and player rates from NBA box scores, regular season. The lone August 2020 point is the bubble\'s seeding games' +
+			(partial ? `; ${partial.label}, at the far right, is still under way` : '') + '. "First month" is each player\'s first 30 days of 2021–22.';
 		const parse = (s) => new Date(s + '-15T12:00:00');
 		const draw = (w) => {
 			const h = w < 520 ? 230 : 260;
@@ -1415,6 +1584,17 @@ function registerFigures() {
 				svg.selectAll('text.oct').data([0]).join('text').attr('class', 'oct lbl-strong lbl-halo').attr('x', x(parse(oct.m)) + 8).attr('y', y(oct.v) + 4)
 					.text(`Oct. 2021: ${fmt.num(oct.v, 1)}`);
 			}
+			// Two stragglers get names on wide screens (the caption names them everywhere): the lone
+			// bubble month, and the season still in progress.
+			const notes = [];
+			const bubble = months.find((d) => d.m === '2020-08');
+			if (bubble && w >= 560) notes.push({ d: bubble, t: 'Aug. 2020 bubble', a: 'middle', dx: 0, dy: -10 });
+			if (partial && w >= 560) {
+				const top = partial.tail.reduce((a, b) => (b.v > a.v ? b : a));
+				notes.push({ d: { m: partial.tail[partial.tail.length - 1].m, v: top.v }, t: `${partial.label} so far`, a: 'end', dx: 4, dy: -12 });
+			}
+			svg.selectAll('text.mnote').data(notes).join('text').attr('class', 'mnote lbl-mono lbl-halo')
+				.attr('x', (n) => x(parse(n.d.m)) + n.dx).attr('y', (n) => y(n.d.v) + n.dy).attr('text-anchor', (n) => n.a).text((n) => n.t);
 		};
 		responsive(el, draw);
 
@@ -1423,20 +1603,25 @@ function registerFigures() {
 		const ptip = makeTip(pel);
 		const drawP = (w) => {
 			const rowH = 26;
-			const m = { t: 22, r: 18, b: 8, l: 116 };
+			const svg = svgFor(pel, w, 10);
+			// The left margin fits the longest name, so no name runs off the edge (the legend is HTML,
+			// above the chart).
+			const m = { t: 6, r: 18, b: 40, l: Math.min(w * 0.5, Math.ceil(textWidth(svg, P.map((p) => p.name), 'lbl', '11.5px')) + 18) };
 			const h = m.t + m.b + P.length * rowH;
-			const svg = svgFor(pel, w, h);
+			svg.attr('viewBox', `0 0 ${w} ${h}`).attr('height', h);
 			svg.attr('aria-label', 'Free-throw attempts per 36 minutes for star foul-drawers: 2020-21, first month of 2021-22, rest of 2021-22');
 			const vals = P.flatMap((p) => [p.seasons.find((s) => s.season === '2020-21')?.fta36, p.early.fta36, p.rest.fta36]).filter((v) => v != null);
-			const x = d3.scaleLinear().domain([0, Math.ceil(d3.max(vals) + 1)]).range([m.l, w - m.r]);
+			const x = d3.scaleLinear().domain([0, Math.ceil(d3.max(vals) + 1)]).range([m.l, w - m.r]).nice();
 			const keys = [
 				{ k: 'prev', label: '2020–21', fill: 'var(--noise)' },
 				{ k: 'early', label: 'first month of 2021–22', fill: 'var(--signal)' },
 				{ k: 'rest', label: 'rest of 2021–22', fill: 'var(--cool)' }
 			];
-			svg.selectAll('g.key').data([0]).join('g').attr('class', 'key').selectAll('g').data(keys).join((e) => { const g = e.append('g'); g.append('circle'); g.append('text'); return g; })
-				.attr('transform', (d, i) => `translate(${m.l + i * Math.min(150, (w - m.l) / 3)},8)`)
-				.each(function (d) { const g = d3.select(this); g.select('circle').attr('r', 4.5).attr('cx', 4).attr('fill', d.fill); g.select('text').attr('class', 'lbl').style('font-size', '11px').attr('x', 13).attr('dy', '0.33em').text(d.label); });
+			const ticks = x.ticks(w < 420 ? 4 : 6);
+			svg.selectAll('line.vg').data(ticks).join('line').attr('class', 'vg').attr('x1', (d) => x(d)).attr('x2', (d) => x(d))
+				.attr('y1', m.t).attr('y2', h - m.b + 2).attr('stroke', 'var(--grid)');
+			axisX(svg, x, h - m.b + 2, ticks, (d) => d);
+			svg.selectAll('text.xu').data([0]).join('text').attr('class', 'xu lbl-mono').attr('x', w - m.r).attr('y', h - 2).attr('text-anchor', 'end').text('FTA per 36 min');
 			const rows = svg.selectAll('g.pr').data(P, (p) => p.name).join((e) => { const g = e.append('g').attr('class', 'pr'); g.append('text').attr('class', 'n'); g.append('line'); return g; })
 				.attr('transform', (p, i) => `translate(0,${m.t + i * rowH + rowH / 2})`);
 			rows.select('text.n').attr('class', 'n lbl').attr('x', m.l - 10).attr('dy', '0.33em').attr('text-anchor', 'end').style('font-size', '11.5px').text((p) => p.name);
@@ -1465,7 +1650,7 @@ function registerFigures() {
 		if (!root || !D) return;
 		const el = $('#runs-chart', root), readout = $('#runs-readout', root);
 		const tip = makeTip(el);
-		$('#runs-title', root).textContent = "The forecast's misses in each season's first 39 nights";
+		$('#runs-title', root).textContent = "The forecast's misses over each season's opening six weeks (the first 39 game nights)";
 		$('#runs-sub', root).textContent = "A simple forecaster predicts each night's league free-throw rate from all earlier games. Orange marks a night it guessed too high; blue, too low.";
 		$('#runs-cap', root).textContent = 'Forecast: exponentially weighted league FTA per 100 FGA with a 40-game-night half-life, carried across seasons. Early-season rates usually run a little above the previous spring, so ordinary seasons lean blue. ' + 'NBA box scores.';
 		const seqs = D.seqs;
@@ -1764,9 +1949,9 @@ function registerFigures() {
 		if (!root || !D) return;
 		const el = $('#surv-chart', root), readout = $('#surv-readout', root);
 		const tip = makeTip(el);
-		let view = 'raw';
+		let view = 'aging';
 		$('#surv-title', root).textContent = 'Average the players who are still around and aging looks gentle. Follow the same players and it doesn’t.';
-		$('#surv-sub', root).textContent = 'DPM by age, three ways, from every NBA season since 1997–98.';
+		$('#surv-sub', root).textContent = 'DPM by age, from every NBA season since 1997–98: the average of everyone still playing (dashed), against the same players followed from one season to the next.';
 		$('#surv-cap', root).textContent = 'DPM values are retrospective: today’s model replayed through history, not ratings published at the time. “Same players” uses the delta method (each player’s change from one season to the next, weighted by games), chained from age 19. Survival: players whose DPM at 25 was in each band, share still playing at 30, 33 and 36 (players who were 25 in 1997–98 or later and old enough to reach each age by 2024–25).';
 		const tiers = ['< -2', '-2 to 0', '0 to 2', '> 2'];
 		const tierColor = { '< -2': 'var(--noise)', '-2 to 0': 'var(--cool)', '0 to 2': 'var(--aqua)', '> 2': 'var(--signal)' };
@@ -1777,6 +1962,7 @@ function registerFigures() {
 			const g = svg.append('g').attr('class', 'view');
 			svg.selectAll('g.gy, g.gy-t, g.gx').remove();
 			if (view === 'survival') {
+				svg.selectAll('text.xu').remove();
 				svg.attr('aria-label', 'Share still playing at ages 30, 33 and 36 by DPM at age 25');
 				const x = d3.scalePoint().domain([25, 30, 33, 36]).range([m.l + 10, w - m.r]);
 				const y = d3.scaleLinear().domain([0, 1]).range([h - m.b, m.t]);
@@ -1791,36 +1977,40 @@ function registerFigures() {
 				});
 				return;
 			}
-			svg.attr('aria-label', view === 'raw' ? 'Average DPM of players still playing, by age' : 'Delta-method aging curve for DPM');
+			svg.attr('aria-label', 'Average DPM of players still playing, by age, against the delta-method aging curve that follows the same players');
 			const x = d3.scaleLinear().domain([19, 38]).range([m.l, w - m.r]);
 			const y = d3.scaleLinear().domain([-5, 1]).range([h - m.b, m.t]);
 			gridY(svg, y, m, w, [-5, -4, -3, -2, -1, 0, 1], (d) => (d > 0 ? '+' : '') + d);
 			axisX(svg, x, h - m.b, [19, 22, 25, 28, 31, 34, 37], (d) => d);
 			svg.selectAll('text.xu').data([0]).join('text').attr('class', 'xu lbl-mono').attr('x', w - m.r).attr('y', h - 4).attr('text-anchor', 'end').text('age');
 			const raw = D.ages.map((a, i) => ({ a, v: D.avg[i], n: D.players[i] }));
-			const curve = D.curve_ages.map((a, i) => ({ a, v: D.curve[i] }));
+			const curve = D.curve_ages.map((a, i) => ({ a, v: D.curve[i] })).filter((d) => d.a <= 38);
 			const line = d3.line().x((d) => x(d.a)).y((d) => y(d.v)).curve(d3.curveMonotoneX);
-			// raw (always shown, faded in delta view)
-			g.append('path').attr('d', line(raw)).attr('fill', 'none').attr('stroke', view === 'raw' ? 'var(--signal)' : 'var(--noise-soft)').attr('stroke-width', view === 'raw' ? 2.8 : 2);
-			g.selectAll(null).data(raw).join('circle').attr('cx', (d) => x(d.a)).attr('cy', (d) => y(d.v)).attr('r', (d) => Math.max(2.5, Math.sqrt(d.n) / 5.5))
-				.attr('fill', view === 'raw' ? 'var(--signal)' : 'var(--noise-soft)').attr('opacity', 0.85).attr('stroke', 'var(--surface)').attr('stroke-width', 1.2)
+			const at = (arr, a) => arr.find((d) => d.a === a)?.v ?? 0;
+			// everyone still playing: muted and dashed, the flattering average
+			g.append('path').attr('d', line(raw)).attr('fill', 'none').attr('stroke', 'var(--noise)').attr('stroke-width', 2).attr('stroke-dasharray', '6 4');
+			g.selectAll(null).data(raw).join('circle').attr('cx', (d) => x(d.a)).attr('cy', (d) => y(d.v)).attr('r', (d) => Math.max(2.2, Math.sqrt(d.n) / 6.5))
+				.attr('fill', 'var(--noise-soft)').attr('opacity', 0.9).attr('stroke', 'var(--surface)').attr('stroke-width', 1.2)
 				.on('pointerenter', (ev, d) => { const [px, py] = d3.pointer(ev, el); tip.show([{ cls: 'k', text: 'Age ' + d.a }, { cls: 'v', text: 'Average DPM ' + fmt.signed(d.v, 2) }, { text: fmt.int(d.n) + ' player-seasons' }], px, py); })
 				.on('pointerleave', () => tip.hide());
-			g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', x(38)).attr('text-anchor', 'end').attr('y', y(raw[raw.length - 1].v) + 18).attr('dy', '0.33em').text('everyone still playing');
-			if (view === 'delta') {
-				g.append('path').attr('d', line(curve)).attr('fill', 'none').attr('stroke', 'var(--cool)').attr('stroke-width', 2.8);
-				g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', w < 560 ? x(36) : x(37.5) + 8).attr('text-anchor', w < 560 ? 'end' : 'start').attr('y', y(D.curve[D.curve.length - 2])).attr('dy', '0.33em').text('same players');
-				g.append('circle').attr('cx', x(D.peak)).attr('cy', y(0)).attr('r', 5).attr('fill', 'var(--cool)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
-				g.append('text').attr('class', 'lbl-mono').attr('x', x(D.peak)).attr('y', y(0) - 10).attr('text-anchor', 'middle').text('peak at ' + D.peak);
-			}
+			g.append('text').attr('class', 'lbl lbl-halo').attr('x', x(33)).attr('text-anchor', 'middle').attr('y', y(at(raw, 33)) - 12).text('Everyone still playing');
+			// the same players, year over year: the honest curve
+			g.append('path').attr('d', line(curve)).attr('fill', 'none').attr('stroke', 'var(--signal)').attr('stroke-width', 3);
+			// just left of the curve's slide, under it, so it can only belong to the orange line
+			g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', x(34) - 12).attr('text-anchor', 'end').attr('y', y(at(curve, 34)) + 6)
+				.text(w < 560 ? 'Same players' : 'Same players, year over year');
+			g.append('circle').attr('cx', x(D.peak)).attr('cy', y(at(curve, D.peak))).attr('r', 5).attr('fill', 'var(--signal)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
+			g.append('text').attr('class', 'lbl-mono lbl-halo').attr('x', x(D.peak)).attr('y', y(at(curve, D.peak)) - 10).attr('text-anchor', 'middle').text('peak at ' + D.peak);
+			const c36 = at(curve, 36);
+			g.append('circle').attr('cx', x(36)).attr('cy', y(c36)).attr('r', 5).attr('fill', 'var(--signal)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
+			g.append('text').attr('class', 'lbl-strong lbl-halo').attr('x', x(36) - 9).attr('y', y(c36) + 4).attr('text-anchor', 'end').text(`${fmt.signed(c36, 1)} at 36`);
 		};
 		const describe = () => {
 			const raw36 = D.avg[D.ages.indexOf(36)], raw29 = D.avg[D.ages.indexOf(29)];
 			const c36 = D.curve[D.curve_ages.indexOf(36)];
 			const sv = (tier, age) => D.survival.find((r) => r.tier === tier && r.age === age)?.p_still_playing;
 			const txt = {
-				raw: `Averaged over whoever is still playing, DPM looks nearly flat from 29 to 36 (${fmt.signed(raw29, 1)} to ${fmt.signed(raw36, 1)}). But the sample shrinks from ${fmt.int(D.players[D.ages.indexOf(29)])} player-seasons at 29 to ${fmt.int(D.players[D.ages.indexOf(36)])} at 36, and the ones who remain are the ones who were good enough to stay.`,
-				delta: `Follow the same players from one season to the next and the picture changes: DPM peaks at <b>${D.peak}</b>, and by 36 the typical player has lost <span class="hl">${fmt.num(Math.abs(c36), 1)} points</span> from that peak. Offense peaks at ${D.o_peak}; defense at ${D.d_peak}.`,
+				aging: `Averaged over whoever is still playing, DPM looks nearly flat from 29 to 36 (${fmt.signed(raw29, 1)} to ${fmt.signed(raw36, 1)}). Follow the same players from one season to the next and it peaks at <b>${D.peak}</b>; by 36 the typical player has lost <span class="hl">${fmt.num(Math.abs(c36), 1)} points</span>. The gap is survivorship: the sample shrinks from ${fmt.int(D.players[D.ages.indexOf(29)])} player-seasons at 29 to ${fmt.int(D.players[D.ages.indexOf(36)])} at 36, and the ones who remain were good enough to stay. Offense peaks at ${D.o_peak}; defense at ${D.d_peak}.`,
 				survival: `Survival depends heavily on quality. Of players who were below −2 at 25, ${fmt.pct(sv('< -2', 30), 0)} were still in the league at 30 and ${fmt.pct(sv('< -2', 36), 0)} at 36. Of those above +2, ${fmt.pct(sv('> 2', 36), 0)} lasted to 36. Modeling who survives separately from how players age is what lets an aging curve be honest.`
 			};
 			readout.innerHTML = txt[view];
@@ -1836,7 +2026,7 @@ function registerFigures() {
 		const root = $('#fig-dfs');
 		if (!root) return;
 		const el = $('#dfs-chart', root), edgeIn = $('#dfs-edge', root), edgeOut = $('#dfs-edge-out', root), readout = $('#dfs-readout', root);
-		const PLAYERS = 1000, DAYS = 150, ENTRY = 100, DRAWN = 260;
+		const PLAYERS = 1000, DAYS = 150, ENTRY = 100, DRAWN = 260; // DRAWN grey lines, plus the luckiest of all 1,000
 		// A large-field payout table: most entries lose; a few win big. Expected return with no skill = 85% (15% rake).
 		const base = [{ p: 0.15, pay: 200 }, { p: 0.05, pay: 600 }, { p: 0.01, pay: 2500 }];
 		let seed = 1;
@@ -1844,45 +2034,46 @@ function registerFigures() {
 			// skill scales the chance of every paying finish; 0 = the field average
 			const rng = makeRng(seed * 7919);
 			const tiers = base.map((t) => ({ ...t, p: t.p * (1 + skill) }));
-			const paths = [];
+			const all = [];
 			const finals = new Float64Array(PLAYERS);
+			let best = 0;
 			for (let i = 0; i < PLAYERS; i++) {
 				let bank = 0;
-				const path = i < DRAWN ? [0] : null;
+				const path = [0];
 				for (let d = 0; d < DAYS; d++) {
 					const u = rng();
 					let pay = 0, acc = 0;
 					for (const t of tiers) { acc += t.p; if (u < acc) { pay = t.pay; break; } }
 					bank += pay - ENTRY;
-					if (path && (d % 3 === 2 || d === DAYS - 1)) path.push(bank);
+					if (d % 3 === 2 || d === DAYS - 1) path.push(bank);
 				}
 				finals[i] = bank;
-				if (path) paths.push(path);
+				all.push(path);
+				if (bank > finals[best]) best = i;
 			}
-			return { paths, finals };
+			// The highlighted line is the luckiest of all 1,000, the same player the readout names.
+			return { paths: all.slice(0, DRAWN), best: all[best], finals };
 		}
 		const skillOf = (v) => (v / 100) * 0.35; // up to 35% better finishing odds
 		let res = null;
 		const draw = (w) => {
 			const skill = skillOf(+edgeIn.value);
 			res = season(skill);
-			const h = w < 520 ? 260 : 300, m = { t: 14, r: 16, b: 30, l: 56 };
+			const h = w < 520 ? 260 : 300, m = { t: 22, r: 34, b: 30, l: 56 };
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', 'Simulated cumulative profit of daily fantasy players over a 150-day season');
 			const steps = res.paths[0].length;
 			const x = d3.scaleLinear().domain([0, steps - 1]).range([m.l, w - m.r]);
-			const ext = d3.extent(res.finals);
-			const lo = Math.min(-16000, d3.min(res.paths.flat())), hi = Math.max(8000, d3.max(res.paths.flat()));
+			const shown = res.paths.flat().concat(res.best);
+			const lo = Math.min(-16000, d3.min(shown)), hi = Math.max(8000, d3.max(shown));
 			const y = d3.scaleLinear().domain([lo, hi]).range([h - m.b, m.t]).nice();
 			gridY(svg, y, m, w, y.ticks(5), (d) => (d === 0 ? '$0' : (d > 0 ? '+$' : '−$') + Math.abs(d / 1000) + 'k'));
 			zeroLine(svg, y, m, w);
 			axisX(svg, x, h - m.b, [0, Math.floor((steps - 1) / 2), steps - 1], (d) => (d === 0 ? 'day 1' : 'day ' + Math.round((d / (steps - 1)) * DAYS)));
 			const line = d3.line().x((d, i) => x(i)).y((d) => y(d));
 			svg.selectAll('path.sp').data(res.paths).join('path').attr('class', 'sp').attr('d', line).attr('fill', 'none').attr('stroke', 'var(--noise)').attr('stroke-width', 1).attr('opacity', 0.16);
-			const best = res.paths.reduce((a, b) => (b[b.length - 1] > a[a.length - 1] ? b : a));
-			svg.selectAll('path.best').data([best]).join('path').attr('class', 'best signal-line').attr('d', line);
-			svg.selectAll('text.bl').data([best]).join('text').attr('class', 'bl lbl-strong lbl-halo').attr('x', x(steps - 1) - 4).attr('y', (b) => y(b[b.length - 1]) - 8).attr('text-anchor', 'end').text('the luckiest player');
-			void ext;
+			svg.selectAll('path.best').data([res.best]).join('path').attr('class', 'best signal-line').attr('d', line);
+			svg.selectAll('text.bl').data([res.best]).join('text').attr('class', 'bl lbl-strong lbl-halo').attr('x', x(steps - 1) - 4).attr('y', (b) => y(b[b.length - 1]) - 8).attr('text-anchor', 'end').text('the luckiest of 1,000');
 		};
 		const describe = () => {
 			const skill = skillOf(+edgeIn.value);
@@ -1906,9 +2097,37 @@ function registerFigures() {
 		const S = D.summary;
 		$('#durant-title', root).textContent = "Kevin Durant's DPM, before and after the Achilles";
 		$('#durant-sub', root).textContent = `Pregame DPM, game by game, 2018–19 through 2021–22. Durant went ${S.days_between_games} days between games.`;
-		$('#durant-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, not what DARKO published in 2021, so they include changes made since. Points are games played; the line continues through games missed.";
+		$('#durant-cap', root).textContent = "DPM values are retrospective: today's model replayed through history, not what DARKO published in 2021, so they include changes made since. Points are games played. While Durant sat, the rating was still re-solved on each Nets game day as everyone else's data moved, which is why the dashed stretch drifts without a game from him. The grey dashed line is an illustration, not a model DARKO ran: the same player under calendar decay alone (a 110-day half-life with no cap on a long gap), shrunk toward an average player and relearned at a fixed rate per game.";
 		const parse = (s) => new Date(s + 'T12:00:00');
 		const rows = D.series.map((r) => ({ d: parse(r[1]), dpm: r[2], played: r[5], phase: r[6] }));
+		// The illustration: one weighted average with a single calendar half-life. History before the
+		// gap weighs 1 against a prior worth PRIOR_W at an average player (0); every game back adds
+		// GAME_W at that game's replayed DPM, and all weight fades by the calendar.
+		const HL_DAYS = 110, PRIOR_W = 0.05, GAME_W = 0.0125;
+		const g0d = parse(S.last_game_before_gap);
+		const illus = (() => {
+			let w = 1, sum = S.dpm_pregame_last_game_before_gap, t = g0d;
+			const out = [{ d: g0d, v: sum }];
+			for (const r of rows) {
+				if (r.d <= g0d) continue;
+				const f = Math.pow(0.5, (r.d - t) / 86400000 / HL_DAYS);
+				w *= f; sum *= f; t = r.d;
+				out.push({ d: r.d, v: sum / (w + PRIOR_W), played: r.played });
+				if (r.played) { w += GAME_W; sum += GAME_W * r.dpm; }
+			}
+			return out;
+		})();
+		const g1d = parse(S.first_game_back);
+		const illusBack = illus.find((p) => p.d >= g1d);
+		const illusWithin1 = (() => {
+			let games = 0;
+			for (const p of illus) {
+				if (p.d < g1d || !p.played) continue;
+				if (p.v >= S.dpm_pregame_last_game_before_gap - 1) return games;
+				games++;
+			}
+			return null;
+		})();
 		const draw = (w) => {
 			const h = w < 520 ? 250 : 290, m = { t: 18, r: 16, b: 30, l: 36 };
 			const svg = svgFor(el, w, h);
@@ -1921,12 +2140,25 @@ function registerFigures() {
 			svg.selectAll('rect.gap').data([0]).join('rect').attr('class', 'gap').attr('x', x(g0)).attr('width', x(g1) - x(g0)).attr('y', m.t).attr('height', h - m.t - m.b).attr('fill', 'var(--paper-2)');
 			svg.selectAll('text.gapl').data([0]).join('text').attr('class', 'gapl lbl-mono').attr('x', (x(g0) + x(g1)) / 2).attr('y', m.t + 14).attr('text-anchor', 'middle').text(`${S.days_between_games} days between games`);
 			const line = d3.line().x((r) => x(r.d)).y((r) => y(r.dpm)).curve(d3.curveMonotoneX);
-			svg.selectAll('path.signal-line').data([0]).join('path').attr('class', 'signal-line').attr('d', line(rows));
+			// Solid where he played, a thin dashed bridge across the 561 days without a game.
+			const seg = [rows.filter((r) => r.d <= g0), rows.filter((r) => r.d >= g0 && r.d <= g1), rows.filter((r) => r.d >= g1)];
+			svg.selectAll('path.signal-line').data([seg[0], seg[2]]).join('path').attr('class', 'signal-line').attr('d', line);
+			svg.selectAll('path.absent').data([seg[1]]).join('path').attr('class', 'absent').attr('d', line)
+				.attr('fill', 'none').attr('stroke', 'var(--signal)').attr('stroke-width', 1.6).attr('stroke-dasharray', '2 4').attr('opacity', 0.8);
+			const il = d3.line().x((p) => x(p.d)).y((p) => y(Math.max(1, p.v))).curve(d3.curveMonotoneX);
+			svg.selectAll('path.illus').data([illus]).join('path').attr('class', 'illus').attr('d', il)
+				.attr('fill', 'none').attr('stroke', 'var(--ink-3)').attr('stroke-width', 1.8).attr('stroke-dasharray', '6 4');
 			svg.selectAll('circle.g').data(rows.filter((r) => r.played)).join('circle').attr('class', 'g').attr('cx', (r) => x(r.d)).attr('cy', (r) => y(r.dpm)).attr('r', 2.4).attr('fill', 'var(--signal)').attr('opacity', 0.75);
 			const ann = [
 				{ d: g0, v: S.dpm_pregame_last_game_before_gap, t: `before: ${fmt.signed(S.dpm_pregame_last_game_before_gap, 1)}`, a: 'end', dx: -8 },
 				{ d: g1, v: S.dpm_pregame_first_game_back, t: `first game back: ${fmt.signed(S.dpm_pregame_first_game_back, 1)}`, a: 'start', dx: 8 }
 			];
+			if (illusBack) {
+				svg.selectAll('circle.ib').data([illusBack]).join('circle').attr('class', 'ib').attr('cx', (p) => x(p.d)).attr('cy', (p) => y(p.v)).attr('r', 4.5)
+					.attr('fill', 'var(--surface)').attr('stroke', 'var(--ink-3)').attr('stroke-width', 2);
+				svg.selectAll('text.ibl').data([illusBack]).join('text').attr('class', 'ibl lbl lbl-halo').attr('x', (p) => x(p.d) + 9).attr('y', (p) => y(p.v) + 4)
+					.text((p) => `no cap on the gap: ${fmt.signed(p.v, 1)}`);
+			}
 			svg.selectAll('g.ann').data(ann).join((e) => { const g = e.append('g').attr('class', 'ann'); g.append('circle'); g.append('text'); return g; }).each(function (a) {
 				const g = d3.select(this);
 				g.select('circle').attr('cx', x(a.d)).attr('cy', y(a.v)).attr('r', 5).attr('fill', 'var(--ink)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
@@ -1944,7 +2176,11 @@ function registerFigures() {
 		const absence = before - back < 1
 			? `Replayed with today's model, Durant barely moves: ${fmt.signed(before, 1)} before the injury and <span class="hl">${fmt.signed(back, 1)}</span> in the first game back, ${S.days_between_games} days later.`
 			: `Replayed with today's model, Durant's rating slides from ${fmt.signed(before, 1)} to ${fmt.signed(back, 1)} during the absence, then recovers within a point after <span class="hl">${S.appearances_back_until_within_1pt} games</span>.`;
-		readout.innerHTML = `${absence} Durant finished 2020–21 at ${fmt.signed(S.dpm_end_2020_21_regular_season, 1)}, scoring ${S.box_2020_21_regular_season.pts36} points per 36 minutes on ${fmt.pct(S.box_2020_21_regular_season.ts, 1)} true shooting. The version DARKO ran in 2021 had Durant near +2 and took much longer to come around.`;
+		const pure = illusBack
+			? ` Calendar decay with no cap on the gap (the dashed illustration) would have started him at ${fmt.signed(illusBack.v, 1)}` +
+				(illusWithin1 != null ? ` and needed ${illusWithin1} games to get back within a point.` : ' and never got back within a point that season.')
+			: '';
+		readout.innerHTML = `${absence} He finished 2020–21 at ${fmt.signed(S.dpm_end_2020_21_regular_season, 1)}, scoring ${S.box_2020_21_regular_season.pts36} points per 36 minutes on ${fmt.pct(S.box_2020_21_regular_season.ts, 1)} true shooting. The version DARKO ran in 2021 had him near +2 and took much longer to come around.${pure}`;
 	});
 
 	viz('coach', () => {
@@ -2136,11 +2372,11 @@ function registerFigures() {
 		if (!el) return;
 		const draw = (w) => {
 			const narrow = w < 600;
-			const h = narrow ? 360 : 340;
+			const h = narrow ? 360 : 352;
 			const svg = svgFor(el, w, h);
 			svg.attr('class', 'main illo').attr('aria-label', 'A bell curve: on the left a simple believer in the hot hand, in the middle a confident skeptic, on the right the believer again with better reasons');
 			svg.selectAll('*').remove();
-			const m = { l: 16, r: 16, b: 46 };
+			const m = { l: 16, r: 16, b: narrow ? 46 : 58 };
 			const x = d3.scaleLinear().domain([-3.2, 3.2]).range([m.l, w - m.r]);
 			const top = narrow ? 175 : 160;
 			const y = d3.scaleLinear().domain([0, 0.42]).range([h - m.b, top]);
@@ -2177,7 +2413,9 @@ function registerFigures() {
 				g.append('rect').attr('x', bx).attr('y', by).attr('width', bw).attr('height', bh).attr('rx', 10).attr('fill', 'var(--surface)').attr('stroke', p.tone).attr('stroke-width', 1.5);
 				g.append('path').attr('d', `M-5,${by + bh} L0,${by + bh + 9} L5,${by + bh}`).attr('fill', 'var(--surface)').attr('stroke', p.tone).attr('stroke-width', 1.5);
 				lines.forEach((ln, j) => g.append('text').attr('x', bx + bw / 2).attr('y', by + 20 + j * 15).attr('text-anchor', 'middle').attr('class', 'lbl-strong').style('font-size', '12px').text(ln));
-				svg.append('text').attr('class', 'lbl-mono').attr('x', px).attr('y', h - m.b + 18).attr('text-anchor', 'middle').text(narrow ? ['the fan', 'the middle', 'better reasons'][i] : p.sub);
+				// the long caption on the right breaks after its semicolon, so it stays under its figure
+				const sub = narrow ? [['the fan', 'the middle', 'better reasons'][i]] : p.sub.split(/(?<=;) /);
+				sub.forEach((ln, j) => svg.append('text').attr('class', 'lbl-mono').attr('x', px).attr('y', h - m.b + 18 + j * 13).attr('text-anchor', 'middle').text(ln));
 			});
 			svg.append('text').attr('class', 'lbl-mono').attr('x', w / 2).attr('y', h - 6).attr('text-anchor', 'middle').text('how much you know about the hot-hand debate →');
 		};
@@ -2186,9 +2424,9 @@ function registerFigures() {
 
 	viz('coins', () => {
 		const root = $('#fig-coins');
-		const HH = readData('hothand');
 		if (!root) return;
 		const seqEl = $('#coin-seq', root), el = $('#coin-chart', root), readout = $('#coin-readout', root);
+		const all16 = $('#coin-16', root);
 		let n = 4, rng = makeRng(2026), history = [], last = null;
 		// exact expectation of the per-sequence proportion for n flips (fair coin), by enumeration for small n
 		const exact = (nn) => {
@@ -2252,22 +2490,111 @@ function registerFigures() {
 			txt += n <= 10
 				? 'The coin has no memory, yet short sequences make heads look streak-averse. A shooter with no hot hand would look cold after makes, so a study that finds “no difference” is actually hiding a hot hand.'
 				: 'With long sequences the bias shrinks toward zero, which is why it matters most for short streaks within a game.';
-			if (HH && n === 4 && history.length > 300) {
-				const k1 = HH.pooled.k1;
-				txt += ` In NBA games since 1996–97, players hit ${fmt.pct(k1.p_make_after_make, 1)} of threes after a made three and ${fmt.pct(k1.p_make_after_miss, 1)} after a miss.`;
-			}
 			readout.innerHTML = txt;
 		};
+		// "Why 40.5%?": every four-flip sequence, its share of heads after heads, and the average of the
+		// fourteen that count. Shown only while four flips are selected.
+		const fill16 = () => {
+			const holder = $('.tv', all16);
+			const grid = document.createElement('div');
+			grid.className = 'seq16';
+			let sum = 0, cnt = 0;
+			for (let k = 15; k >= 0; k--) {
+				const seq = [3, 2, 1, 0].map((b) => (k >> b) & 1);
+				let after = 0, hits = 0;
+				for (let i = 0; i < 3; i++) if (seq[i]) { after++; if (seq[i + 1]) hits++; }
+				const cell = document.createElement('div');
+				cell.className = 'seq16-cell' + (after ? '' : ' skipped');
+				const flips = document.createElement('span');
+				flips.className = 'seq16-flips';
+				seq.forEach((v) => { const b = document.createElement('b'); b.className = v ? 'h' : 't'; b.textContent = v ? 'H' : 'T'; flips.appendChild(b); });
+				const val = document.createElement('span');
+				val.className = 'seq16-val';
+				val.textContent = after ? fmt.pct(hits / after, 0) : 'skipped';
+				cell.append(flips, val);
+				grid.appendChild(cell);
+				if (after) { sum += hits / after; cnt++; }
+			}
+			const note = document.createElement('p');
+			note.className = 'seq16-note';
+			note.textContent = `Each sequence is equally likely. Two have no heads before the last flip and are skipped; the average of the other ${cnt} is ${fmt.pct(sum / cnt, 1)}, not 50%. Sequences full of heads hold many flips after a heads but count only once each, so the streaky ones are underweighted.`;
+			holder.replaceChildren(grid, note);
+		};
+		fill16();
+		const show16 = () => { all16.hidden = n !== 4; };
 		const redrawSeq = responsive(seqEl, drawSeq);
 		const redraw = responsive(el, draw);
 		const update = () => { redrawSeq(); redraw(); describe(); };
 		$('#coin-1', root).addEventListener('click', () => { last = flip(); history.push(last.p); update(); });
 		$('#coin-100', root).addEventListener('click', () => { for (let i = 0; i < 1000; i++) { last = flip(); history.push(last.p); } update(); });
 		$('#coin-reset', root).addEventListener('click', () => { history = []; last = null; update(); });
-		bindSeg($('#coin-n', root), (v) => { n = +v; history = []; last = null; update(); });
+		bindSeg($('#coin-n', root), (v) => { n = +v; history = []; last = null; show16(); update(); });
+		show16();
 		// open in a realistic working state: a few hundred sequences already flipped
 		for (let i = 0; i < 400; i++) { last = flip(); history.push(last.p); }
 		update();
+	});
+
+	/* The hot hand in NBA games: raw gap, the gap pure chance produces, and the difference. */
+	viz('hothand', () => {
+		const root = $('#fig-hothand');
+		const HH = readData('hothand');
+		if (!root || !HH) return;
+		const el = $('#hothand-chart', root), readout = $('#hh-readout', root);
+		const tip = makeTip(el);
+		const k1 = HH.pooled.k1, k3 = HH.pooled.k3, C = HH.curry, T20 = HH.top20;
+		const pp = (v) => v * 100;
+		const rows = [
+			{ k: 'k1', t: 'After a make', s: `${fmt.pct(k1.p_make_after_make, 1)} after a make · ${fmt.pct(k1.p_make_after_miss, 1)} after a miss`, naive: k1.d_naive, nul: k1.d_null_mc, corr: k1.corrected, ci: k1.ci95, n: k1.pairs_after_make },
+			{ k: 'k3', t: 'After three straight makes', s: `${fmt.pct(k3.p_make_after_make, 1)} after 3 makes · ${fmt.pct(k3.p_make_after_miss, 1)} after 3 misses`, naive: k3.d_naive, nul: k3.d_null_mc, corr: k3.corrected, ci: k3.ci95, n: k3.pairs_after_make },
+			{ k: 'curry', t: 'Stephen Curry, after a make', s: `${fmt.pct(C.p_after_make, 1)} after a make · ${fmt.pct(C.p_after_miss, 1)} after a miss`, naive: C.d_naive, nul: C.d_null, corr: C.corrected, ci: C.ci95, n: C.fg3a }
+		];
+		$('#hh-cap', root).textContent = `${fmt.int(k1.shots)} three-point attempts in regular-season games, 1996–97 through 2025–26, each player's shots taken in game order. The chance baseline shuffles each player's makes and misses within each game 10,000 times, which keeps every game's shooting percentage but destroys any streakiness. Intervals are 95%. Play-by-play: the NBA's feed from 2019–20 on, Basketball-Reference before that.`;
+		const draw = (w) => {
+			const narrow = w < 600;
+			const rowH = narrow ? 92 : 74;
+			const svg = svgFor(el, w, 10);
+			const labelW = Math.max(textWidth(svg, rows.map((r) => r.t), 'lbl-strong', '12.5px'), textWidth(svg, rows.map((r) => r.s), 'lbl-mono', '10.5px'));
+			const m = { t: 12, r: 70, b: 36, l: narrow ? 16 : Math.min(w * 0.46, Math.ceil(labelW) + 30) };
+			const h = m.t + m.b + rows.length * rowH;
+			svg.attr('viewBox', `0 0 ${w} ${h}`).attr('height', h);
+			svg.attr('aria-label', 'Hot-hand gaps in NBA three-point shooting: raw, chance-only and corrected, after one make, after three makes, and for Stephen Curry');
+			const x = d3.scaleLinear().domain([-4.5, 2.5]).range([m.l, w - m.r]);
+			const ticks = [-4, -3, -2, -1, 0, 1, 2];
+			svg.selectAll('line.vg').data(ticks).join('line').attr('class', 'vg').attr('x1', (d) => x(d)).attr('x2', (d) => x(d))
+				.attr('y1', m.t).attr('y2', h - m.b).attr('stroke', (d) => (d === 0 ? 'var(--ink-3)' : 'var(--grid)'));
+			axisX(svg, x, h - m.b, ticks, (d) => (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d));
+			svg.selectAll('text.xu').data([0]).join('text').attr('class', 'xu lbl-mono').attr('x', w - m.r).attr('y', h - 2).attr('text-anchor', 'end').text('percentage points');
+			const g = svg.selectAll('g.hr').data(rows, (r) => r.k).join((e) => {
+				const gg = e.append('g').attr('class', 'hr');
+				gg.append('text').attr('class', 't'); gg.append('text').attr('class', 's');
+				gg.append('line').attr('class', 'link'); gg.append('circle').attr('class', 'nul'); gg.append('circle').attr('class', 'naive');
+				gg.append('line').attr('class', 'ci'); gg.append('circle').attr('class', 'corr'); gg.append('text').attr('class', 'cv');
+				gg.append('rect').attr('class', 'hit');
+				return gg;
+			}).attr('transform', (r, i) => `translate(0,${m.t + i * rowH})`);
+			const y1 = narrow ? 52 : 26, y2 = y1 + 18;
+			g.select('text.t').attr('class', 't lbl-strong').attr('x', narrow ? m.l : m.l - 16).attr('y', narrow ? 14 : y1 - 2).attr('text-anchor', narrow ? 'start' : 'end').text((r) => r.t);
+			g.select('text.s').attr('class', 's lbl-mono').attr('x', narrow ? m.l : m.l - 16).attr('y', narrow ? 30 : y1 + 14).attr('text-anchor', narrow ? 'start' : 'end').text((r) => r.s);
+			g.select('line.link').attr('x1', (r) => x(pp(r.nul))).attr('x2', (r) => x(pp(r.naive))).attr('y1', y1).attr('y2', y1).attr('stroke', 'var(--noise)').attr('stroke-width', 1.5);
+			g.select('circle.nul').attr('cx', (r) => x(pp(r.nul))).attr('cy', y1).attr('r', 5).attr('fill', 'var(--surface)').attr('stroke', 'var(--noise)').attr('stroke-width', 2);
+			g.select('circle.naive').attr('cx', (r) => x(pp(r.naive))).attr('cy', y1).attr('r', 5).attr('fill', 'var(--noise)');
+			g.select('line.ci').attr('x1', (r) => x(pp(r.ci[0]))).attr('x2', (r) => x(pp(r.ci[1]))).attr('y1', y2).attr('y2', y2).attr('stroke', 'var(--signal)').attr('stroke-width', 3).attr('stroke-linecap', 'round').attr('opacity', 0.55);
+			g.select('circle.corr').attr('cx', (r) => x(pp(r.corr))).attr('cy', y2).attr('r', 6).attr('fill', 'var(--signal)').attr('stroke', 'var(--surface)').attr('stroke-width', 2);
+			g.select('text.cv').attr('class', 'cv lbl-strong lbl-halo').attr('x', (r) => x(pp(r.ci[1])) + 8).attr('y', y2).attr('dy', '0.33em')
+				.text((r) => `${fmt.signed(pp(r.corr), 1)} pts`);
+			g.select('rect.hit').attr('x', 0).attr('y', 0).attr('width', w).attr('height', rowH).attr('fill', 'transparent')
+				.on('pointermove', (ev, r) => {
+					const [px, py] = d3.pointer(ev, el);
+					tip.show([{ cls: 'k', text: r.t }, { cls: 'v', text: `Hot hand, corrected: ${fmt.signed(pp(r.corr), 2)} pts` },
+						{ text: `Raw gap ${fmt.signed(pp(r.naive), 2)}; chance alone ${fmt.signed(pp(r.nul), 2)}` },
+						{ text: `95% interval ${fmt.signed(pp(r.ci[0]), 2)} to ${fmt.signed(pp(r.ci[1]), 2)}` }], px, py);
+				}).on('pointerleave', () => tip.hide());
+		};
+		responsive(el, draw);
+		readout.innerHTML = `After a single make, shooters make threes ${fmt.num(Math.abs(pp(k1.d_naive)), 1)} points less often than after a miss; chance alone accounts for ${fmt.num(Math.abs(pp(k1.d_null_mc)), 1)} of that, leaving a slight cold hand of ${fmt.signed(pp(k1.corrected), 1)}. ` +
+			`After three straight makes, chance should push the gap to ${fmt.signed(pp(k3.d_null_mc), 1)}, yet shooters came in at ${fmt.signed(pp(k3.d_naive), 1)}: a warm hand of <span class="hl">${fmt.signed(pp(k3.corrected), 1)} points</span>, ${fmt.num(k3.z_vs_null, 1)} standard errors from zero. ` +
+			`Curry runs the other way: a cold hand of ${fmt.signed(pp(C.corrected), 1)} after a make, consistent with a shooter who takes harder shots when he feels hot. Among the 20 highest-volume shooters, ${T20.corrected_positive} show a warm hand after a make, and only ${T20.ci_excludes_zero} are clearly different from zero either way.`;
 	});
 
 	/* ── viz-12-judgment.js ── */
@@ -2338,11 +2665,22 @@ function registerFigures() {
 		const C = D.class.filter((c) => c.jan && c.outcome != null);
 		$('#class-cap', root).textContent = "DPM values are retrospective: today's model replayed through history. January 2022 is each player's last pregame rating on or before the episode date; the end point is the last 2025–26 rating, or the last available for players out of the league. All 30 first-round picks plus seven second-rounders and undrafted players.";
 		const named = new Set(['Alperen Şengün', 'Cade Cunningham', 'Evan Mobley', 'Scottie Barnes', 'Jalen Suggs', 'Herbert Jones', 'Chris Duarte', 'Quentin Grimes', 'Usman Garuba', 'Austin Reaves', 'Jalen Johnson', 'Jalen Green', 'Franz Wagner']);
+		// Rookie age on the January side for the three players the age argument turns on.
+		const AGED = new Set(['Alperen Şengün', 'Cade Cunningham', 'Chris Duarte']);
+		const short = (n, narrow) => (narrow ? n.split(' ').slice(-1)[0].replace('III', '') : n);
+		const leftText = (c, narrow) => `${short(c.name, narrow)}${AGED.has(c.name) ? (narrow ? ` (${fmt.num(c.jan.age, 1)})` : ` (age ${fmt.num(c.jan.age, 1)})`) : ''} ${fmt.signed(c.jan.dpm, 1)}`;
 		let hover = null;
 		const draw = (w) => {
 			const narrow = w < 600;
-			const h = narrow ? 420 : 460, m = { t: 30, r: narrow ? 104 : 150, b: 16, l: narrow ? 104 : 150 };
-			const svg = svgFor(el, w, h);
+			const svg = svgFor(el, w, 10);
+			const side = (txts) => Math.ceil(textWidth(svg, txts, 'lbl', '11px')) + 14;
+			const shown = C.filter((c) => named.has(c.name));
+			const h = narrow ? 420 : 460, m = {
+				t: 30, b: 16,
+				l: Math.min(w * 0.36, Math.max(narrow ? 96 : 150, side(shown.map((c) => leftText(c, narrow))))),
+				r: Math.min(w * 0.3, Math.max(narrow ? 96 : 150, side(shown.map((c) => `${short(c.name, narrow)} ${fmt.signed(c.outcome, 1)}`))))
+			};
+			svg.attr('viewBox', `0 0 ${w} ${h}`).attr('height', h);
 			svg.attr('aria-label', 'Slope chart of 2021 draft class DPM: January 2022 against 2025-26');
 			const vals = C.flatMap((c) => [c.jan.dpm, c.outcome]);
 			const y = d3.scaleLinear().domain([Math.min(-3.6, d3.min(vals) - 0.3), Math.max(4.2, d3.max(vals) + 0.3)]).range([h - m.b, m.t]);
@@ -2374,27 +2712,26 @@ function registerFigures() {
 			const lefts = place(C.filter(show).map((c) => ({ c, y: y(c.jan.dpm) })), 'l');
 			const rights = place(C.filter(show).map((c) => ({ c, y: y(c.outcome) })), 'r');
 			const labels = lefts.concat(rights);
-			const short = (n) => (narrow ? n.split(' ').slice(-1)[0].replace('III', '') : n);
 			svg.selectAll('text.lb').data(labels, (d) => d.side + d.c.name).join('text').attr('class', (d) => 'lb ' + (isSen(d.c) || d.c.name === hover ? 'lbl-strong' : 'lbl'))
 				.attr('x', (d) => (d.side === 'l' ? xl - 8 : xr + 8)).attr('y', (d) => d.y).attr('dy', '0.33em').attr('text-anchor', (d) => (d.side === 'l' ? 'end' : 'start'))
 				.style('font-size', '11px')
-				.text((d) => `${short(d.c.name)} ${d.side === 'l' ? fmt.signed(d.c.jan.dpm, 1) : fmt.signed(d.c.outcome, 1)}`);
+				.text((d) => (d.side === 'l' ? leftText(d.c, narrow) : `${short(d.c.name, narrow)} ${fmt.signed(d.c.outcome, 1)}`));
 			// hover targets: fat invisible lines
 			svg.selectAll('line.hitl').data(C, (c) => c.name).join('line').attr('class', 'hitl').attr('x1', xl).attr('x2', xr).attr('y1', (c) => y(c.jan.dpm)).attr('y2', (c) => y(c.outcome))
 				.attr('stroke', 'transparent').attr('stroke-width', 9)
 				.on('pointerenter', (ev, c) => {
-					hover = c.name; draw(w);
+					hover = c.name; draw(w); clampTexts(el);
 					const [px, py] = d3.pointer(ev, el);
-					tip.show([{ cls: 'k', text: `${c.name}${c.pick ? ' · pick ' + c.pick : ' · undrafted'}` }, { cls: 'v', text: `${fmt.signed(c.jan.dpm, 2)} → ${fmt.signed(c.outcome, 2)}` }, { text: `class rank ${c.rj} → ${c.ro}` }], px, py);
+					tip.show([{ cls: 'k', text: `${c.name}${c.pick ? ' · pick ' + c.pick : ' · undrafted'} · age ${fmt.num(c.jan.age, 1)} as a rookie` }, { cls: 'v', text: `${fmt.signed(c.jan.dpm, 2)} → ${fmt.signed(c.outcome, 2)}` }, { text: `class rank ${c.rj} → ${c.ro}` }], px, py);
 				})
-				.on('pointerleave', () => { hover = null; tip.hide(); draw(w); });
+				.on('pointerleave', () => { hover = null; tip.hide(); draw(w); clampTexts(el); });
 		};
 		responsive(el, draw);
 		const K = D.headline.correlations;
 		const who = (n) => C.find((c) => c.name === n);
 		const fw = who('Franz Wagner'), cade = who('Cade Cunningham'), sen = who('Alperen Şengün'), duarte = who('Chris Duarte');
 		const jan = K.spearman_jan2022_dpm_vs_outcome_dpm, pick = K.spearman_pick_vs_outcome_dpm;
-		readout.innerHTML = `As a forecast of how the class would turn out, January DPM ${jan > pick ? 'did better than' : 'did no better than'} draft position: a rank correlation of <span class="hl">${fmt.num(jan, 2)}</span> with ratings at the end of 2025–26, against ${fmt.num(pick, 2)} for where players were picked. Franz Wagner was already ${fmt.ordWord(fw.rj)} in January and finished ${fmt.ordWord(fw.ro)}. The misses run both ways: Cade Cunningham climbed from ${fmt.ordWord(cade.rj)} to ${fmt.ordWord(cade.ro)} and Şengün from ${fmt.ordWord(sen.rj)} to ${fmt.ordWord(sen.ro)}, while Chris Duarte went from ${fmt.ordWord(duarte.rj)} to out of the league. DPM measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why I wanted the Turkish league numbers.`;
+		readout.innerHTML = `As a forecast of how the class would turn out, January DPM ${jan > pick ? 'did better than' : 'did no better than'} draft position: a rank correlation of <span class="hl">${fmt.num(jan, 2)}</span> with ratings at the end of 2025–26, against ${fmt.num(pick, 2)} for where players were picked. Franz Wagner was already ${fmt.ordWord(fw.rj)} in January and finished ${fmt.ordWord(fw.ro)}. The misses run both ways, and age explains much of the pattern: Cade Cunningham, ${Math.floor(cade.jan.age)} as a rookie, climbed from ${fmt.ordWord(cade.rj)} to ${fmt.ordWord(cade.ro)}, and Şengün, ${Math.floor(sen.jan.age)}, from ${fmt.ordWord(sen.rj)} to ${fmt.ordWord(sen.ro)}, while Chris Duarte, already ${Math.floor(duarte.jan.age)}, went from ${fmt.ordWord(duarte.rj)} to out of the league. DPM measures how good a player is now. Projecting how a 19- or 20-year-old will develop is a different problem, which is why DARKO's peak projections lean on age, and why I wanted the Turkish league numbers.`;
 		tableView($('details.table-view', root), ['Player', 'Pick', 'Jan 2022 DPM', 'Rank', 'Today', 'Rank'],
 			C.slice().sort((a, b) => a.ro - b.ro).map((c) => [c.name, c.pick || 'undrafted', fmt.signed(c.jan.dpm, 2), c.rj, fmt.signed(c.outcome, 2), c.ro]));
 	});
@@ -2404,7 +2741,11 @@ function registerFigures() {
 		if (!root) return;
 		const holder = $('#lineup-sliders', root), el = $('#lineup-chart', root), readout = $('#lineup-readout', root);
 		const W = [1.5, 1.3, 1.0, 1.0, 1.0];
-		const presets = { star: [10, 0, 0, 0, 0], even: [2, 2, 2, 2, 2], duo: [6, 4, 0, 0, 0] };
+		// The last three are illustrative archetypes, not real lineups.
+		const presets = {
+			star: [10, 0, 0, 0, 0], even: [2, 2, 2, 2, 2], duo: [6, 4, 0, 0, 0],
+			helio: [7.5, 0.5, 0, -0.5, -1], big3: [5, 4, 3, -1.5, -2], deep: [2.5, 2, 2, 1.5, 1]
+		};
 		let vals = presets.star.slice();
 		const inputs = vals.map((v, i) => {
 			const wrap = document.createElement('div'); wrap.className = 'control';
@@ -2424,8 +2765,8 @@ function registerFigures() {
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', 'The five players sorted by value, with the weight each gets in the rank-weighted lineup value');
 			const x = d3.scaleBand().domain(d3.range(5)).range([m.l, w - m.r]).paddingInner(0.3);
-			const y = d3.scaleLinear().domain([-4, 15]).range([h - m.b, m.t]);
-			gridY(svg, y, m, w, [0, 5, 10, 15], (d) => (d > 0 ? '+' : '') + d);
+			const y = d3.scaleLinear().domain([-4, 20]).range([h - m.b, m.t]); // headroom above the +15 a 1.5× star can reach
+			gridY(svg, y, m, w, [0, 5, 10, 15, 20], (d) => (d > 0 ? '+' : '') + d);
 			zeroLine(svg, y, m, w);
 			const bw = Math.min(26, x.bandwidth());
 			svg.selectAll('rect.raw').data(sorted).join('rect').attr('class', 'raw').attr('x', (d, i) => x(i) + x.bandwidth() / 2 - bw).attr('width', bw - 2)
@@ -2463,7 +2804,7 @@ function registerFigures() {
 		const draw = (w) => {
 			const P = D.players.find((p) => p.name === sel);
 			const pts = P.weekly.d.map((d, i) => ({ t: dateOf(d), o: P.weekly.odpm[i], dd: P.weekly.ddpm[i] }));
-			const h = w < 520 ? 240 : 270, m = { t: 16, r: 70, b: 30, l: 36 };
+			const h = w < 520 ? 240 : 270, m = { t: 16, r: 100, b: 30, l: 36 };
 			const svg = svgFor(el, w, h);
 			svg.attr('aria-label', `${sel}: offensive and defensive DPM over time`);
 			const x = d3.scaleTime().domain(d3.extent(pts, (p) => p.t)).range([m.l, w - m.r]);
@@ -2497,7 +2838,7 @@ function registerFigures() {
 			const bestO = pts.reduce((a, b) => (b.o > a.o ? b : a));
 			const notes = {
 				'Ja Morant': 'A primary ball handler whose offense carries a defensive rating below zero.',
-				'Kawhi Leonard': 'Defense peaked before Leonard became a lead scorer; offense rose as the defense settled lower.',
+				'Kawhi Leonard': 'Defense peaked before he became a lead scorer; offense rose as the defense settled lower.',
 				'Russell Westbrook': 'The player who broke BPM’s assist-and-rebound interaction.',
 				'Jakob Poeltl': 'One of the hands-up centers I said DARKO grades suspiciously high.',
 				'Isaiah Hartenstein': 'The other center I named as a DARKO favorite.'
@@ -2612,16 +2953,16 @@ function registerFigures() {
 				.attr('d', (p) => `M${x(p.raw)},${rows[0].y} L${x(p.js)},${rows[1].y} L${x(p.rest)},${rows[2].y}`)
 				.attr('fill', 'none').attr('stroke', 'transparent').attr('stroke-width', 10)
 				.on('pointerenter', (ev, p) => {
-					hover = p.name; draw(w);
+					hover = p.name; draw(w); clampTexts(el);
 					const [px, py] = d3.pointer(ev, el);
 					tip.show([{ cls: 'k', text: `${p.name} (${p.team})` }, { cls: 'v', text: `${p.h} for 45: ${p.raw.toFixed(3).slice(1)}` }, { text: `shrunk to ${p.js.toFixed(3).slice(1)}; hit ${p.rest.toFixed(3).slice(1)} after` }], px, py);
 				})
-				.on('pointerleave', () => { hover = null; tip.hide(); draw(w); });
+				.on('pointerleave', () => { hover = null; tip.hide(); draw(w); clampTexts(el); });
 		};
 		responsive(el, draw);
 		const better = D.rows.filter((p) => Math.abs(p.js - p.rest) < Math.abs(p.raw - p.rest)).length;
 		const C = D.rows.find((p) => p.name === 'Roberto Clemente');
-		readout.innerHTML = `Roberto Clemente started 18 for 45, a .400 average. Shrinking cut that to .${Math.round(C.js * 1000)}; Clemente hit .${Math.round(C.rest * 1000)} the rest of the way. Across all 18 players, the shrunken estimate was closer for <span class="hl">${better} of 18</span>, and the total squared error fell from ${D.sse_raw.toFixed(3).slice(1)} to ${D.sse_js.toFixed(3).slice(1)}. Shrinking reflects how little 45 at-bats reveal about which hot starts are real.`;
+		readout.innerHTML = `Roberto Clemente started 18 for 45, a .400 average. Shrinking cut that to .${Math.round(C.js * 1000)}; he hit .${Math.round(C.rest * 1000)} the rest of the way. Across all 18 players, the shrunken estimate was closer for <span class="hl">${better} of 18</span>, and the total squared error fell from ${D.sse_raw.toFixed(3).slice(1)} to ${D.sse_js.toFixed(3).slice(1)}. Shrinking reflects how little 45 at-bats reveal about which hot starts are real.`;
 	});
 }
 
