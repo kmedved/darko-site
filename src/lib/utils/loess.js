@@ -37,9 +37,16 @@ export function loess(xVals, yVals, bandwidth = 0.3) {
 			sumWxx = 0,
 			sumWxy = 0;
 
+		// Multiplication rather than Math.pow: this loop runs k times for each of n points, which
+		// for a long career is millions of weights per chart.
+		const scale = maxDist * 1.001;
 		for (let j = start; j <= end; j++) {
-			const u = Math.abs(xVals[j] - xi) / (maxDist * 1.001);
-			const w = u < 1 ? Math.pow(1 - Math.pow(u, 3), 3) : 0;
+			const u = Math.abs(xVals[j] - xi) / scale;
+			let w = 0;
+			if (u < 1) {
+				const t = 1 - u * u * u;
+				w = t * t * t;
+			}
 			const x = xVals[j];
 			const y = yVals[j];
 			sumW += w;

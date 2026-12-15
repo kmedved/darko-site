@@ -221,7 +221,10 @@ test('the layout carries the Time Machine and Rewind never reloads its history',
         fs.readFile('src/lib/server/history.js', 'utf8'),
         fs.readFile('src/lib/server/supabase.js', 'utf8')
     ]);
-    assert.match(layout, /<TimeMachine \/>/);
+    // Loaded the first time the strip unfolds (#945), with a placeholder of its height until then.
+    assert.match(layout, /if \(!browser \|\| timeMachineFold\.folded \|\| TimeMachineComponent\) return;\s*import\('\$lib\/components\/TimeMachine\.svelte'\)/);
+    assert.match(layout, /<TimeMachineComponent \/>/);
+    assert.match(layout, /\.tm-placeholder \{\s*height: var\(--time-machine-height\);/);
     assert.match(layout, /beforeNavigate\(\(navigation\) => \{/);
     assert.match(layout, /href: '\/rewind', label: 'Rewind'/);
     assert.match(layout, /href: '\/lab', label: 'Roster Lab'/);

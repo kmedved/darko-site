@@ -31,3 +31,20 @@ export function unpackRows(packed) {
     }
     return rows;
 }
+
+/**
+ * The Daily's movers by window ({ key: { start, end, rows } }) with each window's rows packed
+ * column by column (#945): about 550 movers in each of three windows, each repeating the same
+ * field names.
+ */
+export function packWindows(windows) {
+    return Object.fromEntries(
+        Object.entries(windows ?? {}).map(([key, entry]) => [key, { ...entry, rows: packRows(entry?.rows) }])
+    );
+}
+
+export function unpackWindows(packed) {
+    return Object.fromEntries(
+        Object.entries(packed ?? {}).map(([key, entry]) => [key, { ...entry, rows: unpackRows(entry?.rows) }])
+    );
+}

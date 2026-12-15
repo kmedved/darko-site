@@ -187,6 +187,9 @@ test('the menus, the page and Ask DARKO all read the same 30-day list', async ()
     assert.match(load, /edgeSMaxAge: 3600, swr: 3600/);
 
     assert.ok(ASK_PAGES.some((entry) => entry.href === '/new' && entry.re.test("what's new")));
+    // The layout hears openAskDarko (so it works before Ask DARKO's code loads) and hands the
+    // question to the box.
+    assert.match(layout, /window\.addEventListener\('darko:ask', ask\)/);
     const ask = await read('src/lib/components/AskDarko.svelte');
-    assert.match(ask, /window\.addEventListener\('darko:ask', ask\)/);
+    assert.match(ask, /if \(!open \|\| pendingQuery === null\) return;/);
 });

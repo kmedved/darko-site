@@ -6,8 +6,11 @@
 	import { getMetricDisplayLabel } from '$lib/utils/csvPresets.js';
 	import { readScatterState, scatterSearch, scatterSearchParams } from '$lib/utils/scatterplotState.js';
 	import { isIncomingNavigation, pathAndSearch } from '$lib/utils/urlSync.js';
+	import { unpackRows } from '$lib/utils/columnar.js';
 
 	let { data } = $props();
+
+	const players = $derived(unpackRows(data.players));
 
 	const STAT_GROUPS = [
 		{
@@ -96,7 +99,7 @@
 	// The picks this chart can draw; the rest (players off today's board) are only counted.
 	const highlightedPlayers = $derived(
 		highlightIds
-			.map((id) => (data.players || []).find((player) => Number(player.nba_id) === id))
+			.map((id) => players.find((player) => Number(player.nba_id) === id))
 			.filter(Boolean)
 	);
 	const missingHighlights = $derived(highlightIds.length - highlightedPlayers.length);
@@ -109,7 +112,7 @@
 
 	// Highlighted players stay on the chart whatever the minutes minimum.
 	const filteredPlayers = $derived.by(() => {
-		return (data.players || []).filter((p) => {
+		return players.filter((p) => {
 			if (mpgMinimum <= 0 || highlightSet.has(Number(p.nba_id))) return true;
 			const mpg = Number.parseFloat(p.x_minutes);
 			return Number.isFinite(mpg) && mpg >= mpgMinimum;

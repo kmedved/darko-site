@@ -119,6 +119,50 @@
 		return [...starts.values()];
 	}
 
+	// What the chart draws, worked out once per player, metric and view. A resize only redraws:
+	// LOESS over a long career is millions of weights, and it ran again on every resize.
+	const trendModel = $derived.by(() => {
+		const isShinyView = displayMode.view === 'shiny';
+		const validRows = rows
+			.map((row) => {
+				const date = parseDate(row);
+				const value = getY(row);
+				if (!date || value === null) return null;
+				return {
+					row,
+					date,
+					time: date.getTime(),
+					value
+				};
+			})
+			.filter((entry) => entry !== null)
+			.sort((a, b) => a.time - b.time);
+		if (validRows.length === 0) return null;
+
+		const yVals = validRows.map((entry) => entry.value);
+		const xNumeric = validRows.map((entry) => entry.time);
+		const bandwidth = isShinyView
+			? shinySinglePlayer.smoothingBandwidth
+			: (validRows.length > 100 ? 0.25 : 0.35);
+		const smoothedY = loess(xNumeric, yVals, bandwidth);
+		return {
+			validRows,
+			dates: validRows.map((entry) => entry.date),
+			yVals,
+			loessData: xNumeric.map((xValue, index) => ({
+				date: new Date(xValue),
+				value: smoothedY[index]
+			})),
+			confidenceBand: isShinyView
+				? buildLoessConfidenceBand(xNumeric, yVals, smoothedY, bandwidth).map((point) => ({
+					...point,
+					date: new Date(point.x)
+				}))
+				: [],
+			seasonStarts: getSeasonStarts(validRows)
+		};
+	});
+
 	$effect(() => {
 		if (!svgEl || !containerEl || rows.length === 0) {
 			if (svgEl) d3.select(svgEl).selectAll('*').remove();
@@ -127,12 +171,54 @@
 			scalesRef = { x: null, y: null, margin: null };
 			return;
 		}
-		void talentType;
-		void rows;
+		void trendModel;
 		void displayMode.view;
 		renderChart();
-		return withResizeObserver({ element: containerEl, onResize: renderChart });
+		const stopResize = withResizeObserver({ element: containerEl, onResize: renderChart });
+		// The points' colour is resolved when they are drawn (drawPoints), so a theme switch redraws.
+		const themeWatch = new MutationObserver(() => renderChart());
+		themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+		return () => {
+			stopResize();
+			themeWatch.disconnect();
+		};
 	});
+
+	// A CSS colour as canvas can use it: a var() reference resolved against the chart.
+	function resolveColor(value) {
+		const match = /^var\((--[\w-]+)\)$/.exec(String(value ?? '').trim());
+		if (!match || !svgEl) return value;
+		return getComputedStyle(svgEl).getPropertyValue(match[1]).trim() || value;
+	}
+
+	// The points, drawn on a canvas and placed as one image where the circles were: one node
+	// instead of one per game (2,183 for LeBron James), the same look (each point's opacity still
+	// adds up where points overlap) and the same place in the drawing order, so exports keep them.
+	function drawPoints(g, points, { x, y, w, h, radius, opacity, color }) {
+		const pad = Math.ceil(radius) + 1;
+		const ratio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.ceil((w + 2 * pad) * ratio);
+		canvas.height = Math.ceil((h + 2 * pad) * ratio);
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		context.scale(ratio, ratio);
+		context.fillStyle = resolveColor(color);
+		context.globalAlpha = opacity;
+		for (const point of points) {
+			context.beginPath();
+			context.arc(x(point.date) + pad, y(point.value) + pad, radius, 0, Math.PI * 2);
+			context.fill();
+		}
+		g.append('image')
+			.attr('class', 'trend-points')
+			.attr('x', -pad)
+			.attr('y', -pad)
+			.attr('width', w + 2 * pad)
+			.attr('height', h + 2 * pad)
+			.attr('preserveAspectRatio', 'none')
+			.attr('href', canvas.toDataURL('image/png'));
+	}
 
 	function renderChart() {
 		const svg = d3.select(svgEl);
@@ -164,48 +250,16 @@
 			.append('g')
 			.attr('transform', `translate(${margin.left},${margin.top})`);
 
-		const validRows = rows
-			.map((row) => {
-				const date = parseDate(row);
-				const value = getY(row);
-				if (!date || value === null) return null;
-				return {
-					row,
-					date,
-					time: date.getTime(),
-					value
-				};
-			})
-			.filter((entry) => entry !== null)
-			.sort((a, b) => a.time - b.time);
-
-		if (validRows.length === 0) {
+		const model = trendModel;
+		if (!model) {
 			tooltipData = null;
 			chartPoints = [];
 			scalesRef = { x: null, y: null, margin: null };
 			return;
 		}
 
+		const { validRows, dates, yVals, loessData, confidenceBand, seasonStarts } = model;
 		chartPoints = validRows;
-
-		const dates = validRows.map((entry) => entry.date);
-		const yVals = validRows.map((entry) => entry.value);
-		const xNumeric = validRows.map((entry) => entry.time);
-		const bandwidth = isShinyView
-			? shinySinglePlayer.smoothingBandwidth
-			: (validRows.length > 100 ? 0.25 : 0.35);
-		const smoothedY = loess(xNumeric, yVals, bandwidth);
-		const loessData = xNumeric.map((xValue, index) => ({
-			date: new Date(xValue),
-			value: smoothedY[index]
-		}));
-		const confidenceBand = isShinyView
-			? buildLoessConfidenceBand(xNumeric, yVals, smoothedY, bandwidth).map((point) => ({
-				...point,
-				date: new Date(point.x)
-			}))
-			: [];
-		const seasonStarts = getSeasonStarts(validRows);
 
 		const xExtent = d3.extent(dates);
 		const yExtent = d3.extent(
@@ -311,14 +365,15 @@
 		}
 
 		// Scatter dots
-		g.selectAll(null)
-			.data(validRows)
-			.join('circle')
-			.attr('cx', (d) => x(d.date))
-			.attr('cy', (d) => y(d.value))
-			.attr('r', isShinyView ? shinySinglePlayer.pointRadius : 2)
-			.attr('fill', isShinyView ? 'var(--shiny-single-player-points)' : playerColor)
-			.attr('opacity', isShinyView ? shinySinglePlayer.pointOpacity : 0.3);
+		drawPoints(g, validRows, {
+			x,
+			y,
+			w,
+			h,
+			radius: isShinyView ? shinySinglePlayer.pointRadius : 2,
+			opacity: isShinyView ? shinySinglePlayer.pointOpacity : 0.3,
+			color: isShinyView ? 'var(--shiny-single-player-points)' : playerColor
+		});
 
 		// LOESS curve
 		const line = d3
