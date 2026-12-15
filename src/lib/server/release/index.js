@@ -1,7 +1,9 @@
 import { getRequestEvent } from '$app/server';
+import { env } from '$env/dynamic/private';
 
 import { unpackRows } from '$lib/utils/columnar.js';
 import { unpackCareer } from '$lib/utils/staticReleaseFormat.js';
+import { probeRelease, readReleaseJson } from './fetchFile.js';
 
 // The release built into this deployment (scripts/static-release/materialize.mjs), or null.
 const generated = import.meta.glob('./generated/release.js', { eager: true, import: 'default' });
@@ -15,13 +17,15 @@ const MAX_CAREERS = 48;
 const permanent = new Map();
 const careers = new Map();
 
+// Through SvelteKit's fetch, with this request's deployment-protection credentials (fetchFile.js).
+function readOptions() {
+    const event = getRequestEvent();
+    return [event.fetch, { incoming: event.request.headers, bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET || null, vercelEnv: env.VERCEL_ENV || null }];
+}
+
 function fetchJson(name) {
-    return getRequestEvent()
-        .fetch(`/data/${name}`)
-        .then((response) => {
-            if (!response.ok) throw new Error(`Static release file ${name}: HTTP ${response.status}`);
-            return response.json();
-        });
+    const [fetchImpl, options] = readOptions();
+    return readReleaseJson(fetchImpl, name, options);
 }
 
 function remember(cache, name, load, limit = Infinity) {
@@ -71,16 +75,9 @@ function createProvider(index) {
          * /api/status reports, so the external health check sees a broken self-fetch (a firewall rule
          * blocking the function's own requests, say) instead of a status that only looks fresh.
          */
-        async probe() {
-            const file = index.shared.teams ?? Object.values(index.shared)[0];
-            const started = Date.now();
-            try {
-                const response = await getRequestEvent().fetch(`/data/${file}`, { cache: 'no-store' });
-                const body = response.ok ? await response.text() : '';
-                return { ok: response.ok && body.length > 0, status: response.status, ms: Date.now() - started };
-            } catch (error) {
-                return { ok: false, status: null, ms: Date.now() - started, error: error?.message ?? String(error) };
-            }
+        probe() {
+            const [fetchImpl, options] = readOptions();
+            return probeRelease(fetchImpl, index.shared.teams ?? Object.values(index.shared)[0], options);
         },
         /** A player's career views ({ full, trajectory, profile, coverage, maxRows, truncated }), or null. */
         async career(nbaId) {

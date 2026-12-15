@@ -227,7 +227,8 @@ test('/api/status proves the release can be read now; the health check fails whe
     const status = read('src/routes/api/status/+server.js');
     assert.match(status, /const probe = provider\?\.probe \? await provider\.probe\(\) : null;\s*if \(probe && !probe\.ok\) markPartialRender\(\);/);
     assert.match(status, /static_read: probe\.ok \? 'ok' : 'failed'/);
-    assert.match(read('src/lib/server/release/index.js'), /async probe\(\) \{[\s\S]*?getRequestEvent\(\)\.fetch\(`\/data\/\$\{file\}`, \{ cache: 'no-store' \}\)/);
+    // The probe itself (fresh, strict, credentialed) is tested in static-release-fetch.test.js.
+    assert.match(read('src/lib/server/release/index.js'), /probe\(\) \{[\s\S]*?return probeRelease\(/);
     const { freshnessProblems } = await import('../scripts/site-health.mjs');
     const live = new Date().toISOString();
     const base = { ratings_through: new Date().toISOString().slice(0, 10), built_at: live, generated_at: live, data_source: 'static' };
@@ -287,7 +288,9 @@ test('the build puts the release in static output, cached for a year, and never 
     const rule = vercel.headers.find((entry) => entry.source === '/data/(.*)');
     assert.ok(rule.headers.some((h) => h.key === 'Cache-Control' && h.value === 'public, max-age=31536000, immutable'));
     assert.match(read('.gitignore'), /\/static\/data\//);
-    assert.match(read('src/lib/server/release/index.js'), /getRequestEvent\(\)\s*\.fetch\(`\/data\/\$\{name\}`\)/);
+    // Read from this deployment's own /data/ (static-release-fetch.test.js: credentials, no redirects).
+    assert.match(read('src/lib/server/release/fetchFile.js'), /fetchImpl\(`\/data\/\$\{file\}`, \{/);
+    assert.match(read('src/lib/server/release/index.js'), /const event = getRequestEvent\(\);\s*return \[event\.fetch,/);
 });
 
 test('career charts and link previews read the release’s trajectory and debut evidence, not the database', () => {
