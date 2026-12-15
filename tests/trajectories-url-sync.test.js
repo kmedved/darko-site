@@ -37,6 +37,6 @@ test('direct-linked players resolve names from targeted history without loading 
 
     assert.match(contents, /starterPlayerById\.get\(nbaId\)\?\.label/);
     assert.match(contents, /player_name: first\?\.player_name \|\| entry\.player_name/);
-    assert.match(contents, /uniqueIds\.map\(\(nbaId\) => loadHistory\(nbaId, kind\)\)/);
+    assert.match(contents, /settleWithConcurrency\(uniqueIds, HISTORY_FETCH_CONCURRENCY, \(nbaId\) =>\s*loadHistory\(nbaId, kind\)/);
     assert.doesNotMatch(contents, /apiPlayersIndex|resolveMissingPlayerMetadata/);
 });

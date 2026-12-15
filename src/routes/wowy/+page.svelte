@@ -1,4 +1,5 @@
 <script>
+    import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
     import { goto, replaceState } from '$app/navigation';
     import { untrack } from 'svelte';
     import {
@@ -888,7 +889,7 @@
     function teamLogoUrl(player) {
         if (isHistoricalSeasonSummary(player)) return null;
         const teamId = Number.parseInt(player?.tm_id, 10);
-        return Number.isInteger(teamId) && teamId > 0 ? `/api/img/logo/${teamId}` : null;
+        return logoUrlForTeam(teamId);
     }
 
     function hideBrokenImage(event) {

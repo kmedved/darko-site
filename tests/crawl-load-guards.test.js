@@ -10,6 +10,7 @@ import { MCP_CACHED_SOURCES, withCachedReads } from '../src/lib/server/mcp/cache
 import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
 import { handle, handleError } from '../src/hooks.server.js';
 import { PARTIAL_EDGE_CACHE, partialFallback } from '../src/lib/server/edgeCacheGuard.js';
+import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '../src/lib/utils/settleWithConcurrency.js';
 import { readdirSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -452,6 +453,38 @@ test("Trajectories' Random button picks in the browser from the cached list", ()
     assert.match(read('src/routes/trajectories/+page.svelte'), /apiActivePlayers\(\{ view: 'random' \}\);[\s\S]{0,200}Math\.floor\(Math\.random\(\) \* players\.length\)/);
 });
 
+// ---- Pages that restore many players fetch them a few at a time ----
+
+test('history fetches run at most a few at a time and keep their order', async () => {
+    let running = 0;
+    let peak = 0;
+    const results = await settleWithConcurrency([1, 2, 3, 4, 5, 6, 7], 3, async (value) => {
+        running += 1;
+        peak = Math.max(peak, running);
+        await sleep(5);
+        running -= 1;
+        if (value === 4) throw new Error('four');
+        return value * 10;
+    });
+    assert.equal(peak, 3);
+    assert.deepEqual(results.map((result) => result.status === 'fulfilled' ? result.value : result.reason.message), [10, 20, 30, 'four', 50, 60, 70]);
+    assert.deepEqual(await settleWithConcurrency([], 3, async () => 1), []);
+    assert.equal(HISTORY_FETCH_CONCURRENCY, 3);
+});
+
+test('Career Trajectories restores and reloads players through the limit', () => {
+    const page = read('src/routes/trajectories/+page.svelte');
+    assert.equal((page.match(/settleWithConcurrency\((playersToLoad|uniqueIds), HISTORY_FETCH_CONCURRENCY,/g) ?? []).length, 2);
+    assert.doesNotMatch(page, /Promise\.allSettled\(\s*(playersToLoad|uniqueIds)\.map/);
+});
+
+test('the Fantasy Lab says its date is unknown rather than borrowing a future game date', () => {
+    const load = read('src/routes/projections/+page.server.js');
+    assert.match(load, /asOf: latestGame \?\? null/);
+    assert.doesNotMatch(load, /player\.date > latest/);
+    assert.match(read('src/routes/projections/+page.svelte'), /' as of a date that is unknown right now'/);
+});
+
 // ---- Requests the browser no longer makes ----
 
 test('links preload their code on hover and their data only on tap', () => {
@@ -531,22 +564,23 @@ test('Compare never reads the database on the server and caches its shell for a 
     assert.match(server, /edgeSMaxAge: 86400/);
 
     const page = read('src/routes/compare/+page.svelte');
-    assert.match(page, /apiPlayerHistory\(nbaId, \{ full: true \}\)/);
-    assert.match(page, /loadSeasons: apiPlayerSeasons/);
+    // One compact request a player, only for players not already loaded, a few at a time.
+    assert.match(page, /const player = await apiPlayerCompare\(id\);/);
+    assert.match(page, /ids\.filter\(\(id\) => !loaded\[id\] && !pending\[id\] && !failed\[id\]\)/);
+    assert.match(page, /settleWithConcurrency\(toLoad, HISTORY_FETCH_CONCURRENCY,/);
     assert.match(page, /parseCompareIds\(\$page\.url\.searchParams\.get\('ids'\)\)/);
-    assert.match(page, /requests\.isCurrent\(requestId\)/);
-    assert.doesNotMatch(page, /data\.preloadedPlayers/);
+    assert.doesNotMatch(page, /apiPlayerHistory|apiPlayerSeasons|data\.preloadedPlayers/);
 });
 
 test('the per-player endpoints Compare uses are cached for a day like player pages', () => {
     const playerPage = read('src/lib/server/playerPage.js');
     assert.match(playerPage, /export const PLAYER_HISTORY_CACHE = \{\n\s+edgeSMaxAge: 86400,/);
-    for (const path of ['src/routes/api/player/[id]/history/+server.js', 'src/routes/api/player/[id]/seasons/+server.js']) {
+    for (const path of ['src/routes/api/player/[id]/history/+server.js', 'src/routes/api/player/[id]/seasons/+server.js', 'src/routes/api/player/[id]/compare/+server.js']) {
         assert.match(read(path), /setEdgeCache\(setHeaders, PLAYER_HISTORY_CACHE\)/, path);
     }
     const api = read('src/lib/api.js');
-    assert.match(api, /export function apiPlayerSeasons\(nbaId\)/);
-    assert.match(api, /`\/api\/player\/\$\{id\}\/seasons`/);
+    assert.match(api, /export async function apiPlayerCompare\(nbaId\)/);
+    assert.match(api, /`\/api\/player\/\$\{id\}\/compare`/);
 });
 
 test('links into Compare ask crawlers not to follow them', () => {

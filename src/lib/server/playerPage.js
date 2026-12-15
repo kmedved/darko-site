@@ -25,7 +25,7 @@ export function parsePlayerRouteId(nbaIdParam) {
 
 // Four decimals keep every chart and table exact to display precision while trimming the
 // long float tails that dominate a career history's compressed size.
-function roundHistoryValue(value) {
+export function roundHistoryValue(value) {
     return typeof value === 'number' && !Number.isInteger(value) ? Math.round(value * 1e4) / 1e4 : value;
 }
 

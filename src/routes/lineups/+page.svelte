@@ -1,4 +1,5 @@
 <script>
+    import { teamLogoUrl } from '$lib/utils/teamLogos.js';
     import { goto, preloadData } from '$app/navigation';
     import { getContext } from 'svelte';
     import { DISPLAY_VIEW_CONTEXT } from '$lib/displayMode.js';
@@ -603,7 +604,7 @@
                                 value={card.value}
                                 detail={card.detail}
                                 hint={card.hint}
-                                logo={card.row?.tm_id ? `/api/img/logo/${card.row.tm_id}` : ''}
+                                logo={teamLogoUrl(card.row?.tm_id) ?? ''}
                             />
                         {/each}
                     </section>
@@ -747,7 +748,7 @@
                                                                     <a href="/team/{encodeURIComponent(lineup.team_name)}" class="team-cell-link">
                                                                         {#if lineup.tm_id}
                                                                             <img
-                                                                                src="/api/img/logo/{lineup.tm_id}"
+                                                                                src={teamLogoUrl(lineup.tm_id)}
                                                                                 alt=""
                                                                                 class="team-logo"
                                                                                 loading="lazy"
@@ -851,7 +852,7 @@
                                     <a href="/team/{encodeURIComponent(leader.teamName)}" class="team-leader-row">
                                         <span class="leader-rank">{index + 1}</span>
                                         {#if leader.tmId}
-                                            <img src="/api/img/logo/{leader.tmId}" alt="" class="rail-team-logo" loading="lazy" />
+                                            <img src={teamLogoUrl(leader.tmId)} alt="" class="rail-team-logo" loading="lazy" />
                                         {/if}
                                         <span>{teamAbbr(leader.teamName)}</span>
                                         <span class="leader-bar"><span style={`width: ${leaderBarWidth(leader.avgNet)}%;`}></span></span>
@@ -875,7 +876,7 @@
                                     <span>Net +/-</span>
                                 </div>
                                 {#if bestNetLineup.tm_id}
-                                    <img src="/api/img/logo/{bestNetLineup.tm_id}" alt="" class="snapshot-logo" loading="lazy" />
+                                    <img src={teamLogoUrl(bestNetLineup.tm_id)} alt="" class="snapshot-logo" loading="lazy" />
                                 {/if}
                             </div>
                             <p>{bestNetLineup.team_name}</p>

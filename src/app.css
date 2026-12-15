@@ -709,7 +709,7 @@ a:hover { color: var(--accent-hover); }
    Heat's wordmark) otherwise vanish into the background. Colourful logos barely change. SVG
    <image> covers logos drawn inside charts (the Roster Lab's rating strip). */
 :root:is([data-theme='black'], [data-theme='dark'])
-    :is(img[src*='/api/img/logo/'], img[src*='cdn.nba.com/logos/'], image[href*='/api/img/logo/'], image[href*='cdn.nba.com/logos/']) {
+    :is(img[src^='/logos/'], img[src*='/api/img/logo/'], img[src*='cdn.nba.com/logos/'], image[href^='/logos/'], image[href*='/api/img/logo/'], image[href*='cdn.nba.com/logos/']) {
     filter: drop-shadow(0 0 0.5px rgb(255 255 255 / 0.85)) drop-shadow(0 0 1.5px rgb(255 255 255 / 0.3));
 }
 

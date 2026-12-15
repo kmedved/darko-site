@@ -98,7 +98,7 @@
 							<span class="podium-stand">
 								<span class="podium-figure">
 									{#if photo(player)}
-										<img class="podium-photo" src={photo(player)} alt="" loading="lazy" onerror={hideBrokenImage} />
+										<img class="podium-photo" src={photo(player)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />
 									{/if}
 								</span>
 								<span class="podium-block">
@@ -122,7 +122,7 @@
 								<span class="chaser-rank" aria-hidden="true">{index + 4}</span>
 								<span class="chaser-face">
 									{#if photo(player)}
-										<img src={photo(player)} alt="" loading="lazy" onerror={hideBrokenImage} />
+										<img src={photo(player)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />
 									{/if}
 								</span>
 								<span class="chaser-name">

@@ -1,4 +1,5 @@
 <script>
+	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
 	// Ask DARKO: the site-wide command bar (⌘K, Ctrl+K or /). Typing finds players, teams and
 	// pages, and answers questions (a trade, a comparison, "best defenders under 25", a date) with
 	// links into the site. utils/askDarko.js reads the question; this component shows and runs it.
@@ -387,7 +388,7 @@
 											{#if option.answer.detail}<span class="ask-detail">{option.answer.detail}</span>{/if}
 										</span>
 									{:else if option.kind === 'team'}
-										<img class="ask-logo" src="/api/img/logo/{option.team.id}" alt="" loading="lazy" />
+										<img class="ask-logo" src={teamLogoUrl(option.team.id)} alt="" loading="lazy" />
 										<span class="ask-main">{option.team.name}</span>
 										<span class="ask-meta">{teamMeta(option.team)}</span>
 									{:else if option.kind === 'player'}

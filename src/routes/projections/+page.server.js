@@ -37,15 +37,7 @@ export async function load({ url, setHeaders }) {
 
     const [active, latestGame] = await Promise.all([getActivePlayers(), getLatestGameDate().catch(partialFallback(null))]);
     setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
-    const players = projectPlayers(active, 'fantasy');
-    // In season each player's latest row is dated his team's next game, so the latest of those is
-    // days ahead for teams idle until then; the projections are as of the last game played.
-    const asOf =
-        latestGame ??
-        players.reduce(
-            (latest, player) => (typeof player.date === 'string' && player.date > latest ? player.date : latest),
-            ''
-        );
-
-    return { players, asOf: asOf || null, history: null };
+    // The projections are as of the last game played. Without that date it stays unknown: in season
+    // each player's latest row is dated his team's next game, which would claim days not yet played.
+    return { players: projectPlayers(active, 'fantasy'), asOf: latestGame ?? null, history: null };
 }

@@ -111,6 +111,10 @@ const RULES = [
     {
         pattern: /^\/api\/player\/[^/]+\/seasons\/?$/,
         params: {}
+    },
+    {
+        pattern: /^\/api\/player\/[^/]+\/compare\/?$/,
+        params: {}
     }
 ];
 

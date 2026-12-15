@@ -1,4 +1,5 @@
 <script>
+    import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
     import LongevityRosterChart from '$lib/components/LongevityRosterChart.svelte';
     import LongevityCareerLengthChart from '$lib/components/LongevityCareerLengthChart.svelte';
     import PageHeader from '$lib/components/PageHeader.svelte';
@@ -339,7 +340,7 @@
 
     function teamLogoUrl(row) {
         const teamId = Number.parseInt(row?.tm_id, 10);
-        return Number.isInteger(teamId) && teamId > 0 ? `/api/img/logo/${teamId}` : null;
+        return logoUrlForTeam(teamId);
     }
 
     function hideBrokenImage(event) {

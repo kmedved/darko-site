@@ -1,4 +1,5 @@
 <script>
+	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
 	// The Teams overview (utils/teamsOverview.js): all 30 teams' DARKO offense against defense,
 	// and the power order by DARKO rating with each team's record, SRS and finish.
 	import OffenseDefenseBar from '$lib/components/OffenseDefenseBar.svelte';
@@ -74,7 +75,7 @@
 									<td class="left rank">{row.rank}</td>
 									<th scope="row" class="left">
 										<a href="/team/{row.abbr}">
-											<img src="/api/img/logo/{row.id}" alt="" loading="lazy" />
+											<img src={teamLogoUrl(row.id)} alt="" loading="lazy" />
 											<span class="team-full">{row.name}</span>
 											<span class="team-abbr">{row.abbr}</span>
 										</a>

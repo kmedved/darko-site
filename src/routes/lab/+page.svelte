@@ -1,4 +1,5 @@
 <script>
+	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { browser } from '$app/environment';
 	import { afterNavigate, replaceState } from '$app/navigation';
@@ -279,7 +280,7 @@
 	}
 
 	function logoUrl(team) {
-		return team ? `/api/img/logo/${team.id}` : '';
+		return team ? (teamLogoUrl(team.id) ?? '') : '';
 	}
 
 	// Restore saved sides and edits for this data (today or a Time Machine date), then save changes.

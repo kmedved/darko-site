@@ -1,18 +1,6 @@
-import { withLatestTeam } from './latestTeam.js';
-import { careerGames } from './playerProfile.js';
+import { MAX_COMPARE_PLAYERS } from './compareTransport.js';
 
-function resolveHistoryRows(payload) {
-    if (Array.isArray(payload)) {
-        return payload;
-    }
-
-    if (Array.isArray(payload?.rows)) {
-        return payload.rows;
-    }
-
-    return [];
-}
-
+/** The players a /compare URL asks for: valid IDs in first-seen order, at most six. */
 export function parseCompareIds(rawIds) {
     if (!rawIds) {
         return [];
@@ -30,7 +18,7 @@ export function parseCompareIds(rawIds) {
         seen.add(parsed);
         ids.push(parsed);
 
-        if (ids.length === 4) {
+        if (ids.length === MAX_COMPARE_PLAYERS) {
             break;
         }
     }
@@ -38,65 +26,9 @@ export function parseCompareIds(rawIds) {
     return ids;
 }
 
-export async function loadComparePageData({
-    rawIds,
-    loadFullHistory,
-    buildComparePlayer,
-    getComparePlayerColors,
-    // Each player's season table (player_seasons), for games played as profiles count them.
-    loadSeasons = null
-}) {
-    const ids = parseCompareIds(rawIds);
-    if (ids.length === 0) {
-        return {
-            preloadedPlayers: [],
-            notice: null
-        };
-    }
-
-    const colors = getComparePlayerColors();
-    const [results, seasonResults] = await Promise.all([
-        Promise.allSettled(ids.map((id) => loadFullHistory(id))),
-        Promise.allSettled(ids.map((id) => (loadSeasons ? loadSeasons(id) : Promise.resolve(null))))
-    ]);
-    const preloadedPlayers = [];
-    const failures = [];
-
-    for (const [index, result] of results.entries()) {
-        const id = ids[index];
-
-        if (result.status !== 'fulfilled') {
-            failures.push(String(id));
-            continue;
-        }
-
-        const rows = resolveHistoryRows(result.value);
-        if (rows.length === 0) {
-            failures.push(String(id));
-            continue;
-        }
-
-        const currentRow = withLatestTeam(rows.at(-1) ?? {}, rows);
-        // Games played, regular season and playoffs, from the season table; career_game_num
-        // counts model rows, not games. Without the table the games are left unknown.
-        const seasons = seasonResults[index].status === 'fulfilled' ? seasonResults[index].value : null;
-        const games = Array.isArray(seasons) && seasons.length > 0 ? careerGames(seasons) : null;
-        preloadedPlayers.push({
-            ...buildComparePlayer({
-                currentRow,
-                rows,
-                color: colors[preloadedPlayers.length % colors.length]
-            }),
-            games_regular: games?.regular ?? null,
-            games_playoffs: games?.playoffs ?? null
-        });
-    }
-
-    return {
-        preloadedPlayers,
-        notice:
-            failures.length > 0
-                ? `Some requested players could not be loaded: ${failures.join(', ')}`
-                : null
-    };
+/** The notice for requested players that couldn't be loaded, or null. */
+export function compareFailureNotice(failedIds) {
+    return failedIds.length > 0
+        ? `Some requested players could not be loaded: ${failedIds.join(', ')}. Choose one again to retry; adding or removing a player drops them.`
+        : null;
 }

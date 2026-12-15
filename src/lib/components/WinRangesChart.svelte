@@ -1,4 +1,5 @@
 <script>
+	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
 	import * as d3 from 'd3';
 	import { getContext } from 'svelte';
 	import { DISPLAY_VIEW_CONTEXT } from '$lib/displayMode.js';
@@ -114,7 +115,7 @@
 					onblur={() => (hover = null)}
 				>
 					<span class="wr-team">
-						{#if row.id}<img src="/api/img/logo/{row.id}" alt="" width="18" height="18" loading="lazy" />{/if}
+						{#if row.id}<img src={teamLogoUrl(row.id)} alt="" width="18" height="18" loading="lazy" />{/if}
 						<span class="wr-name">{narrow ? row.abbr : row.team}</span>
 					</span>
 					<svg class="wr-strip" width={plotW} height={ROW} viewBox="0 0 {plotW} {ROW}" aria-hidden="true">

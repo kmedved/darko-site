@@ -10,6 +10,7 @@
 		apiWowyPlayerHistory,
 		apiWowyPublication
 	} from '$lib/api.js';
+	import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '$lib/utils/settleWithConcurrency.js';
 	import {
 		computeSeasonX,
 		computeSeasonAgeX,
@@ -512,8 +513,8 @@
 		);
 		if (playersToLoad.length === 0) return;
 
-		const results = await Promise.allSettled(
-			playersToLoad.map((player) => loadHistory(player.nba_id, kind))
+		const results = await settleWithConcurrency(playersToLoad, HISTORY_FETCH_CONCURRENCY, (player) =>
+			loadHistory(player.nba_id, kind)
 		);
 		const failed = results.find((result) => result.status === 'rejected');
 		if (failed) error = failed.reason?.message || `Failed to load ${kind.toUpperCase()} history`;
@@ -542,8 +543,9 @@
 			addPlayerShell({ nba_id: nbaId, label: starterPlayerById.get(nbaId)?.label }, kind);
 		}
 
-		const results = await Promise.allSettled(
-			uniqueIds.map((nbaId) => loadHistory(nbaId, kind))
+		// A few at a time: a shared link can name many players (#945).
+		const results = await settleWithConcurrency(uniqueIds, HISTORY_FETCH_CONCURRENCY, (nbaId) =>
+			loadHistory(nbaId, kind)
 		);
 		for (const [index, result] of results.entries()) {
 			if (result.status === 'rejected') {

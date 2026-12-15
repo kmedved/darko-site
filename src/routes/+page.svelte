@@ -1,4 +1,7 @@
 <script>
+    import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
+    import { MAX_COMPARE_PLAYERS } from '$lib/utils/compareTransport.js';
+    import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
     import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
     import { page } from '$app/stores';
     import {
@@ -107,7 +110,8 @@
 
     const LEADERBOARD_PAGE_SIZE = 50;
     const TRENDS_STORAGE_KEY = 'darko-leaderboard-trends';
-    const MAX_PICKS = 4;
+    // Compare and Career Trajectories both take six; the Scatterplot highlights up to eight.
+    const MAX_PICKS = MAX_COMPARE_PLAYERS;
     const players = $derived(Array.isArray(data.players) ? data.players : unpackRows(data.players));
     // The split bar after Def, the optional sparkline, and with the Time Machine set Now and Since.
     // The Shiny view keeps every column, as the archived app did.
@@ -711,12 +715,12 @@
     }
 
     function playerHeadshotUrl(player) {
-        return player?.nba_id ? `/api/img/headshot/${player.nba_id}` : null;
+        return nbaHeadshotUrl(player?.nba_id);
     }
 
     function teamLogoUrl(player) {
         const teamId = Number.parseInt(player?.tm_id, 10);
-        return Number.isInteger(teamId) && teamId > 0 ? `/api/img/logo/${teamId}` : null;
+        return logoUrlForTeam(teamId);
     }
 
     function hideBrokenImage(event) {
@@ -1204,6 +1208,7 @@
                                                                             height="20"
                                                                             class="leaderboard-headshot"
                                                                             loading="lazy"
+                                                                            referrerpolicy="no-referrer"
                                                                             onerror={hideBrokenImage}
                                                                         />
                                                                     {/if}
@@ -1365,7 +1370,7 @@
                                             <span class="position-rank">{index + 1}</span>
                                             <span class="mini-headshot">
                                                 {#if playerHeadshotUrl(player)}
-                                                    <img src={playerHeadshotUrl(player)} alt="" loading="lazy" onerror={hideBrokenImage} />
+                                                    <img src={playerHeadshotUrl(player)} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={hideBrokenImage} />
                                                 {/if}
                                             </span>
                                             <span class="position-player-main">
@@ -1412,7 +1417,7 @@
     {#if picking && !isShinyView}
         <div class="pick-tray" role="region" aria-label="Players picked to compare">
             <p class="pick-tray-title">
-                {picked.length === 0 ? 'Tick up to four players in the rank column' : `${picked.length} of ${MAX_PICKS} picked`}
+                {picked.length === 0 ? 'Tick up to six players in the rank column' : `${picked.length} of ${MAX_PICKS} picked`}
             </p>
             {#if picked.length > 0}
                 <ul class="pick-list">
