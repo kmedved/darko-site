@@ -1,5 +1,6 @@
 <script>
 	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
+	import { apiSearchPlayers } from '$lib/api.js';
 	// Ask DARKO: the site-wide command bar (⌘K, Ctrl+K or /). Typing finds players, teams and
 	// pages, and answers questions (a trade, a comparison, "best defenders under 25", a date) with
 	// links into the site. utils/askDarko.js reads the question; this component shows and runs it.
@@ -155,9 +156,8 @@
 		const seq = ++searchSeq;
 		const timer = setTimeout(async () => {
 			try {
-				const response = await fetch(`/api/search-players?q=${encodeURIComponent(text)}`);
-				if (!response.ok) return;
-				const rows = await response.json();
+				// The release's search index in the browser when the page has one (apiSearchPlayers).
+				const rows = await apiSearchPlayers(text);
 				if (seq === searchSeq) historical = Array.isArray(rows) ? rows : [];
 			} catch {
 				// Former players are an extra; current players and pages still answer.

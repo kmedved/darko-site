@@ -18,6 +18,7 @@
 	import { formatSigned, lastPlayedDate } from '$lib/utils/seismograph.js';
 	import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
 	import { unpackRows } from '$lib/utils/columnar.js';
+	import { pinnedRelease, releaseCareer } from '$lib/release/client.js';
 	import { normalizeComps } from '$lib/utils/comps.js';
 	import { AS_OF_PARAM, formatAsOfDate, parseAsOfDate } from '$lib/utils/timeMachine.js';
 	import { describeMarket, marketRating } from '$lib/utils/marketRating.js';
@@ -62,7 +63,24 @@
 
 	const nbaId = $derived(data.nbaId ?? data.playerInfo?.nba_id ?? null);
 	const playerInfo = $derived(data.playerInfo ?? null);
-	const historyRows = $derived(data.history ? unpackRows(data.history) : (data.historyRows ?? []));
+	// From the static release the page arrives with only the rows its first render reads
+	// (historyComplete: false); the browser loads the full profile view from the release's career
+	// file, shared with Compare and Trajectories (src/lib/release/client.js).
+	let releaseHistory = $state(null);
+	const historyRows = $derived(releaseHistory?.nbaId === data.nbaId ? releaseHistory.rows : data.history ? unpackRows(data.history) : (data.historyRows ?? []));
+	$effect(() => {
+		const id = data.nbaId;
+		if (data.historyComplete !== false || !pinnedRelease()) return;
+		let current = true;
+		releaseCareer(id)
+			.then((career) => {
+				if (current && career) releaseHistory = { nbaId: id, rows: career.profile };
+			})
+			.catch(() => {});
+		return () => {
+			current = false;
+		};
+	});
 	const historyMeta = $derived(data.historyMeta ?? { truncated: false, maxRows: null });
 	const comps = $derived(normalizeComps(data.comps));
 

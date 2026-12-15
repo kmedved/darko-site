@@ -1,4 +1,5 @@
-import { decodeComparePayload } from './utils/compareTransport.js';
+import { COMPARE_CHART_COLUMNS, decodeComparePayload } from './utils/compareTransport.js';
+import { pinnedRelease, releaseCareer, releaseSearch, releaseSnapshot } from './release/client.js';
 
 async function fetchJson(path) {
     const response = await fetch(path);
@@ -53,6 +54,18 @@ export async function apiPlayerHistory(
     const id = Number.parseInt(nbaId, 10);
     if (!Number.isInteger(id) || id <= 0) {
         throw new Error(`Invalid nba_id: ${nbaId}`);
+    }
+
+    // From the static release this page was rendered from: the same rows the history API serves
+    // from it, without a request to the server (src/lib/release/client.js).
+    if (pinnedRelease()) {
+        const career = await releaseCareer(id);
+        if (!full) {
+            const bounded = Math.max(1, Math.min(2000, Number.isInteger(limit) && limit > 0 ? limit : 1000));
+            return career ? career.full.slice(-bounded) : [];
+        }
+        const rows = career ? (view === 'trajectory' ? career.trajectory : career.full) : [];
+        return includeMetadata ? { rows, truncated: career?.truncated ?? false, maxRows: career?.maxRows ?? null } : rows;
     }
 
     const qs = new URLSearchParams();
@@ -124,6 +137,16 @@ export async function apiPlayerCompare(nbaId) {
     const id = Number.parseInt(nbaId, 10);
     if (!Number.isInteger(id) || id <= 0) {
         throw new Error(`Invalid nba_id: ${nbaId}`);
+    }
+    // From the static release: the player's small Compare snapshot plus his career file (shared
+    // with his profile and Trajectories), shaped exactly as the Compare API's payload decodes.
+    if (pinnedRelease()) {
+        const [career, snapshot] = await Promise.all([releaseCareer(id), releaseSnapshot(id)]);
+        if (!career?.full.length || !snapshot) throw new Error(`No history for player ${id}`);
+        return {
+            ...snapshot,
+            rows: career.full.map((row) => Object.fromEntries(COMPARE_CHART_COLUMNS.map((key) => [key, row?.[key] ?? null])))
+        };
     }
     return decodeComparePayload(
         await fetchJsonCached(`/api/player/${id}/compare`, playerHistoryPromiseCache, ACTIVE_PLAYERS_CACHE_TTL_MS)
@@ -202,7 +225,9 @@ export function apiPlayerLongevity(nbaId) {
     return fetchJson(`/api/player/${id}/longevity`);
 }
 
-export function apiSearchPlayers(query, { trajectories = false } = {}) {
+export async function apiSearchPlayers(query, { trajectories = false } = {}) {
+    // The release's search index, searched in the browser: the same ranking and rows as the API.
+    if (pinnedRelease()) return (await releaseSearch())(query, { trajectories });
     const q = String(query || '').trim();
     const qs = new URLSearchParams({ q });
     if (trajectories) qs.set('view', 'trajectories');

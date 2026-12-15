@@ -16,3 +16,4 @@ build
 .agents/
 /src/lib/server/release/generated/
 /static/data/
+/static/release.json
