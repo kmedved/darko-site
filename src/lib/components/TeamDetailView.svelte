@@ -373,7 +373,7 @@
                 <a class="btn" href="/lab?a={abbr}">Rebuild in the Roster Lab</a>
             {/if}
             {#if compareHref}
-                <a class="btn" href={compareHref} title="The four players DARKO projects the most minutes for">Compare the top four</a>
+                <a class="btn" href={compareHref} rel="nofollow" title="The four players DARKO projects the most minutes for">Compare the top four</a>
             {/if}
             <button
                 class="btn"

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadComparePageData, parseCompareIds } from '../src/lib/server/comparePage.js';
+import { loadComparePageData, parseCompareIds } from '../src/lib/utils/comparePage.js';
 import { csvText } from '../src/lib/utils/csv.js';
 import { compareCsvColumns } from '../src/lib/utils/csvPresets.js';
 

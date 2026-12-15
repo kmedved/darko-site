@@ -1,5 +1,5 @@
-import { withLatestTeam } from '../utils/latestTeam.js';
-import { careerGames } from '../utils/playerProfile.js';
+import { withLatestTeam } from './latestTeam.js';
+import { careerGames } from './playerProfile.js';
 
 function resolveHistoryRows(payload) {
     if (Array.isArray(payload)) {

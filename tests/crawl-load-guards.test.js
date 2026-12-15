@@ -1,0 +1,287 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { createBoundedFetch, FetchQueueTimeoutError } from '../src/lib/server/boundedFetch.js';
+import { allowlistedUrl, allowlistRedirect } from '../src/lib/server/queryAllowlist.js';
+import { handle } from '../src/hooks.server.js';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const site = (path) => new URL(path, 'https://www.darko.app');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---- boundedFetch: timeout and concurrency cap for every Supabase read (#945) ----
+
+test('a database request that hangs fails at the timeout instead of holding the page', async () => {
+    const hanging = (_input, { signal }) =>
+        new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason));
+        });
+    const boundedFetch = createBoundedFetch({ fetchImpl: hanging, timeoutMs: 30, maxConcurrent: 2 });
+    const started = Date.now();
+    await assert.rejects(boundedFetch('https://db.example/rest/v1/x'), (error) => error.name === 'TimeoutError');
+    assert.ok(Date.now() - started < 1_000);
+    assert.deepEqual(boundedFetch.stats(), { active: 0, waiting: 0 });
+});
+
+test('at most maxConcurrent requests run at once; the rest wait their turn', async () => {
+    let running = 0;
+    let peak = 0;
+    const slow = async () => {
+        running += 1;
+        peak = Math.max(peak, running);
+        await sleep(15);
+        running -= 1;
+        return new Response('[]', { status: 200 });
+    };
+    const boundedFetch = createBoundedFetch({ fetchImpl: slow, maxConcurrent: 3, queueTimeoutMs: 5_000 });
+    const responses = await Promise.all(Array.from({ length: 10 }, () => boundedFetch('https://db.example/')));
+    assert.equal(peak, 3);
+    assert.ok(responses.every((response) => response.status === 200));
+    assert.deepEqual(boundedFetch.stats(), { active: 0, waiting: 0 });
+});
+
+test('a request that waits too long for a slot fails without reaching the database', async () => {
+    let calls = 0;
+    const slow = async () => {
+        calls += 1;
+        await sleep(100);
+        return new Response('[]');
+    };
+    const boundedFetch = createBoundedFetch({ fetchImpl: slow, maxConcurrent: 1, queueTimeoutMs: 20 });
+    const first = boundedFetch('https://db.example/a');
+    await assert.rejects(boundedFetch('https://db.example/b'), FetchQueueTimeoutError);
+    assert.equal((await first).status, 200);
+    assert.equal(calls, 1);
+    assert.deepEqual(boundedFetch.stats(), { active: 0, waiting: 0 });
+});
+
+test('responses keep status, headers and body, including PostgREST range and empty responses', async () => {
+    const replies = {
+        '/range': () => new Response('[{"a":1}]', { status: 206, headers: { 'content-range': '0-0/9' } }),
+        '/empty': () => new Response(null, { status: 204 }),
+        '/error': () => new Response('{"message":"nope"}', { status: 400, statusText: 'Bad Request' })
+    };
+    const boundedFetch = createBoundedFetch({ fetchImpl: async (input) => replies[new URL(input).pathname]() });
+    const range = await boundedFetch('https://db.example/range');
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('content-range'), '0-0/9');
+    assert.deepEqual(await range.json(), [{ a: 1 }]);
+    const empty = await boundedFetch('https://db.example/empty');
+    assert.equal(empty.status, 204);
+    assert.equal(await empty.text(), '');
+    const failed = await boundedFetch('https://db.example/error');
+    assert.equal(failed.status, 400);
+    assert.equal(failed.statusText, 'Bad Request');
+    assert.equal((await failed.json()).message, 'nope');
+});
+
+test("a caller's own abort signal still cancels the request", async () => {
+    // As fetch does, an already-aborted signal rejects at once.
+    const hanging = (_input, { signal }) =>
+        new Promise((_resolve, reject) => {
+            if (signal.aborted) reject(signal.reason);
+            signal.addEventListener('abort', () => reject(signal.reason));
+        });
+    const boundedFetch = createBoundedFetch({ fetchImpl: hanging, timeoutMs: 10_000 });
+    const controller = new AbortController();
+    const request = boundedFetch('https://db.example/', { signal: controller.signal });
+    controller.abort(new Error('caller gave up'));
+    await assert.rejects(request, /caller gave up/);
+});
+
+test('the site-wide Supabase client uses the bounded fetch', () => {
+    const source = read('src/lib/server/supabase.js');
+    assert.match(source, /import \{ createBoundedFetch \} from '\.\/boundedFetch\.js';/);
+    assert.match(source, /global: \{ fetch: createBoundedFetch\(\) \}/);
+    // The active-players list follows the nightly redeploy, not a 60-second refetch.
+    assert.match(source, /activePlayers: 3_600_000/);
+});
+
+// ---- Query-string allowlist on the heaviest routes (#945) ----
+
+test('player pages keep the Time Machine date, the display preview and chart sharing parameters', () => {
+    for (const path of [
+        '/player/2544',
+        '/player/2544?asof=2016-06-19',
+        '/player/2544?display=shiny',
+        '/player/2544?view=modern',
+        '/player/2544?metric=o_dpm&scale=age&ids=2544',
+        '/player/2544?asof=2016-06-19&display=shiny&min=1&max=200&title=Hello%20there'
+    ]) {
+        assert.equal(allowlistedUrl(site(path)), null, path);
+    }
+});
+
+test('player pages drop unknown parameters, junk values and repeats', () => {
+    const cases = [
+        ['/player/2544?v=123', '/player/2544'],
+        ['/player/2544?asof=2016-06-19&_=17349', '/player/2544?asof=2016-06-19'],
+        ['/player/2544?asof=yesterday', '/player/2544'],
+        ['/player/2544?asof=2016-02-30', '/player/2544'],
+        ['/player/2544?display=retro', '/player/2544'],
+        ['/player/2544?asof=2016-06-19&asof=2017-01-01', '/player/2544?asof=2016-06-19'],
+        ['/player/2544?&&page=2&asof=2016-06-19', '/player/2544?asof=2016-06-19']
+    ];
+    for (const [from, to] of cases) {
+        const next = allowlistedUrl(site(from));
+        assert.ok(next, from);
+        assert.equal(`${next.pathname}${next.search}`, to, from);
+    }
+});
+
+test('Compare keeps its ids exactly as written and drops everything else', () => {
+    assert.equal(allowlistedUrl(site('/compare?ids=203999,1641705')), null);
+    assert.equal(allowlistedUrl(site('/compare?ids=203999%2C1641705&asof=2020-01-01')), null);
+    const next = allowlistedUrl(site('/compare?ids=203999,1641705&ref=crawler&display=shiny'));
+    assert.equal(`${next.pathname}${next.search}`, '/compare?ids=203999,1641705&display=shiny');
+});
+
+test('the per-player endpoints keep only the values the site sends', () => {
+    for (const path of [
+        '/api/player/2544/history?full=1',
+        '/api/player/2544/history?full=1&view=trajectory',
+        '/api/player/2544/history?limit=500',
+        '/api/player/2544/seasons'
+    ]) {
+        assert.equal(allowlistedUrl(site(path)), null, path);
+    }
+    const cases = [
+        ['/api/player/2544/history?full=1&cb=99', '/api/player/2544/history?full=1'],
+        ['/api/player/2544/history?full=true', '/api/player/2544/history'],
+        ['/api/player/2544/history?limit=2001', '/api/player/2544/history'],
+        ['/api/player/2544/history?full=1&view=profile', '/api/player/2544/history?full=1'],
+        ['/api/player/2544/seasons?x=1', '/api/player/2544/seasons']
+    ];
+    for (const [from, to] of cases) {
+        const next = allowlistedUrl(site(from));
+        assert.equal(`${next.pathname}${next.search}`, to, from);
+    }
+});
+
+test('routes without a rule keep their query strings untouched', () => {
+    for (const path of [
+        '/?season=2025&sort=dpm',
+        '/trajectories?ids=1,2,3,4,5,6&metric=o_dpm&scale=age',
+        '/lab?trade=abc&to=BOS',
+        '/projections?scoring=espn',
+        '/scatterplot?x=dpm&y=o_dpm',
+        '/api/active-players?view=random',
+        '/api/player/2544/wowy-history?anything=1',
+        '/api/charts/career.png?ids=2544&width=2400&download=1'
+    ]) {
+        assert.equal(allowlistedUrl(site(path)), null, path);
+    }
+});
+
+test('the allowlist redirect is permanent, cached at the edge and re-checked by browsers', () => {
+    const response = allowlistRedirect(site('/player/2544?asof=2016-06-19'));
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('location'), '/player/2544?asof=2016-06-19');
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.equal(response.headers.get('vercel-cdn-cache-control'), 'public, s-maxage=86400');
+});
+
+function hookEvent(path, { method = 'GET', isDataRequest = false, isSubRequest = false } = {}) {
+    return { url: site(path), request: new Request(site(path), { method }), isDataRequest, isSubRequest };
+}
+
+test('the request hook redirects unknown parameters before anything renders', async () => {
+    let rendered = 0;
+    const resolve = async () => {
+        rendered += 1;
+        return new Response('page');
+    };
+    const redirected = await handle({ event: hookEvent('/player/2544?junk=1&asof=2016-06-19'), resolve });
+    assert.equal(redirected.status, 301);
+    assert.equal(redirected.headers.get('location'), '/player/2544?asof=2016-06-19');
+    assert.equal(rendered, 0);
+
+    const head = await handle({ event: hookEvent('/compare?ids=1,2&x=1', { method: 'HEAD' }), resolve });
+    assert.equal(head.status, 301);
+
+    // SvelteKit's own data requests and server-internal fetches pass through.
+    await handle({ event: hookEvent('/player/2544?junk=1', { isDataRequest: true }), resolve });
+    await handle({ event: hookEvent('/api/player/2544/history?full=1&x=1', { isSubRequest: true }), resolve });
+    // A clean URL renders.
+    await handle({ event: hookEvent('/player/2544?asof=2016-06-19'), resolve });
+    assert.equal(rendered, 3);
+});
+
+test('tracking parameters keep their existing temporary redirect, combined with the allowlist', async () => {
+    const resolve = async () => new Response('page');
+    await assert.rejects(
+        handle({ event: hookEvent('/lab?utm_source=x&trade=abc'), resolve }),
+        (error) => error.status === 302 && error.location === '/lab?trade=abc'
+    );
+    const both = await handle({ event: hookEvent('/player/2544?utm_source=x&junk=1'), resolve });
+    assert.equal(both.status, 301);
+    assert.equal(both.headers.get('location'), '/player/2544');
+});
+
+// ---- Compare loads in the browser from the cached per-player endpoints ----
+
+test('Compare never reads the database on the server and caches its shell for a day', () => {
+    const server = read('src/routes/compare/+page.server.js');
+    assert.doesNotMatch(server, /supabase|getFullPlayerHistory|getPlayerSeasons|loadComparePageData/);
+    assert.match(server, /edgeSMaxAge: 86400/);
+
+    const page = read('src/routes/compare/+page.svelte');
+    assert.match(page, /apiPlayerHistory\(nbaId, \{ full: true \}\)/);
+    assert.match(page, /loadSeasons: apiPlayerSeasons/);
+    assert.match(page, /parseCompareIds\(\$page\.url\.searchParams\.get\('ids'\)\)/);
+    assert.match(page, /requests\.isCurrent\(requestId\)/);
+    assert.doesNotMatch(page, /data\.preloadedPlayers/);
+});
+
+test('the per-player endpoints Compare uses are cached for a day like player pages', () => {
+    const playerPage = read('src/lib/server/playerPage.js');
+    assert.match(playerPage, /export const PLAYER_HISTORY_CACHE = \{\n\s+edgeSMaxAge: 86400,/);
+    for (const path of ['src/routes/api/player/[id]/history/+server.js', 'src/routes/api/player/[id]/seasons/+server.js']) {
+        assert.match(read(path), /setEdgeCache\(setHeaders, PLAYER_HISTORY_CACHE\)/, path);
+    }
+    const api = read('src/lib/api.js');
+    assert.match(api, /export function apiPlayerSeasons\(nbaId\)/);
+    assert.match(api, /`\/api\/player\/\$\{id\}\/seasons`/);
+});
+
+test('links into Compare ask crawlers not to follow them', () => {
+    for (const path of [
+        'src/lib/components/CurrentPlayerComps.svelte',
+        'src/lib/components/TeamDetailView.svelte',
+        'src/routes/player/[nbaId]/+page.svelte',
+        'src/routes/+page.svelte'
+    ]) {
+        const source = read(path);
+        const links = source.match(/<a [^>]*href=["{][^"}]*compare[^>]*>/g) ?? [];
+        assert.ok(links.length > 0, path);
+        for (const link of links) assert.match(link, /rel="nofollow"/, `${path}: ${link}`);
+    }
+});
+
+// ---- robots.txt ----
+
+test('robots.txt keeps general crawlers off the data endpoints but not off link previews', () => {
+    const robots = read('static/robots.txt');
+    const groups = robots.split(/\n\s*\n/).filter((group) => /User-agent:/i.test(group));
+    const general = groups.find((group) => /User-agent: \*/.test(group));
+    for (const rule of ['Allow: /api/charts/', 'Disallow: /api/', 'Disallow: /mcp', 'Disallow: /compare', 'Disallow: /*?*asof=', 'Disallow: /*?*ids=']) {
+        assert.ok(general.includes(rule), rule);
+    }
+    // Pages themselves stay open: nothing disallows the root or player pages.
+    assert.doesNotMatch(general, /Disallow: \/\s*$/m);
+    assert.doesNotMatch(general, /Disallow: \/player/);
+    const previews = groups.find((group) => /User-agent: Twitterbot/.test(group));
+    assert.match(previews, /User-agent: facebookexternalhit/);
+    assert.match(previews, /User-agent: Slackbot/);
+    assert.match(previews, /^Disallow:\s*$/m);
+});
+
+// ---- #946: the production check follows the widget's versioned URI ----
+
+test('the production check reads the chart widget URI from the server instead of pinning a version', () => {
+    const check = read('scripts/check-darko-plugin.mjs');
+    assert.doesNotMatch(check, /ui:\/\/darko\/career-chart\/v\d+\.html'/);
+    assert.match(check, /tool\.name === 'create_career_chart'\)\._meta\.ui\.resourceUri/);
+    assert.match(check, /rpc\('resources\/read', \{ uri: widgetUri \}\)/);
+});

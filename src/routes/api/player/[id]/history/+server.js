@@ -8,6 +8,7 @@ import {
 } from '$lib/server/supabase.js';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { displayHistory } from '$lib/server/historyDisplay.js';
+import { PLAYER_HISTORY_CACHE } from '$lib/server/playerPage.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -15,11 +16,8 @@ export const config = {
 };
 
 export async function GET({ params, url, setHeaders }) {
-    setEdgeCache(setHeaders, {
-        edgeSMaxAge: 3600,
-        swr: 86400,
-        sie: 86400
-    });
+    // Compare and Trajectories load each player from here, cached as long as a player page.
+    setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
 
     const nbaId = Number(params.id);
     if (!Number.isInteger(nbaId) || nbaId <= 0) {

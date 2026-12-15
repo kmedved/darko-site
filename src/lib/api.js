@@ -117,6 +117,20 @@ export async function apiWowyPlayerHistory(nbaId, { includeMetadata = false } = 
     return [];
 }
 
+/** A player's season table (player_seasons), or null while it is unpublished. */
+export function apiPlayerSeasons(nbaId) {
+    const id = Number.parseInt(nbaId, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+        throw new Error(`Invalid nba_id: ${nbaId}`);
+    }
+
+    return fetchJsonCached(
+        `/api/player/${id}/seasons`,
+        playerHistoryPromiseCache,
+        ACTIVE_PLAYERS_CACHE_TTL_MS
+    );
+}
+
 export function apiWowyPublication() {
     return fetchJson('/api/wowy-publication');
 }

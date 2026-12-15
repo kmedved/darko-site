@@ -1,23 +1,20 @@
-import { loadComparePageData } from '$lib/server/comparePage.js';
-import { buildComparePlayer, getComparePlayerColors } from '$lib/utils/compareUtils.js';
-import { getFullPlayerHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
-import { getPlayerSeasons } from '$lib/server/daily.js';
-import { displayHistory } from '$lib/server/historyDisplay.js';
+import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
     regions: ['pdx1']
 };
 
-export async function load({ url }) {
-    return loadComparePageData({
-        rawIds: url.searchParams.get('ids'),
-        loadFullHistory: async (nbaId) =>
-            displayHistory(await getFullPlayerHistory(nbaId, {
-                maxRows: MAX_FULL_HISTORY_ROWS
-            })),
-        buildComparePlayer,
-        getComparePlayerColors,
-        loadSeasons: getPlayerSeasons
-    });
+// The page is a shell: the browser loads each player from the cached per-player endpoints
+// (/api/player/[id]/history and /seasons), so a /compare URL never reads the database and every
+// combination of ids shares the same cached players.
+const COMPARE_PAGE_CACHE = {
+    edgeSMaxAge: 86400,
+    swr: 86400,
+    sie: 86400
+};
+
+export function load({ setHeaders }) {
+    setEdgeCache(setHeaders, COMPARE_PAGE_CACHE);
+    return {};
 }

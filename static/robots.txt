@@ -1,0 +1,27 @@
+# darko.app (#945). Every page is open to crawlers. Kept out: the data endpoints, the assistant
+# endpoint, and per-URL variants (dated Time Machine pages, player-id combinations) that are an
+# unbounded space of URLs rendered from the database on request. Link-preview fetchers may open
+# anything someone shares, so shared charts, comparisons and dated pages still unfurl.
+
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: Facebot
+User-agent: LinkedInBot
+User-agent: Slackbot
+User-agent: Slackbot-LinkExpanding
+User-agent: Discordbot
+User-agent: TelegramBot
+User-agent: WhatsApp
+User-agent: redditbot
+User-agent: Embedly
+Disallow:
+
+User-agent: *
+Allow: /api/charts/
+Disallow: /api/
+Disallow: /mcp
+Disallow: /compare
+Disallow: /assistant?
+Disallow: /trajectories?
+Disallow: /*?*asof=
+Disallow: /*?*ids=

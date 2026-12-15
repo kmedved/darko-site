@@ -27,7 +27,7 @@
 				{#if comp.self}
 					<span class="comp-self" title="Reference player">Self</span>
 				{:else}
-					<a class="compare-link" href="/compare?ids={referenceId},{comp.id}" aria-label="Compare with {comp.name}" title="Compare with {comp.name}">↗</a>
+					<a class="compare-link" href="/compare?ids={referenceId},{comp.id}" rel="nofollow" aria-label="Compare with {comp.name}" title="Compare with {comp.name}">↗</a>
 				{/if}
 			</div>
 			<div class="comp-stats">

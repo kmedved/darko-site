@@ -56,8 +56,9 @@ test('player page load returns playerInfo, historyRows, and historyMeta', async 
         })
     });
 
+    // A day at the edge (#945): ratings change nightly and the nightly redeploy refreshes the CDN.
     assert.deepEqual(cacheOptions, {
-        edgeSMaxAge: 3600,
+        edgeSMaxAge: 86400,
         swr: 86400,
         sie: 86400
     });

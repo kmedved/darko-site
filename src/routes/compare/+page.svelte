@@ -1,6 +1,11 @@
 <script>
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
+	import { apiPlayerHistory, apiPlayerSeasons } from '$lib/api.js';
+	import { loadComparePageData, parseCompareIds } from '$lib/utils/comparePage.js';
+	import { buildComparePlayer, getComparePlayerColors } from '$lib/utils/compareUtils.js';
+	import { createRequestSequencer } from '$lib/utils/requestSequencer.js';
 	import AllPlayerSearch from '$lib/components/AllPlayerSearch.svelte';
 	import PlayerCard from '$lib/components/PlayerCard.svelte';
 	import HeadToHead from '$lib/components/HeadToHead.svelte';
@@ -8,8 +13,6 @@
 	import { getContext } from 'svelte';
 	import { DISPLAY_VIEW_CONTEXT } from '$lib/displayMode.js';
 	import { getSeriesColor } from '$lib/utils/chartTheme.js';
-
-	let { data } = $props();
 
 	const displayMode = getContext(DISPLAY_VIEW_CONTEXT);
 
@@ -31,28 +34,61 @@
 		}
 	];
 
+	// The players load in the browser from the cached per-player endpoints, never on the server
+	// (#945): a /compare URL costs no database reads, and players shared by many comparisons are
+	// fetched once from the CDN.
+	const requestedKey = $derived(parseCompareIds($page.url.searchParams.get('ids')).join(','));
+
 	let selectedPlayers = $state([]);
-	let loading = $state(false);
+	let loading = $state(parseCompareIds($page.url.searchParams.get('ids')).length > 0);
 	let error = $state(null);
+	const requests = createRequestSequencer();
 
 	$effect(() => {
-		selectedPlayers = data.preloadedPlayers || [];
-		error = data.notice || null;
-		loading = false;
+		const rawIds = requestedKey;
+		const requestId = requests.next();
+		if (!rawIds) {
+			selectedPlayers = [];
+			error = null;
+			loading = false;
+			return;
+		}
+
+		loading = true;
+		error = null;
+		loadComparePageData({
+			rawIds,
+			loadFullHistory: (nbaId) => apiPlayerHistory(nbaId, { full: true }),
+			buildComparePlayer,
+			getComparePlayerColors,
+			loadSeasons: apiPlayerSeasons
+		})
+			.then((result) => {
+				if (!requests.isCurrent(requestId)) return;
+				selectedPlayers = result.preloadedPlayers;
+				error = result.notice;
+			})
+			.catch((err) => {
+				if (!requests.isCurrent(requestId)) return;
+				error = err?.message || 'Failed to load compare players';
+			})
+			.finally(() => {
+				if (requests.isCurrent(requestId)) loading = false;
+			});
 	});
 
 	function normalizeIds(ids = []) {
 		return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 4);
 	}
 
+	const sameIds = (a, b) => a.length === b.length && a.every((id, index) => id === b[index]);
+
 	async function syncCompareUrl(ids) {
 		const nextIds = normalizeIds(ids);
 		const currentIds = selectedPlayers.map((player) => player.nba_id);
+		const requestedIds = requestedKey ? requestedKey.split(',').map(Number) : [];
 
-		if (
-			nextIds.length === currentIds.length &&
-			nextIds.every((id, index) => id === currentIds[index])
-		) {
+		if (sameIds(nextIds, currentIds) || sameIds(nextIds, requestedIds)) {
 			return;
 		}
 

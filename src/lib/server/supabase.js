@@ -10,6 +10,7 @@ import {
     normalizeLineupVariant
 } from './lineupRatings.js';
 import { createActivePlayersAccessor } from './activePlayersCache.js';
+import { createBoundedFetch } from './boundedFetch.js';
 import { addDays, asOfAnchorDate, asOfWindowStart, isPastRegularSeason, locateDate } from '$lib/utils/timeMachine.js';
 import { medianRecentMinutes } from '$lib/utils/fantasyScoring.js';
 import { heightOptionsFromRows, teamOptionsFromRows } from '$lib/utils/wowyFilterOptions.js';
@@ -30,7 +31,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false
-    }
+    },
+    // A timeout and a per-instance concurrency cap (boundedFetch.js): an unresponsive database
+    // fails a page quickly instead of holding it to the function's 60-second limit.
+    global: { fetch: createBoundedFetch() }
 });
 
 const cacheStore = new Map();
@@ -38,7 +42,9 @@ const inFlightStore = new Map();
 const MAX_CACHE_ENTRIES = 300;
 
 const CACHE_MS = {
-    activePlayers: 60_000,
+    // The ratings change once a night, and each nightly publish redeploys the site, which starts
+    // fresh server instances; an hour only bounds how long an instance keeps the list.
+    activePlayers: 3_600_000,
     activeWowyPlayers: 300_000,
     wowyAllTimePlayers: 3_600_000,
     wowyAdjustedAllTimePlayers: 3_600_000,
@@ -81,6 +87,10 @@ function readCache(key, maxAgeMs) {
         return undefined;
     }
 
+    // Least recently used goes first: a hit moves the entry to the back of the eviction order,
+    // so one-off keys (searches, rare players) cannot push out the active-players list.
+    cacheStore.delete(key);
+    cacheStore.set(key, entry);
     return entry.value;
 }
 
