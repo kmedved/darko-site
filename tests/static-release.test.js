@@ -183,10 +183,27 @@ test('every manifest reference must be a verified file with a matching name (Ast
         // Path traversal in a manifest reference or the pointer.
         writeRelease(dir, { mutate: (m) => { m.files['../etc.aaaaaaaa.json'] = { sha256: 'a'.repeat(64), bytes: 1 }; } });
         await assert.rejects(loadRelease(dirReader(dir)), /Unexpected release file name: \.\.\/etc/);
-        const traversal = (m) => {};
-        traversal.pointer = { manifest: 'releases/../../secret/manifest.json' };
-        writeRelease(dir, { mutate: traversal });
-        await assert.rejects(loadRelease(dirReader(dir)), /Unsafe release manifest key/);
+        for (const manifestKey of ['releases/../../secret/manifest.json', 'releases/../manifest.json', 'releases/./manifest.json']) {
+            const traversal = () => {};
+            traversal.pointer = { manifest: manifestKey };
+            writeRelease(dir, { mutate: traversal });
+            await assert.rejects(loadRelease(dirReader(dir)), /Unsafe release manifest key/, manifestKey);
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('each reference names the file of its own player, shard or dataset (Astra)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-release-'));
+    try {
+        // Jordan's entry naming LeBron's (real, verified) career file: every checksum passes.
+        writeRelease(dir, { mutate: (m) => { m.players[893] = { history: m.players[2544].history, panelShard: '00' }; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /wrong file for player 893's career: h\/2544\./);
+        writeRelease(dir, { mutate: (m) => { m.shared.teams = m.shared.standings; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /wrong file for the teams dataset/);
+        writeRelease(dir, { mutate: (m) => { m.panelShards['01'] = m.panelShards['00']; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /wrong file for panel shard 01/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

@@ -71,7 +71,8 @@ function r2Reader(source, { fetchImpl = fetch, attempts = 3 } = {}) {
 export async function loadRelease(reader, { concurrency = 16 } = {}) {
     const pointer = JSON.parse((await reader.read('latest.json')).toString('utf8'));
     if (pointer.formatVersion !== 1) throw new Error(`Unsupported static release format ${pointer.formatVersion}`);
-    if (typeof pointer.manifest !== 'string' || !SAFE_MANIFEST_KEY.test(pointer.manifest)) throw new Error(`Unsafe release manifest key: ${pointer.manifest}`);
+    const releaseDir = typeof pointer.manifest === 'string' ? pointer.manifest.split('/')[1] : null;
+    if (!SAFE_MANIFEST_KEY.test(pointer.manifest ?? '') || releaseDir === '.' || releaseDir === '..') throw new Error(`Unsafe release manifest key: ${pointer.manifest}`);
     const manifestBody = await reader.read(pointer.manifest, { manifest: true });
     if (sha256(manifestBody) !== pointer.manifestSha256) throw new Error('The release manifest does not match latest.json');
     const manifest = JSON.parse(manifestBody.toString('utf8'));
@@ -109,17 +110,23 @@ export function validateReferences({ manifest, files }) {
     const need = (name, what) => {
         if (typeof name !== 'string' || !files.has(name)) throw new Error(`The release manifest names a file it doesn't carry for ${what}: ${name}`);
     };
+    // And the file is the one its name says: h/<id> for player <id>, panels/<shard>, <dataset>. A
+    // swapped reference (LeBron's career under Jordan's id) would pass every checksum.
+    const named = (name, stem, what) => {
+        need(name, what);
+        if (!new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.[0-9a-f]{8}\\.json$`).test(name)) throw new Error(`The release manifest names the wrong file for ${what}: ${name}`);
+    };
     for (const key of REQUIRED_SHARED) need(manifest.shared?.[key], `the ${key} dataset`);
-    for (const [key, name] of Object.entries(manifest.shared ?? {})) need(name, `the ${key} dataset`);
+    for (const [key, name] of Object.entries(manifest.shared ?? {})) named(name, key, `the ${key} dataset`);
     for (const [shard, name] of Object.entries(manifest.panelShards ?? {})) {
         if (!/^\d{2}$/.test(shard)) throw new Error(`Unexpected panel shard name: ${shard}`);
-        need(name, `panel shard ${shard}`);
+        named(name, `panels/${shard}`, `panel shard ${shard}`);
     }
     const players = Object.entries(manifest.players ?? {});
     if (players.length === 0) throw new Error('The release manifest lists no players');
     for (const [id, entry] of players) {
         if (!/^-?\d+$/.test(id)) throw new Error(`Unexpected player id in the release manifest: ${id}`);
-        need(entry?.history, `player ${id}'s career`);
+        named(entry?.history, `h/${id}`, `player ${id}'s career`);
         if (!Object.hasOwn(manifest.panelShards ?? {}, entry.panelShard)) throw new Error(`Player ${id} names a panel shard the release doesn't have: ${entry?.panelShard}`);
     }
 }
