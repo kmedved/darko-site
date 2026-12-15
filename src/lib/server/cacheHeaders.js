@@ -1,6 +1,7 @@
-// Browsers keep a page or response for five minutes before asking again (#945). Longer is not
-// safe yet: a page held across the nightly redeploy can name script files the new deployment no
-// longer serves. Elo voting's endpoints send `no-store` and never come through here.
+// Browsers keep a data or API response for five minutes before asking again (#945). HTML
+// documents still revalidate every time (hooks.server.js, edgeCacheGuard.js): a document held
+// across the nightly redeploy names script files the new deployment no longer serves. Elo
+// voting's endpoints send `no-store` and never come through here.
 export const BROWSER_MAX_AGE = 300;
 
 // For pages and endpoints whose data changes only with the nightly publish. That publish (and

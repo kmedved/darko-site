@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { markPartialRender, partialFallback } from './edgeCacheGuard.js';
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
 import { resolveSupabaseConfig } from '$lib/utils/supabaseConfig.js';
 import { teamId as nbaTeamId } from '$lib/utils/teamAbbreviations.js';
@@ -1841,6 +1842,7 @@ export async function getWowySeasonAdjustedPublication() {
             'wowy_season_adjusted_publication lookup failed; falling back to uncapped seasons:',
             error?.message || error
         );
+        markPartialRender();
         return null;
     }
 }
@@ -2307,7 +2309,7 @@ export async function getTeamsOverviewData() {
         getActivePlayers(),
         getConferenceStandings('East'),
         getConferenceStandings('West'),
-        getLatestPlayedSeason().catch(() => null)
+        getLatestPlayedSeason().catch(partialFallback(null))
     ]);
     return {
         ratings: leagueTeamRatings(players || []),
@@ -2332,7 +2334,7 @@ export async function getTeamPageData(teamName) {
         getActivePlayers(),
         getTeamSimulation(normalizedTeam),
         getTeamWinDistribution(normalizedTeam),
-        getLineupsComputedOn().catch(() => null)
+        getLineupsComputedOn().catch(partialFallback(null))
     ]);
     const rosterIds = (players || []).map((player) => player.nba_id).filter((id) => id != null);
     const lineups = { ...(await getTeamLineups(normalizedTeam, { rosterIds })), computedOn };

@@ -9,7 +9,8 @@ import { LEADERBOARD_STATE_PARAMS, leaderboardSearchParams } from '../src/lib/ut
 import { MCP_CACHED_SOURCES, withCachedReads } from '../src/lib/server/mcp/cachedSources.js';
 import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
 import { handle, handleError } from '../src/hooks.server.js';
-import { skipEdgeCache } from '../src/lib/server/edgeCacheGuard.js';
+import { PARTIAL_EDGE_CACHE, partialFallback } from '../src/lib/server/edgeCacheGuard.js';
+import { readdirSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const site = (path) => new URL(path, 'https://www.darko.app');
@@ -336,26 +337,33 @@ test('browsers keep a response for five minutes; the edge keeps it for its own t
     }
 });
 
-// ---- A failed or partial render is never cached at the edge ----
+// ---- A failed or partial render is never cached at the edge for a day ----
 
 const EDGE = 'public, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400';
-// What SvelteKit sends for a client navigation whose load threw: HTTP 200 with an error node,
-// carrying the cache headers the load set before the read failed.
-const cachedResponse = (status = 200) =>
+// A rendered response as a route's setEdgeCache leaves it. SvelteKit sends a client navigation
+// whose load threw as HTTP 200 with an error node, carrying those same headers.
+const cachedResponse = (status = 200, type = 'application/json') =>
     new Response('{"type":"data","nodes":[{"type":"error","error":{"message":"Internal Error"}}]}', {
         status,
-        headers: { 'cache-control': 'public, max-age=300', 'cdn-cache-control': EDGE, 'vercel-cdn-cache-control': EDGE }
+        headers: { 'content-type': type, 'cache-control': 'public, max-age=300', 'cdn-cache-control': EDGE, 'vercel-cdn-cache-control': EDGE }
     });
 const assertNotCached = (response, label) => {
     assert.equal(response.headers.get('cache-control'), 'private, no-store', label);
     assert.equal(response.headers.get('cdn-cache-control'), null, label);
     assert.equal(response.headers.get('vercel-cdn-cache-control'), null, label);
 };
-
-test('a load that throws (a database timeout) is sent with no-store, not cached for a day', async () => {
+const quietly = async (fn) => {
     const original = console.error;
     console.error = () => {};
     try {
+        return await fn();
+    } finally {
+        console.error = original;
+    }
+};
+
+test('a load that throws (a database timeout) is sent with no-store, not cached for a day', async () => {
+    await quietly(async () => {
         const failing = await handle({
             event: hookEvent('/daily/__data.json', { isDataRequest: true }),
             resolve: async (event) => {
@@ -370,31 +378,73 @@ test('a load that throws (a database timeout) is sent with no-store, not cached 
         assertNotCached(await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(503) }), '5xx');
         // handleError works without a request's locals and never throws.
         assert.deepEqual(handleError({ error: new Error('x'), event: {}, status: 500, message: 'm' }), { message: 'm' });
-    } finally {
-        console.error = original;
-    }
+    });
 
-    // A healthy render, and an expected 404 (handleError never sees it), keep their headers.
+    // A healthy load, and an expected 404 (handleError never sees it), keep their headers.
     for (const status of [200, 404]) {
-        const ok = await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(status) });
+        const ok = await handle({ event: hookEvent('/teams/__data.json', { isDataRequest: true }), resolve: async () => cachedResponse(status) });
         assert.equal(ok.headers.get('vercel-cdn-cache-control'), EDGE, String(status));
+        assert.equal(ok.headers.get('cache-control'), 'public, max-age=300', String(status));
     }
 });
 
-test('a page rendered without one of its parts is not cached, so the next visit tries again', async () => {
-    const partial = await handle({
-        event: hookEvent('/player/203999'),
-        resolve: async (event) => {
-            skipEdgeCache(event.locals);
-            return cachedResponse();
+test('a page missing a part it could not read is kept at the edge for minutes, not a day', async () => {
+    // As Standings renders when only its win ranges fail.
+    const partial = await quietly(() =>
+        handle({
+            event: hookEvent('/standings/__data.json', { isDataRequest: true }),
+            resolve: async () => {
+                const [standings, winRanges] = await Promise.all([
+                    Promise.resolve(['East', 'West']),
+                    Promise.reject(new Error('timeout')).catch(partialFallback(null, 'win ranges'))
+                ]);
+                assert.deepEqual([standings.length, winRanges], [2, null]);
+                return cachedResponse();
+            }
+        })
+    );
+    assert.equal(partial.status, 200);
+    assert.equal(partial.headers.get('vercel-cdn-cache-control'), PARTIAL_EDGE_CACHE);
+    assert.equal(partial.headers.get('cdn-cache-control'), PARTIAL_EDGE_CACHE);
+    assert.equal(partial.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.match(PARTIAL_EDGE_CACHE, /s-maxage=300\b/);
+
+    // Each request is judged on its own: a concurrent healthy one keeps its day.
+    const healthy = await handle({ event: hookEvent('/standings/__data.json', { isDataRequest: true }), resolve: async () => cachedResponse() });
+    assert.equal(healthy.headers.get('vercel-cdn-cache-control'), EDGE);
+});
+
+test('every fallback in a cached route marks the render partial', () => {
+    const files = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
+            const path = `${dir}/${entry.name}`;
+            if (entry.isDirectory()) walk(path);
+            else if (/^\+(page\.server|server)\.(js|ts)$/.test(entry.name)) files.push(path);
         }
-    });
-    assertNotCached(partial, 'partial render');
-    // The player page marks its own failed side panels (active list, comps, seasons).
-    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /console\.error\(`player \$\{label\} failed`, error\);\s*skipEdgeCache\(locals\);/);
+    };
+    walk('src/routes');
+    for (const path of [...files, 'src/lib/server/teamPage.js', 'src/lib/server/history.js']) {
+        assert.doesNotMatch(read(path), /\.catch\(\(\) => (null|\[\])\)/, `${path}: use partialFallback(...)`);
+    }
+    for (const path of ['src/routes/standings/+page.server.js', 'src/routes/about/+page.server.js', 'src/routes/daily/+page.server.js', 'src/routes/+page.server.js']) {
+        assert.match(read(path), /\.catch\(partialFallback\(/, path);
+    }
+    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /promise\.catch\(partialFallback\(\[\], `player \$\{label\}`\)\)/);
     // The Fantasy Lab's expected 503 is thrown before any cache header is set.
     const projections = read('src/routes/projections/+page.server.js');
     assert.ok(projections.indexOf('throw error(503') < projections.indexOf('setEdgeCache(setHeaders, AS_OF_EDGE_CACHE)'));
+});
+
+test('HTML documents revalidate in the browser; data and API responses keep five minutes', async () => {
+    const page = await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(200, 'text/html') });
+    assert.equal(page.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.equal(page.headers.get('vercel-cdn-cache-control'), EDGE, 'the edge still keeps the document for a day');
+    const api = await handle({ event: hookEvent('/api/active-players'), resolve: async () => cachedResponse(200, 'application/json') });
+    assert.equal(api.headers.get('cache-control'), 'public, max-age=300');
+    // A response the route didn't cache is left alone.
+    const plain = await handle({ event: hookEvent('/rate'), resolve: async () => new Response('x', { headers: { 'content-type': 'text/html', 'cache-control': 'no-store' } }) });
+    assert.equal(plain.headers.get('cache-control'), 'no-store');
 });
 
 test("Trajectories' Random button picks in the browser from the cached list", () => {

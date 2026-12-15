@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getTeamPageData } from '$lib/server/supabase.js';
 import { knownTeamName } from '$lib/utils/teamRouteUtils.js';
 
@@ -33,7 +34,7 @@ export async function getTeamPagePayload({
     // be read leaves the label off rather than failing the page.
     const [teamData, ratingsThrough] = await Promise.all([
         getTeamPageData(teamName),
-        getLatestGameDate().catch(() => null)
+        getLatestGameDate().catch(partialFallback(null))
     ]);
 
     return {

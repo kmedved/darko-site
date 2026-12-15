@@ -8,6 +8,7 @@ import {
     getSeasonLeaders
 } from '$lib/server/daily.js';
 import { AS_OF_EDGE_CACHE, getPlayersOnDate } from '$lib/server/history.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getActivePlayers } from '$lib/server/supabase.js';
 import {
     BOARD_SIZE,
@@ -77,7 +78,7 @@ async function latest() {
     // The season's minutes give each mover their minutes a game, which picks out the rotation. A
     // failed read leaves the page as it was: every player, and no Rotation switch.
     const [gameMinutes, ...updateLists] = await Promise.all([
-        getGameMinutes(starts.season, end).catch(() => null),
+        getGameMinutes(starts.season, end).catch(partialFallback(null)),
         ...WINDOWS.map(({ key }) => getBiggestUpdates(starts[key], end, UPDATES_SHOWN, { minMinutes: UPDATE_MIN_MINUTES }))
     ]);
     const updates = Object.fromEntries(WINDOWS.map(({ key }, index) => [key, updateLists[index] ?? []]));

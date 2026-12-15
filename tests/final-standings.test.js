@@ -63,7 +63,7 @@ test('the standings and team pages show a finished season as final standings', a
     assert.match(page, /\{#if !seasonComplete\}\s*<div class="view-toggle"/);
     // Labeled by the latest season with a game played, not forecast rows for the next one.
     const load = await read('src/routes/standings/+page.server.js');
-    assert.match(load, /getLatestPlayedSeason\(\)\.catch\(\(\) => null\)/);
+    assert.match(load, /getLatestPlayedSeason\(\)\.catch\(partialFallback\(null\)\)/);
     const server = await read('src/lib/server/supabase.js');
     assert.match(server, /export async function getLatestPlayedSeason\(\)[\s\S]*?\.eq\('future_game', 0\)/);
 

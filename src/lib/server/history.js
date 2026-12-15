@@ -3,6 +3,7 @@ import path from 'node:path';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { getFantasyPlayersAsOf, getPlayersAsOf, supabase } from './supabase.js';
+import { partialFallback } from './edgeCacheGuard.js';
 
 /**
  * DARKO's history tables, published by nba_darko's pipeline_scripts/publish/website.py
@@ -98,7 +99,7 @@ export function getRatingFrames() {
 
 /** Every player's latest rating on a Time Machine date, using the calendar when it is published. */
 export async function getPlayersOnDate(asOfDate) {
-    const calendar = await getSeasonCalendar().catch(() => null);
+    const calendar = await getSeasonCalendar().catch(partialFallback(null));
     return getPlayersAsOf(asOfDate, calendar);
 }
 
@@ -108,7 +109,7 @@ export async function getPlayersOnDate(asOfDate) {
  * would pair playoff minutes with frozen per-100 projections.
  */
 export async function getFantasyPlayersOnDate(asOfDate) {
-    const calendar = await getSeasonCalendar().catch(() => null);
+    const calendar = await getSeasonCalendar().catch(partialFallback(null));
     return calendar?.length ? getFantasyPlayersAsOf(asOfDate, calendar) : null;
 }
 

@@ -271,7 +271,7 @@ test('the pages behind the fixes: freshness from games, picks that stay honest, 
 	assert.match(daily, /\.from\('game_updates'\)\.select\('date'\)\.order\('date', \{ ascending: false \}\)\.limit\(1\)/);
 	assert.match(
 		server,
-		/\[snapshot, ratingsThrough, seasonGames\] = await Promise\.all\(\[\s*getActivePlayers\(\),\s*getLatestGameDate\(\)\.catch\(\(\) => null\),/
+		/\[snapshot, ratingsThrough, seasonGames\] = await Promise\.all\(\[\s*getActivePlayers\(\),\s*getLatestGameDate\(\)\.catch\(partialFallback\(null\)\),/
 	);
 
 	assert.match(team, /Ratings through \{formatAsOfDate\(ratingsThrough, \{ short: true \}\)\}/);
@@ -279,8 +279,8 @@ test('the pages behind the fixes: freshness from games, picks that stay honest, 
 	assert.match(player, /Last played \{formatAsOfDate\(lastPlayed, \{ short: true \}\)\}/);
 	assert.doesNotMatch(player, /Rated through/);
 	// A date that can't be read leaves the label off rather than failing the page.
-	assert.match(server, /getLatestGameDate\(\)\.catch\(\(\) => null\)/);
-	assert.match(teamLoader, /getLatestGameDate\(\)\.catch\(\(\) => null\)/);
+	assert.match(server, /getLatestGameDate\(\)\.catch\(partialFallback\(null\)\)/);
+	assert.match(teamLoader, /getLatestGameDate\(\)\.catch\(partialFallback\(null\)\)/);
 	// "So far" is for a current player's season, not a retired player's last.
 	assert.match(player, /!asOfDate && isCurrentPlayer \? Number\(latest\.season\) : null/);
 	assert.match(seasons, /href=\{seasonBoardHref\(row\)\}/);
@@ -459,7 +459,7 @@ test('the podium cards count regulars: 18+ MPG and half the most games anyone ha
 
 	// Today's board carries this season's games from the season table; the others don't.
 	const server = await read('src/routes/+page.server.js');
-	assert.match(server, /seasons\.length > 0 \? getSeasonGames\(Math\.max\(\.\.\.seasons\)\)\.catch\(\(\) => null\) : null/);
+	assert.match(server, /seasons\.length > 0 \? getSeasonGames\(Math\.max\(\.\.\.seasons\)\)\.catch\(partialFallback\(null\)\) : null/);
 	assert.match(server, /\.\.\.\(seasonGames \? \{ season_games: seasonGames\.get\(Number\(player\.nba_id\)\) \?\? 0 \} : \{\}\)/);
 });
 

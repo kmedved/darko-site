@@ -2,7 +2,7 @@ import { careerShareMetadata } from '$lib/server/charts/share.js';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
-import { skipEdgeCache } from '$lib/server/edgeCacheGuard.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { getActivePlayers, getFullPlayerProfileHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
@@ -17,21 +17,16 @@ export const config = {
     maxDuration: 60
 };
 
-export async function load({ params, setHeaders, locals }) {
-    // Comps and seasons are side panels: without them the page still loads, but that partial page
-    // is not cached, so the next visit tries again (#945).
+export async function load({ params, setHeaders }) {
+    // Comps and seasons are side panels: without them the page still loads, and that partial page
+    // is kept at the edge only briefly, so a later visit tries again (#945).
     const nbaId = parsePlayerRouteId(params.nbaId);
-    const sidePanel = (label, promise) =>
-        promise.catch((error) => {
-            console.error(`player ${label} failed`, error);
-            skipEdgeCache(locals);
-            return [];
-        });
+    const sidePanel = (label, promise) => promise.catch(partialFallback([], `player ${label}`));
     const active = sidePanel('active players', getActivePlayers());
     const comps = sidePanel('comps', getPlayerComps(nbaId));
     const seasons = sidePanel('seasons', getPlayerSeasons(nbaId).then((rows) => rows ?? []));
     // The date the percentiles are stamped with; without it they fall back to the row's own.
-    const ratingsThrough = getLatestGameDate().catch(() => null);
+    const ratingsThrough = getLatestGameDate().catch(partialFallback(null));
     const { historyRows: rawHistoryRows, ...page } = await loadPlayerPageData({
         nbaIdParam: params.nbaId,
         setHeaders,

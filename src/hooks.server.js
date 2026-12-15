@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
 import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
-import { mayCacheResponse, skipEdgeCache, withoutEdgeCache } from './lib/server/edgeCacheGuard.js';
+import { finalizeCacheHeaders, skipEdgeCache, withEdgeCacheScope } from './lib/server/edgeCacheGuard.js';
 
 const TRACKING_PARAMS = new Set([
 	's',
@@ -92,9 +92,10 @@ export async function handle({ event, resolve }) {
 		}
 	}
 
-	// A failed or partial render keeps none of the cache headers its route set (#945).
-	const response = await resolve(event);
-	return mayCacheResponse(event.locals, response) ? response : withoutEdgeCache(response);
+	// A failed render keeps none of the cache headers its route set, a partial one is kept only
+	// briefly, and documents revalidate in the browser (#945; src/lib/server/edgeCacheGuard.js).
+	const response = await withEdgeCacheScope(event.locals, () => resolve(event));
+	return finalizeCacheHeaders(event.locals, response, { isDataRequest: event.isDataRequest });
 }
 
 /** @type {import('@sveltejs/kit').HandleServerError} */

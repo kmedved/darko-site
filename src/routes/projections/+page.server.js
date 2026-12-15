@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { getActivePlayers } from '$lib/server/supabase.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { AS_OF_EDGE_CACHE, getFantasyPlayersOnDate } from '$lib/server/history.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { projectPlayers } from '$lib/server/playerViews.js';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
@@ -34,7 +35,7 @@ export async function load({ url, setHeaders }) {
         };
     }
 
-    const [active, latestGame] = await Promise.all([getActivePlayers(), getLatestGameDate().catch(() => null)]);
+    const [active, latestGame] = await Promise.all([getActivePlayers(), getLatestGameDate().catch(partialFallback(null))]);
     setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
     const players = projectPlayers(active, 'fantasy');
     // In season each player's latest row is dated his team's next game, so the latest of those is
