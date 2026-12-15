@@ -72,8 +72,9 @@
 - Version policy is **Policy B**: only shipped/runtime behavior changes bump `package.json`'s version.
 
 - Crawl and database load (#945):
-  - `/player/[id]`, `/compare` and `/api/player/[id]/history` and `/seasons` keep only the query parameters listed in `src/lib/server/queryAllowlist.js`. Anything else gets a cached 301 to the stripped URL (`hooks.server.js`). If you add a URL parameter to one of these routes, add it there, or the redirect will drop it.
+  - `/player/[id]`, `/compare`, `/trajectories` and `/api/player/[id]/history` and `/seasons` keep only the query parameters listed in `src/lib/server/queryAllowlist.js`. Anything else gets a cached 301 to the stripped URL (`hooks.server.js`). If you add a URL parameter to one of these routes, add it there, or the redirect will drop it.
   - Compare loads its players in the browser from the per-player endpoints (`apiPlayerHistory`, `apiPlayerSeasons`). Its server load only sets cache headers; never read the database there.
+  - Trajectories' server load only builds link-preview metadata. Its player names come from `getPlayerNames`, which caches each name per player (`src/lib/server/playerNameCache.js`), so a new combination of IDs reads nothing for players already seen. Never cache by the combination of IDs: there are effectively unlimited combinations. The page is cached at the edge for 24 h.
   - Every Supabase read goes through `src/lib/server/boundedFetch.js`: a 12 s timeout and at most 16 concurrent requests per instance. Player pages and the per-player endpoints are cached at the edge for 24 h. The nightly publish redeploys the site, which refreshes them.
   - `static/robots.txt` keeps general crawlers off `/api/` (except `/api/charts/`), `/mcp`, `/compare` and the `asof`/`ids` URL variants. Link-preview bots may fetch anything.
 - App is read-only for analytics tables (`player_ratings`, `players`, `season_sim`, `win_distribution`). The Elo voting feature (`elo_ratings`, `elo_votes` tables) is the exception — it performs writes via `/api/rate/vote`.

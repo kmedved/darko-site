@@ -11,6 +11,7 @@ import {
 } from './lineupRatings.js';
 import { createActivePlayersAccessor } from './activePlayersCache.js';
 import { createBoundedFetch } from './boundedFetch.js';
+import { createPlayerNameLookup } from './playerNameCache.js';
 import { addDays, asOfAnchorDate, asOfWindowStart, isPastRegularSeason, locateDate } from '$lib/utils/timeMachine.js';
 import { medianRecentMinutes } from '$lib/utils/fantasyScoring.js';
 import { heightOptionsFromRows, teamOptionsFromRows } from '$lib/utils/wowyFilterOptions.js';
@@ -45,6 +46,8 @@ const CACHE_MS = {
     // The ratings change once a night, and each nightly publish redeploys the site, which starts
     // fresh server instances; an hour only bounds how long an instance keeps the list.
     activePlayers: 3_600_000,
+    // Names change only with a publish, which redeploys onto fresh instances.
+    playerNames: 86_400_000,
     activeWowyPlayers: 300_000,
     wowyAllTimePlayers: 3_600_000,
     wowyAdjustedAllTimePlayers: 3_600_000,
@@ -639,14 +642,18 @@ async function getPlayersMapByIds(ids = [], columns = PLAYERS_DIM_COLUMNS) {
     return map;
 }
 
+// Cached per player, not per combination of IDs (see playerNameCache.js, #945).
+const lookupPlayerNames = createPlayerNameLookup({
+    fetchNames: async (ids) => {
+        const rows = await getPlayersMapByIds(ids, 'nba_id, player_name');
+        return new Map([...rows].map(([id, row]) => [id, row.player_name ?? null]));
+    },
+    ttlMs: CACHE_MS.playerNames
+});
+
 /** Player names for chart titles and link previews, in the order asked for; unknown IDs are null. */
 export async function getPlayerNames(ids = []) {
-    const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0).sort((a, b) => a - b);
-    if (unique.length === 0) return ids.map(() => null);
-    const map = await runCached(cacheKey('playerNames', unique.join(',')), CACHE_MS.playerHistory, () =>
-        getPlayersMapByIds(unique, 'nba_id, player_name')
-    );
-    return ids.map((id) => map.get(id)?.player_name ?? null);
+    return lookupPlayerNames(ids);
 }
 
 function getLookbackStartDate(anchorDate, days) {
