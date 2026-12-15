@@ -2,6 +2,14 @@ import { redirect } from '@sveltejs/kit';
 
 import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
 import { finalizeCacheHeaders, skipEdgeCache, withEdgeCacheScope } from './lib/server/edgeCacheGuard.js';
+import { setStaticRelease } from './lib/server/release/source.js';
+
+// The static release built into this deployment, if any (#975 Phase 2.2): the data readers use it
+// instead of Supabase. Installed at startup so tests that import this file load nothing extra.
+export async function init() {
+	const { staticReleaseProvider } = await import('./lib/server/release/index.js');
+	setStaticRelease(staticReleaseProvider);
+}
 
 const TRACKING_PARAMS = new Set([
 	's',

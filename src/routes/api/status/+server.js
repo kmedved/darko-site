@@ -4,6 +4,7 @@ import { version } from '$app/environment';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
+import { staticRelease } from '$lib/server/release/source.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -22,8 +23,12 @@ export async function GET({ setHeaders }) {
     const ratingsThrough = await getLatestGameDate().catch(partialFallback(null));
     setEdgeCache(setHeaders, STATUS_EDGE_CACHE);
     const built = Number(version);
+    const release = staticRelease()?.index ?? null;
     return json({
         ratings_through: ratingsThrough,
+        // Where pages read their data: the static release built into this deployment, or Supabase.
+        data_source: release ? 'static-release' : 'supabase',
+        release_id: release?.releaseId ?? null,
         built_at: Number.isFinite(built) && built > 0 ? new Date(built).toISOString() : null,
         generated_at: new Date().toISOString()
     });

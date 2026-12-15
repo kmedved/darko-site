@@ -3,7 +3,9 @@ import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
-import { loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
+import { error } from '@sveltejs/kit';
+import { PLAYER_HISTORY_CACHE, loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
+import { staticRelease } from '$lib/server/release/source.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { getActivePlayers, getFullPlayerProfileHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
 import { currentPlayerComps } from '$lib/utils/currentPlayerComps.js';
@@ -21,6 +23,8 @@ export async function load({ params, setHeaders }) {
     // Comps and seasons are side panels: without them the page still loads, and that partial page
     // is kept at the edge only briefly, so a later visit tries again (#945).
     const nbaId = parsePlayerRouteId(params.nbaId);
+    const release = staticRelease();
+    if (release) return loadFromRelease(release, nbaId, setHeaders);
     const sidePanel = (label, promise) => promise.catch(partialFallback([], `player ${label}`));
     const active = sidePanel('active players', getActivePlayers());
     const comps = sidePanel('comps', getPlayerComps(nbaId));
@@ -57,5 +61,34 @@ export async function load({ params, setHeaders }) {
         // Ranked here against the list already loaded, not by the browser downloading it (#945).
         percentiles: playerPercentiles(displayedPlayer, await active),
         ratingsThrough: await ratingsThrough
+    };
+}
+
+/**
+ * The same page from the static release (#975 Phase 2.2): the player's panel holds what the page's
+ * side panels read (the displayed snapshot, comps, seasons, current comps, rank and percentiles,
+ * worked out by these same readers when the release was built), and the career file's profile view
+ * is the page's history, blended and at four decimals. No database read.
+ */
+async function loadFromRelease(release, nbaId, setHeaders) {
+    setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
+    const [panel, career, daily] = await Promise.all([release.panel(nbaId), release.career(nbaId), release.shared('daily')]);
+    if (!panel || !career?.profile.length) error(404, `Player ${nbaId} not found`);
+    const name = panel.playerInfo?.player_name;
+    const shareUrl = new URL(`/player/${nbaId}?ids=${nbaId}`, 'https://www.darko.app');
+    const social = await careerShareMetadata(shareUrl, { title: `${name} — DARKO`, description: `Explore ${name}'s DARKO NBA ratings and career history.` });
+    social.url = `https://www.darko.app/player/${nbaId}`;
+    return {
+        nbaId,
+        playerInfo: panel.playerInfo,
+        historyMeta: { truncated: career.truncated, maxRows: career.maxRows },
+        social,
+        history: packRows(career.profile),
+        comps: panel.comps,
+        seasons: panel.seasons,
+        currentComps: panel.currentComps,
+        dpmRank: panel.dpmRank,
+        percentiles: panel.percentiles,
+        ratingsThrough: daily.ratingsThrough ?? null
     };
 }

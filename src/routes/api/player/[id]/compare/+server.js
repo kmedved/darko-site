@@ -5,7 +5,10 @@ import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { buildComparePayload } from '$lib/server/comparePlayer.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { displayHistory } from '$lib/server/historyDisplay.js';
-import { PLAYER_HISTORY_CACHE } from '$lib/server/playerPage.js';
+import { PLAYER_HISTORY_CACHE, roundHistoryValue } from '$lib/server/playerPage.js';
+import { staticRelease } from '$lib/server/release/source.js';
+import { packRows } from '$lib/utils/columnar.js';
+import { COMPARE_CHART_COLUMNS, COMPARE_FORMAT_VERSION } from '$lib/utils/compareTransport.js';
 import { MAX_FULL_HISTORY_ROWS, getFullPlayerHistory } from '$lib/server/supabase.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -20,6 +23,22 @@ export const config = {
 export async function GET({ params, setHeaders }) {
     const nbaId = Number(params.id);
     if (!Number.isInteger(nbaId) || nbaId <= 0) throw error(400, 'Invalid nba_id');
+
+    // From the static release: its Compare snapshot (the latest row at full precision, with games)
+    // and the chart's columns from the public history, already at four decimals.
+    const release = staticRelease();
+    if (release) {
+        const [panel, career] = await Promise.all([release.panel(nbaId), release.career(nbaId)]);
+        if (!panel || !career?.full.length) throw error(404, `Player ${nbaId} not found`);
+        setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
+        return json({
+            formatVersion: COMPARE_FORMAT_VERSION,
+            nba_id: nbaId,
+            player: panel.compareSnapshot,
+            history: packRows(career.full.map((row) => Object.fromEntries(COMPARE_CHART_COLUMNS.map((key) => [key, roundHistoryValue(row?.[key] ?? null)])))),
+            truncated: career.truncated
+        });
+    }
 
     // Games played are a side detail: without the season table they stay unknown.
     const seasons = getPlayerSeasons(nbaId).catch(partialFallback(null));

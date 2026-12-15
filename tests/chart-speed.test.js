@@ -164,3 +164,12 @@ test('the API docs state the 24-hour edge cache of the nightly endpoints', () =>
         assert.match(docs, new RegExp(`path: '${path.replace(/[/:]/g, (c) => `\\${c}`)}'[\\s\\S]*?cache: '24 hours edge`), path);
     }
 });
+
+test('a failed load while offline says nothing about the deployment and never reloads', async () => {
+    const { recoverFromStaleChunk } = await import('../src/lib/utils/staleChunk.js');
+    let reloads = 0;
+    const storage = { getItem: () => null, setItem() {} };
+    assert.equal(recoverFromStaleChunk({ storage, online: false, reload: () => reloads++ }), false);
+    assert.equal(recoverFromStaleChunk({ storage, online: true, reload: () => reloads++ }), true);
+    assert.equal(reloads, 1);
+});
