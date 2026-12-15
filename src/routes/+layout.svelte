@@ -9,6 +9,7 @@
 	import { dailyListed } from '$lib/utils/daily.js';
 	import { loadOptionalFont } from '$lib/fonts.js';
 	import { setTimeMachineCollapsed, syncTimeMachineFold, timeMachine, timeMachineFold } from '$lib/timeMachineState.svelte.js';
+	import { recoverFromStaleChunk } from '$lib/utils/staleChunk.js';
 	import {
 		AS_OF_PARAM,
 		formatAsOfDate,
@@ -74,13 +75,31 @@
 	// shortcuts and the open-with-a-question event live here so they work before the code arrives.
 	let AskDarkoComponent = $state(null);
 	let TimeMachineComponent = $state(null);
+	// A failed load is usually a tab left open across a deploy: reload once for the current version
+	// (staleChunk.js). Otherwise ⌘K or unfolding the strip again tries the load again.
 	$effect(() => {
 		if (!askOpen || AskDarkoComponent) return;
-		import('$lib/components/AskDarko.svelte').then((module) => (AskDarkoComponent = module.default));
+		import('$lib/components/AskDarko.svelte')
+			.then((module) => (AskDarkoComponent = module.default))
+			.catch(() => {
+				askOpen = false;
+				recoverFromStaleChunk();
+			});
 	});
 	$effect(() => {
 		if (!browser || timeMachineFold.folded || TimeMachineComponent) return;
-		import('$lib/components/TimeMachine.svelte').then((module) => (TimeMachineComponent = module.default));
+		import('$lib/components/TimeMachine.svelte')
+			.then((module) => (TimeMachineComponent = module.default))
+			.catch(() => recoverFromStaleChunk());
+	});
+	// Vite reports a script or style it couldn't preload; reloading recovers it (the import's catch
+	// handles the rest when the guard says no).
+	$effect(() => {
+		const onPreloadError = (event) => {
+			if (recoverFromStaleChunk()) event.preventDefault();
+		};
+		window.addEventListener('vite:preloadError', onPreloadError);
+		return () => window.removeEventListener('vite:preloadError', onPreloadError);
 	});
 	$effect(() => {
 		const ask = (event) => {

@@ -110,3 +110,57 @@ test('the watch star is drawn once and reused on every row', () => {
     assert.match(read('src/routes/+layout.svelte'), /<symbol id="watch-star-shape" viewBox="0 0 16 16">/);
     assert.match(read('src/lib/components/WatchStar.svelte'), /\.watch-star\.watched svg \{\s*fill: currentColor;/);
 });
+
+test('exports draw the trend points as vector circles in the image’s place', async () => {
+    const { replaceRasterPoints } = await import('../src/lib/utils/chartImageExport.js');
+    const made = [];
+    const doc = {
+        createElementNS: (ns, name) => {
+            const node = { ns, name, attributes: {}, children: [], setAttribute(k, v) { this.attributes[k] = v; }, appendChild(child) { this.children.push(child); } };
+            made.push(node);
+            return node;
+        }
+    };
+    let replacedWith = null;
+    const source = { __exportCircles: { centres: [[10.123, 20.5], [11, 21]], radius: 2, opacity: 0.3, fill: '#3987e5' } };
+    const target = { ownerDocument: doc, replaceWith: (node) => (replacedWith = node) };
+    const untouched = { ownerDocument: doc, replaceWith: () => assert.fail('only the point image is replaced') };
+    replaceRasterPoints([{}, source], [untouched, target]);
+    assert.equal(replacedWith.name, 'g');
+    assert.equal(replacedWith.attributes.fill, '#3987e5');
+    assert.deepEqual(replacedWith.children.map((c) => [c.name, c.attributes.cx, c.attributes.cy, c.attributes.r, c.attributes.opacity]), [
+        ['circle', '10.12', '20.50', '2', '0.3'],
+        ['circle', '11.00', '21.00', '2', '0.3']
+    ]);
+    assert.ok(made.every((node) => node.ns === 'http://www.w3.org/2000/svg'));
+    assert.match(read('src/lib/utils/chartImageExport.js'), /inlineComputedStyles\(sourceNodes\[index\], targetNodes\[index\]\);\s*\}\s*replaceRasterPoints\(sourceNodes, targetNodes\);/);
+    assert.match(read('src/lib/components/TalentTrendChart.svelte'), /image\.__exportCircles = \{ centres, radius, opacity, fill \};/);
+});
+
+test('a tab left open across a deploy reloads once for the current version, never in a loop', async () => {
+    const { STALE_CHUNK_RELOAD_GAP_MS, recoverFromStaleChunk } = await import('../src/lib/utils/staleChunk.js');
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    let reloads = 0;
+    const reload = () => (reloads += 1);
+    assert.equal(recoverFromStaleChunk({ storage, now: 1_000_000, reload }), true);
+    assert.equal(recoverFromStaleChunk({ storage, now: 1_000_000 + 1_000, reload }), false, 'not again right after');
+    assert.equal(recoverFromStaleChunk({ storage, now: 1_000_000 + STALE_CHUNK_RELOAD_GAP_MS + 1, reload }), true, 'a later deploy still recovers');
+    assert.equal(reloads, 2);
+    const broken = { getItem: () => { throw new Error('blocked'); }, setItem() {} };
+    assert.equal(recoverFromStaleChunk({ storage: broken, now: 5, reload }), false, 'no storage, no reload');
+    assert.equal(reloads, 2);
+
+    const layout = read('src/routes/+layout.svelte');
+    assert.match(layout, /import\('\$lib\/components\/AskDarko\.svelte'\)[\s\S]{0,120}\.catch\(\(\) => \{\s*askOpen = false;\s*recoverFromStaleChunk\(\);/);
+    assert.match(layout, /import\('\$lib\/components\/TimeMachine\.svelte'\)[\s\S]{0,120}\.catch\(\(\) => recoverFromStaleChunk\(\)\)/);
+    assert.match(layout, /window\.addEventListener\('vite:preloadError', onPreloadError\);/);
+    assert.match(layout, /if \(recoverFromStaleChunk\(\)\) event\.preventDefault\(\);/);
+});
+
+test('the API docs state the 24-hour edge cache of the nightly endpoints', () => {
+    const docs = read('src/routes/api/docs/+server.js');
+    for (const path of ['/api/active-players', '/api/player/:id/history']) {
+        assert.match(docs, new RegExp(`path: '${path.replace(/[/:]/g, (c) => `\\${c}`)}'[\\s\\S]*?cache: '24 hours edge`), path);
+    }
+});

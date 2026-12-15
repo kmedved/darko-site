@@ -49,6 +49,35 @@ function inlineComputedStyles(sourceNode, targetNode) {
     }
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * A chart that draws its points as one embedded image (TalentTrendChart.svelte) leaves them on the
+ * node as `__exportCircles`; the export copy gets them back as vector circles, in the image's
+ * place. An image embedded in an SVG isn't always rasterized on the first canvas draw (Safari),
+ * and vector points also survive canvas-blocking privacy settings.
+ */
+export function replaceRasterPoints(sourceNodes, targetNodes) {
+    for (let index = 0; index < sourceNodes.length; index += 1) {
+        const layer = sourceNodes[index]?.__exportCircles;
+        const target = targetNodes[index];
+        if (!layer || !target) continue;
+        const doc = target.ownerDocument;
+        const group = doc.createElementNS(SVG_NS, 'g');
+        group.setAttribute('class', 'trend-points');
+        group.setAttribute('fill', layer.fill);
+        for (const [cx, cy] of layer.centres) {
+            const circle = doc.createElementNS(SVG_NS, 'circle');
+            circle.setAttribute('cx', cx.toFixed(2));
+            circle.setAttribute('cy', cy.toFixed(2));
+            circle.setAttribute('r', String(layer.radius));
+            circle.setAttribute('opacity', String(layer.opacity));
+            group.appendChild(circle);
+        }
+        target.replaceWith(group);
+    }
+}
+
 function cloneSvgWithInlineStyles(svgEl, width, height) {
     const clone = svgEl.cloneNode(true);
     const sourceNodes = [svgEl, ...svgEl.querySelectorAll('*')];
@@ -57,6 +86,7 @@ function cloneSvgWithInlineStyles(svgEl, width, height) {
     for (let index = 0; index < sourceNodes.length; index += 1) {
         inlineComputedStyles(sourceNodes[index], targetNodes[index]);
     }
+    replaceRasterPoints(sourceNodes, targetNodes);
 
     if (!clone.getAttribute('xmlns')) {
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');

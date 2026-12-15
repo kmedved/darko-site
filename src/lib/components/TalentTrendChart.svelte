@@ -202,22 +202,29 @@
 		canvas.height = Math.ceil((h + 2 * pad) * ratio);
 		const context = canvas.getContext('2d');
 		if (!context) return;
+		const fill = resolveColor(color);
+		const centres = points.map((point) => [x(point.date), y(point.value)]);
 		context.scale(ratio, ratio);
-		context.fillStyle = resolveColor(color);
+		context.fillStyle = fill;
 		context.globalAlpha = opacity;
-		for (const point of points) {
+		for (const [cx, cy] of centres) {
 			context.beginPath();
-			context.arc(x(point.date) + pad, y(point.value) + pad, radius, 0, Math.PI * 2);
+			context.arc(cx + pad, cy + pad, radius, 0, Math.PI * 2);
 			context.fill();
 		}
-		g.append('image')
+		const image = g
+			.append('image')
 			.attr('class', 'trend-points')
 			.attr('x', -pad)
 			.attr('y', -pad)
 			.attr('width', w + 2 * pad)
 			.attr('height', h + 2 * pad)
 			.attr('preserveAspectRatio', 'none')
-			.attr('href', canvas.toDataURL('image/png'));
+			.attr('href', canvas.toDataURL('image/png'))
+			.node();
+		// Exports draw the same points as vector circles (chartImageExport.js): not every browser
+		// rasterizes an image embedded in an SVG on its first draw (Safari).
+		image.__exportCircles = { centres, radius, opacity, fill };
 	}
 
 	function renderChart() {
