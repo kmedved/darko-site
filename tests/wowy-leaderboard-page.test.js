@@ -280,7 +280,19 @@ test('the WOWY explainer starts folded so the table shows above the fold', async
     // The summary names it, so no label repeats "Reading the table" inside.
     assert.doesNotMatch(explainer[1], /wowy-method-label/);
     assert.match(explainer[1], /getMetricDefinition\('wowy_rapm'\)/);
-    assert.match(explainer[1], /Click a season to open it, or a team to see that team’s season\./);
+    const allTimeBranch = explainer[1].match(/\{#if isAllTimeView\}([\s\S]*?)\{:else if isCurrentView\}/);
+    const currentBranch = explainer[1].match(/\{:else if isCurrentView\}([\s\S]*?)\{:else\}/);
+    const seasonBranch = explainer[1].match(/\{:else\}([\s\S]*?)\{\/if\}/);
+    assert.ok(allTimeBranch && currentBranch && seasonBranch, 'explainer should cover all-time, current, and single-season views');
+    const seasonVsChartNote = /Season ratings estimate a player’s impact over a completed season\. Career charts show a smoothed game-by-game estimate, so their values can differ\./;
+    assert.match(allTimeBranch[1], seasonVsChartNote);
+    assert.match(seasonBranch[1], seasonVsChartNote);
+    assert.doesNotMatch(currentBranch[1], seasonVsChartNote);
+    assert.match(allTimeBranch[1], /Click a season to open it, or a team to see that team’s season\./);
+    assert.match(currentBranch[1], /Click a team to filter the current roster\./);
+    assert.doesNotMatch(currentBranch[1], /Click a season/i);
+    assert.match(seasonBranch[1], /Click a team to see that team’s season\./);
+    assert.doesNotMatch(seasonBranch[1], /Click a season/i);
     assert.match(explainer[1], /<a href="\/wowy\/about">About WOWY RAPM/);
     assert.match(explainer[1], /<a href="\/trajectories\?metric=wowy_rapm">Explore career trajectories/);
     // Folded, the panel sits at the top of its column instead of stretching to the header's height.
