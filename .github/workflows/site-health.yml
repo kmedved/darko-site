@@ -1,0 +1,36 @@
+name: Site health
+
+# Every hour, from outside Vercel, check that darko.app's pages and the assistant endpoint answer and
+# that the data is fresh (scripts/check-site-health.mjs): a live status (generated in the last 15
+# minutes), ratings no more than 4 days past their last game day, and a build no more than 4 days
+# old (every nightly publish redeploys). A build over 36 hours old only adds a warning to the run,
+# so a day without games doesn't email anyone. A failed run emails the repo owner. Between seasons,
+# set the repository variable DARKO_HEALTH_FRESHNESS to off; DARKO_HEALTH_MAX_BUILD_HOURS and
+# DARKO_HEALTH_MAX_DATA_DAYS adjust the limits. This stands in for Vercel Observability's alerts.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check www.darko.app
+        env:
+          DARKO_HEALTH_FRESHNESS: ${{ vars.DARKO_HEALTH_FRESHNESS }}
+          DARKO_HEALTH_MAX_BUILD_HOURS: ${{ vars.DARKO_HEALTH_MAX_BUILD_HOURS }}
+          DARKO_HEALTH_MAX_DATA_DAYS: ${{ vars.DARKO_HEALTH_MAX_DATA_DAYS }}
+        run: node scripts/check-site-health.mjs https://www.darko.app
