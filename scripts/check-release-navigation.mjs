@@ -5,7 +5,10 @@
 //   2. the search box and Ask DARKO search the release's index in the browser (no /api/search-players),
 //      with retired players' latest DPM (Jordan) and WOWY-only careers in Trajectories;
 //   3. hovering a player link preloads his career file before the click;
-//   4. a tab whose release files are gone after a newer deploy (404 + a different /release.json)
+//   4. a hover preload that finds a file gone never reloads the tab;
+//   5. a career file that fails to load shows a retry, never the page's few shell rows as a chart;
+//   6. server data from a newer release on a client navigation reloads the tab instead of mixing;
+//   7. a tab whose release files are gone after a newer deploy (404 + a different /release.json)
 //      reloads once onto the new release, and never loops.
 // Usage: node scripts/check-release-navigation.mjs http://localhost:4173 [path-to-chrome]
 import { spawn } from 'node:child_process';
@@ -49,10 +52,18 @@ try {
     };
     const requests = [];
     let loads = 0;
+    let intercept = null;
     listeners.push((message) => {
         if (message.method === 'Network.requestWillBeSent') requests.push(new URL(message.params.request.url).pathname);
         if (message.method === 'Page.loadEventFired') loads += 1;
+        if (message.method === 'Fetch.requestPaused') {
+            if (intercept) intercept(message.params);
+            else send('Fetch.continueRequest', { requestId: message.params.requestId });
+        }
     });
+    const b64 = (text) => Buffer.from(text).toString('base64');
+    const clearReloadGuard = () => evaluate(`sessionStorage.removeItem('darko-stale-chunk-reload'); true`);
+    const newerPointer = (params) => send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: b64(JSON.stringify({ releaseId: 'a-newer-release' })) });
     const count = (pattern) => requests.filter((path) => pattern.test(path)).length;
     await send('Network.enable');
     await send('Network.setCacheDisabled', { cacheDisabled: false });
@@ -108,14 +119,55 @@ try {
     await sleep(800);
     check(count(new RegExp(`^/data/h/${hoverId}\\.`)) === 1, `hovering player ${hoverId}'s link preloaded his career file (${count(new RegExp(`^/data/h/${hoverId}\\.`))})`);
 
-    // 4. A newer deploy: this tab's files are gone and /release.json names another release
+    // 4. A hover preload that finds the file gone (and a newer /release.json) never reloads.
+    await clearReloadGuard();
+    const staleId = await evaluate(`document.querySelectorAll('a.player-link[href^="/player/"]')[9].getAttribute('href').split('/')[2]`);
+    intercept = (params) => (params.request.url.endsWith('/release.json') ? newerPointer(params) : send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 404, body: b64('gone') }));
+    await send('Fetch.enable', { patterns: [{ urlPattern: `*/data/h/${staleId}.*` }, { urlPattern: '*/release.json' }] });
+    const loadsBeforeHover = loads;
+    const staleBox = await evaluate(`(() => { const r = document.querySelectorAll('a.player-link[href^="/player/"]')[9].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: staleBox.x, y: staleBox.y });
+    await sleep(2500);
+    check(count(new RegExp(`^/data/h/${staleId}\\.`)) >= 1 && loads === loadsBeforeHover, `a hover preload that found player ${staleId}'s file gone did not reload the tab (${loads - loadsBeforeHover} reloads)`);
+    await send('Fetch.disable');
+    intercept = null;
+
+    // 5. The career file fails: a retry, never the shell's few rows drawn as the career.
+    intercept = (params) => send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 500, body: b64('down') });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/h/2544.*' }] });
+    await send('Page.navigate', { url: `${origin}/player/2544` });
+    await waitFor(`/could not be loaded/.test(document.querySelector('.history-pending')?.innerText ?? '')`, 'the career-history error');
+    check(await evaluate(`!document.querySelector('.trend-chart-container svg image.trend-points') && !!document.querySelector('.history-pending button')`), 'a failed career fetch shows Retry and no chart from the shell rows');
+    check(await evaluate(`/LeBron James/.test(document.body.innerText) && !!document.querySelector('#percentiles')`), 'the headline, percentiles and the rest render without the career');
+    await send('Fetch.disable');
+    intercept = null;
+    await evaluate(`document.querySelector('.history-pending button').click()`);
+    await waitFor(`!!document.querySelector('.trend-chart-container svg image.trend-points')`, 'the chart after Retry');
+    check(await evaluate(`!!document.querySelector('.trend-chart-container svg image.trend-points')`), 'Retry loads the full career and draws the chart');
+
+    // 6. A client navigation returns data from a newer release than this tab reads: reload, never mix.
+    await clearReloadGuard();
+    const releaseId = (await fetch(`${origin}/release.json`).then((r) => r.json())).releaseId;
+    intercept = async (params) => {
+        if (params.responseStatusCode === undefined) return send('Fetch.continueRequest', { requestId: params.requestId });
+        const { body, base64Encoded } = (await send('Fetch.getResponseBody', { requestId: params.requestId })).result;
+        const text = (base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body).replaceAll(`"${releaseId}"`, '"a-newer-release"');
+        send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: params.responseStatusCode, responseHeaders: params.responseHeaders, body: b64(text) });
+    };
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*__data.json*', requestStage: 'Response' }] });
+    const loadsBeforeNav = loads;
+    const nextPlayer = await evaluate(`[...document.querySelectorAll('a[href^="/player/"]')].map((a) => a.getAttribute('href')).find((href) => /^\\/player\\/\\d+$/.test(href) && href !== '/player/2544')`);
+    await evaluate(`document.querySelector('a[href="${nextPlayer}"]').click()`);
+    await sleep(5000);
+    check(loads - loadsBeforeNav === 1, `newer-release data on a client navigation to ${nextPlayer} reloaded the tab onto it (${loads - loadsBeforeNav} reload)`);
+    await send('Fetch.disable');
+    intercept = null;
+    check(await evaluate(`location.pathname === '${nextPlayer}' && !!document.querySelector('.trend-chart-container svg image.trend-points')`), 'after the reload the page shows that player from one release');
+
+    // 7. A newer deploy: this tab's files are gone and /release.json names another release.
+    await clearReloadGuard();
+    intercept = (params) => (params.request.url.endsWith('/release.json') ? newerPointer(params) : send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 404, body: b64('gone') }));
     await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/h/201939.*' }, { urlPattern: '*/release.json' }] });
-    listeners.push((message) => {
-        if (message.method !== 'Fetch.requestPaused') return;
-        const url = message.params.request.url;
-        const body = url.endsWith('/release.json') ? Buffer.from(JSON.stringify({ releaseId: 'a-newer-release' })).toString('base64') : Buffer.from('gone').toString('base64');
-        send('Fetch.fulfillRequest', { requestId: message.params.requestId, responseCode: url.endsWith('/release.json') ? 200 : 404, body });
-    });
     const loadsBefore = loads;
     await send('Page.navigate', { url: `${origin}/compare?ids=2544,201939` });
     await sleep(6000);

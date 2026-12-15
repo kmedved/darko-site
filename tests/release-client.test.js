@@ -118,9 +118,35 @@ test('pages name their release; the pointer is never cached; player pages ship a
     assert.match(read('src/app.html'), /<meta name="darko-release" content="%darko\.release%" \/>/);
     assert.match(read('src/hooks.server.js'), /transformPageChunk: \(\{ html \}\) => html\.replace\('%darko\.release%', releaseMeta\)/);
     const vercel = JSON.parse(read('vercel.json'));
-    assert.ok(vercel.headers.find((rule) => rule.source === '/release.json').headers.some((h) => h.value === 'public, max-age=0, must-revalidate'));
+    assert.ok(vercel.headers.find((rule) => rule.source === '/release.json').headers.some((h) => h.key === 'Cache-Control' && h.value === 'no-store'));
     assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /history: packRows\(profileShellRows\(career\.profile, \{ asOf \}\)\),\s*historyComplete: false,/);
-    assert.match(read('src/routes/player/[nbaId]/+page.svelte'), /if \(data\.historyComplete !== false \|\| !pinnedRelease\(\)\) return;/);
+    const page = read('src/routes/player/[nbaId]/+page.svelte');
+    // The shell rows never draw as the career; the chart waits, or says it couldn't load and retries.
+    assert.match(page, /const awaitingHistory = \$derived\(data\.historyComplete === false && releaseHistory\?\.nbaId !== data\.nbaId\);/);
+    assert.match(page, /\{#if awaitingHistory\}[\s\S]*?onclick=\{\(\) => \(releaseHistoryAttempt \+= 1\)\}>Retry<\/button>[\s\S]*?\{:else\}\s*<TalentTrendChart/);
+    // Data from another release than the tab's reloads rather than mixing.
+    assert.match(page, /if \(!pinned \|\| \(data\.releaseId && data\.releaseId !== pinned\.releaseId\)\) \{\s*if \(!recoverFromStaleChunk\(\)\)/);
+    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /releaseId: release\.index\.releaseId,/);
     assert.match(read('src/routes/+layout.svelte'), /hoverPreload = setTimeout\(\(\) => preloadReleaseCareer\(match\[1\]\), 120\);/);
     assert.match(read('src/lib/components/AskDarko.svelte'), /const rows = await apiSearchPlayers\(text\);/);
+});
+
+test('a hover preload that finds a file gone never reloads; the reader’s own request does', async () => {
+    const { preloadReleaseCareer } = await import('../src/lib/release/client.js');
+    globalThis.sessionStorage.clear();
+    const before = reloads;
+    pointer = { releaseId: 'r3' };
+    preloadReleaseCareer(8);
+    await new Promise((done) => setTimeout(done, 20));
+    assert.equal(reloads, before, 'speculative: no reload');
+    await assert.rejects(api.apiPlayerHistory(8, { full: true }), /is gone/);
+    assert.equal(reloads, before + 1, 'the reader asking for him reloads onto the newer release');
+});
+
+test('the build rejects a panel shard naming an unexpected player id', () => {
+    const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 's.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
+    for (const id of ['../etc', '8']) {
+        const panels = new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ [id]: { compareSnapshot: {} } }))]]);
+        assert.throws(() => clientFiles({ manifest, files: panels }), /unexpected player id/, id);
+    }
 });

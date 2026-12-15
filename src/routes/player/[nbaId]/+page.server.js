@@ -89,6 +89,8 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
         social,
         history: packRows(profileShellRows(career.profile, { asOf })),
         historyComplete: false,
+        // Which release this page came from, so a tab reading an older one reloads rather than mix.
+        releaseId: release.index.releaseId,
         comps: panel.comps,
         seasons: panel.seasons,
         currentComps: panel.currentComps,

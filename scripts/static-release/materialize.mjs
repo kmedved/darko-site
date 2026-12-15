@@ -207,8 +207,10 @@ export function clientFiles({ manifest, files }) {
     for (const [shard, name] of Object.entries(manifest.panelShards)) {
         const panels = JSON.parse(files.get(name).toString('utf8'));
         for (const [id, panel] of Object.entries(panels)) {
+            if (!/^-?\d+$/.test(id) || !Object.hasOwn(manifest.players, id)) throw new Error(`Panel shard ${shard} has an unexpected player id: ${id}`);
             const body = Buffer.from(JSON.stringify(panel.compareSnapshot ?? null));
             const file = hashedName(`s/${id}`, body);
+            if (!new RegExp(`^s/${id}\\.[0-9a-f]{8}\\.json$`).test(file)) throw new Error(`Unexpected snapshot file name: ${file}`);
             out.set(file, body);
             snapshots[id] = file;
         }

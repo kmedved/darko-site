@@ -55,13 +55,21 @@ async function releaseMoved() {
 
 function fetchReleaseJson(path) {
     return fetch(`/data/${path}`).then(async (response) => {
-        if (response.status === 404) {
-            await releaseMoved();
-            throw new ReleaseFileMissing(`The release file ${path} is gone`);
-        }
+        if (response.status === 404) throw new ReleaseFileMissing(`The release file ${path} is gone`);
         if (!response.ok) throw new Error(`Release file ${path}: HTTP ${response.status}`);
         return response.json();
     });
+}
+
+// A file gone from a request the reader made (not a hover preload) may mean a newer deploy: check,
+// and reload onto it if so.
+async function recovering(promise) {
+    try {
+        return await promise;
+    } catch (error) {
+        if (error instanceof ReleaseFileMissing) await releaseMoved();
+        throw error;
+    }
 }
 
 function manifest() {
@@ -87,19 +95,21 @@ async function careerFile(nbaId) {
  */
 export function releaseCareer(nbaId) {
     const key = String(Number.parseInt(nbaId, 10));
-    return remember(careers, key, async () => {
+    return recovering(remember(careers, key, async () => {
         const raw = await careerFile(nbaId);
         return raw ? unpackCareer(raw) : null;
-    }, MAX_CAREERS);
+    }, MAX_CAREERS));
 }
 
 /** A player's Compare snapshot (the latest row at full precision, with games), or null. */
-export async function releaseSnapshot(nbaId) {
-    const entry = await playerFiles(nbaId);
-    return entry?.[1] ? remember(files, entry[1], () => fetchReleaseJson(entry[1]), MAX_FILES) : null;
+export function releaseSnapshot(nbaId) {
+    return recovering(playerFiles(nbaId).then((entry) => (entry?.[1] ? remember(files, entry[1], () => fetchReleaseJson(entry[1]), MAX_FILES) : null)));
 }
 
-/** Start downloading a player's career file (hovering a link to him); errors are left for later. */
+/**
+ * Start downloading a player's career file (hovering a link to him). Speculative: a failure, even a
+ * missing file, is ignored here and never reloads the tab; the reader's own request decides that.
+ */
 export function preloadReleaseCareer(nbaId) {
     if (!pinnedRelease()) return;
     careerFile(nbaId).catch(() => {});
@@ -107,8 +117,8 @@ export function preloadReleaseCareer(nbaId) {
 
 /** The release's player search (staticReleaseSearch.js), loaded on first use. */
 export function releaseSearch() {
-    return remember(permanent, 'search', async () => {
+    return recovering(remember(permanent, 'search', async () => {
         const raw = await fetchReleaseJson((await manifest()).search);
         return createReleaseSearch(unpackRows(raw.players), unpackRows(raw.snapshots), unpackRows(raw.wowyPlayers));
-    });
+    }));
 }
