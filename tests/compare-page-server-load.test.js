@@ -28,7 +28,8 @@ test('six players stay six everywhere Compare is linked from or hands off to', a
         read('src/lib/components/TeamDetailView.svelte'),
         read('src/lib/utils/careerChartSpec.js')
     ]);
-    assert.match(page, /if \(requestedIds\.length >= MAX_COMPARE_PLAYERS\) return;/);
+    assert.match(page, /if \(kept\.length >= MAX_COMPARE_PLAYERS\) return;/);
+    assert.match(team, /Compare the top six<\/a>/);
     assert.doesNotMatch(page, /slice\(0, 4\)|>= 4\b|\/4 players|up to (4|four)/);
     assert.match(board, /const MAX_PICKS = MAX_COMPARE_PLAYERS;/);
     assert.match(team, /\.slice\(0, MAX_COMPARE_PLAYERS\)/);
@@ -111,10 +112,13 @@ test("Compare's CSV exports the games the page shows, with their coverage and th
 
 test('a failed player is named, and choosing him again retries instead of doing nothing', async () => {
     assert.equal(compareFailureNotice([]), null);
-    assert.match(compareFailureNotice([3, 9]), /3, 9\. Search for a player again to retry\./);
+    assert.match(compareFailureNotice([3, 9]), /3, 9\. Choose one again to retry; adding or removing a player drops them\./);
     const page = await read('src/routes/compare/+page.svelte');
     // Re-selecting a requested player whose load failed clears the failure and loads him again.
     assert.match(page, /if \(requestedIds\.includes\(id\)\) \{[\s\S]*?if \(failed\[id\]\) \{\s*failed = without\(failed, id\);\s*retries \+= 1;/);
+    // A dead id leaves the URL with the next add or remove, so it never holds one of the six places.
+    assert.match(page, /const kept = shownIds;\s*if \(kept\.length >= MAX_COMPARE_PLAYERS\) return;\s*syncCompareUrl\(\[\.\.\.kept, id\]\);/);
+    assert.match(page, /syncCompareUrl\(shownIds\.filter\(\(id\) => id !== nbaId\)\);/);
     // And he stays searchable while failed.
     assert.match(page, /const shownIds = \$derived\(requestedIds\.filter\(\(id\) => !failed\[id\]\)\);/);
     assert.match(page, /const excludeIds = \$derived\(shownIds\);/);

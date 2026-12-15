@@ -109,14 +109,17 @@
 			}
 			return;
 		}
-		if (requestedIds.length >= MAX_COMPARE_PLAYERS) return;
+		// Players that failed to load leave the URL with the next change, so a dead id never holds
+		// one of the six places.
+		const kept = shownIds;
+		if (kept.length >= MAX_COMPARE_PLAYERS) return;
 
-		syncCompareUrl([...requestedIds, id]);
+		syncCompareUrl([...kept, id]);
 	}
 
 	function removePlayer(nbaId) {
 		failed = without(failed, nbaId);
-		syncCompareUrl(requestedIds.filter((id) => id !== nbaId));
+		syncCompareUrl(shownIds.filter((id) => id !== nbaId));
 	}
 
 	// A player who failed to load stays searchable, so choosing him again retries.

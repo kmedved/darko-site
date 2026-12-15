@@ -29,6 +29,6 @@ export function parseCompareIds(rawIds) {
 /** The notice for requested players that couldn't be loaded, or null. */
 export function compareFailureNotice(failedIds) {
     return failedIds.length > 0
-        ? `Some requested players could not be loaded: ${failedIds.join(', ')}. Search for a player again to retry.`
+        ? `Some requested players could not be loaded: ${failedIds.join(', ')}. Choose one again to retry; adding or removing a player drops them.`
         : null;
 }
