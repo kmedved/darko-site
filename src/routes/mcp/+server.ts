@@ -8,6 +8,7 @@ import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getRatingMoves } from '$lib/server/daily.js';
 import { buildCareerChart, chartSpecSchema, whiteThemeTokens } from '$lib/server/charts/service.js';
 import { createDarkoServer } from '$lib/server/mcp/server.js';
+import { withCachedReads } from '$lib/server/mcp/cachedSources.js';
 import { createUsageRecorder } from '$lib/server/mcp/usage.js';
 import type { RequestHandler } from './$types';
 
@@ -32,8 +33,11 @@ async function recordUsage(metrics: { tool: string; client: string; ok: boolean;
 }
 const onToolCall = createUsageRecorder({ record: recordUsage });
 
+// One set per instance, so repeated tool calls share the cached reads (#945).
+const cachedSources = withCachedReads({ ...sources, getLatestGameDate, getPlayerComps, getRatingMoves });
+
 const handler = createMcpHandler(({ requestInfo }) => createDarkoServer({
-  sources: { ...sources, getLatestGameDate, getPlayerComps, getRatingMoves }, charts: { buildCareerChart, whiteThemeTokens }, chartSpecSchema,
+  sources: cachedSources, charts: { buildCareerChart, whiteThemeTokens }, chartSpecSchema,
   onToolCall, userAgent: requestInfo?.headers.get('user-agent') ?? '',
   origin: requestInfo ? new URL(requestInfo.url).origin : 'https://www.darko.app'
 }), { legacy: 'stateless' });

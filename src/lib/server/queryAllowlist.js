@@ -1,6 +1,11 @@
 import { CHART_QUERY_KEYS } from '../utils/careerChartSpec.js';
 import { DISPLAY_VIEW_QUERY_KEY, LEGACY_DISPLAY_VIEW_QUERY_KEY, isDisplayView } from '../displayMode.js';
 import { AS_OF_PARAM } from '../utils/timeMachine.js';
+import { COLUMN_SETS } from '../utils/leaderboardColumns.js';
+import { LEADERBOARD_RANGE_PARAMS, LEADERBOARD_STATE_PARAMS, MAX_QUERY_LENGTH } from '../utils/leaderboardState.js';
+import { AGE_GROUPS, POSITION_GROUPS } from '../utils/leaderboardViews.js';
+import { FANTASY_PRESETS } from '../utils/fantasyScoring.js';
+import { VALID_LINEUP_SIZES } from './lineupRatings.js';
 
 // Query strings on the routes that read the most data (#945). The CDN caches each distinct URL
 // separately, so every unknown parameter (or a junk value) would be a fresh render and a fresh
@@ -13,6 +18,9 @@ const isCalendarDate = (value) => {
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 const anyValue = () => true;
+const oneOf = (values) => (value) => values.includes(value);
+const seasonYear = (value) => /^\d{4}$/.test(value);
+const finiteNumber = (value) => value.trim() !== '' && Number.isFinite(Number(value));
 
 // Every page keeps the Time Machine date (carried across navigation by +layout.svelte) and the
 // display-view preview (?display=, legacy ?view=).
@@ -26,7 +34,58 @@ const PAGE_PARAMS = {
 // in the assistant (chartSpecFromUrl), so they stay.
 const CHART_PARAMS = Object.fromEntries(CHART_QUERY_KEYS.map((key) => [key, anyValue]));
 
+// The leaderboard's own state (leaderboardState.js), each value as the board writes it: a team
+// abbreviation, a listed position or age group, the column set and Distribution stat, the sort,
+// the search text (up to 60 characters) and the stat ranges.
+const LEADERBOARD_VALUES = {
+    team: (value) => /^[A-Za-z]{2,4}$/.test(value.trim()),
+    pos: oneOf(POSITION_GROUPS.map((group) => group.key)),
+    age: oneOf(AGE_GROUPS.map((group) => group.key)),
+    watch: (value) => value === '1',
+    q: (value) => value.length <= MAX_QUERY_LENGTH,
+    sort: (value) => /^[a-z0-9_]{1,60}$/.test(value),
+    dir: oneOf(['asc', 'desc']),
+    dist: (value) => /^[a-z0-9_]{1,40}$/.test(value),
+    cols: oneOf(COLUMN_SETS.map((set) => set.key)),
+    ...Object.fromEntries(LEADERBOARD_RANGE_PARAMS.map((key) => [key, finiteNumber]))
+};
+export const LEADERBOARD_PARAMS = Object.fromEntries(LEADERBOARD_STATE_PARAMS.map((key) => [key, LEADERBOARD_VALUES[key]]));
+
 const RULES = [
+    {
+        // The leaderboard: the season picker (?season=) and the board's state.
+        pattern: /^\/$/,
+        params: { ...PAGE_PARAMS, ...LEADERBOARD_PARAMS, season: seasonYear }
+    },
+    {
+        pattern: /^\/team\/[^/]+\/?$/,
+        params: { ...PAGE_PARAMS }
+    },
+    {
+        pattern: /^\/daily\/?$/,
+        params: { ...PAGE_PARAMS }
+    },
+    {
+        // Ask DARKO links pick the scoring (?scoring=categories); the page then drops it.
+        pattern: /^\/projections\/?$/,
+        params: { ...PAGE_PARAMS, scoring: oneOf(Object.keys(FANTASY_PRESETS)) }
+    },
+    {
+        // ?view=current is WOWY's own, beside the display views the legacy ?view= also carries.
+        // ?rating= is from older links (the page opens all time for either value).
+        pattern: /^\/wowy\/?$/,
+        params: {
+            ...PAGE_PARAMS,
+            season: (value) => seasonYear(value.trim()) || value.trim() === 'current',
+            [LEGACY_DISPLAY_VIEW_QUERY_KEY]: (value) => value === 'current' || isDisplayView(value),
+            team: (value) => value.trim().length > 0 && value.trim().length <= 60,
+            rating: oneOf(['adjusted', 'average'])
+        }
+    },
+    {
+        pattern: /^\/lineups\/?$/,
+        params: { ...PAGE_PARAMS, size: oneOf(VALID_LINEUP_SIZES.map(String)) }
+    },
     {
         pattern: /^\/player\/[^/]+\/?$/,
         params: { ...CHART_PARAMS, ...PAGE_PARAMS }

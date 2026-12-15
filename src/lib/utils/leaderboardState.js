@@ -28,9 +28,11 @@ export const DEFAULT_LEADERBOARD_STATE = Object.freeze({
     ranges: Object.freeze({})
 });
 
-const RANGE_PARAMS = RANGE_FILTERS.flatMap(({ key }) => [`${key}_min`, `${key}_max`]);
-const STATE_PARAMS = ['team', 'pos', 'age', 'watch', 'q', 'sort', 'dir', 'dist', 'cols', ...RANGE_PARAMS];
-const MAX_QUERY_LENGTH = 60;
+export const LEADERBOARD_RANGE_PARAMS = Object.freeze(RANGE_FILTERS.flatMap(({ key }) => [`${key}_min`, `${key}_max`]));
+// Every parameter the board writes. The server's query allowlist (src/lib/server/queryAllowlist.js)
+// keeps exactly these on `/`, so a new one must be added there too.
+export const LEADERBOARD_STATE_PARAMS = Object.freeze(['team', 'pos', 'age', 'watch', 'q', 'sort', 'dir', 'dist', 'cols', ...LEADERBOARD_RANGE_PARAMS]);
+export const MAX_QUERY_LENGTH = 60;
 
 function numberOrNull(value) {
     if (value === null || value === undefined || String(value).trim() === '') return null;
@@ -92,7 +94,7 @@ export function readLeaderboardState(params, { teams = [], positions = [], ages 
 /** `base` with the state's parameters in place of any old ones; defaults are left out. */
 export function leaderboardSearchParams(state, base = '') {
     const params = new URLSearchParams(base);
-    for (const key of STATE_PARAMS) params.delete(key);
+    for (const key of LEADERBOARD_STATE_PARAMS) params.delete(key);
     const put = (key, value, fallback) => {
         if (value !== undefined && value !== null && value !== '' && value !== fallback) params.set(key, String(value));
     };

@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 
 import { getActivePlayers } from '$lib/server/supabase.js';
 import { ACTIVE_PLAYER_VIEWS, projectPlayers } from '$lib/server/playerViews.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -11,21 +11,14 @@ export const config = {
 };
 
 export async function GET({ url, setHeaders }) {
-    setEdgeCache(setHeaders, {
-        edgeSMaxAge: 3600,
-        swr: 86400,
-        sie: 86400
-    });
+    setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
 
     const team = url.searchParams.get('team')?.trim() || '';
     const requestedView = url.searchParams.get('view')?.trim() || '';
     const view = ACTIVE_PLAYER_VIEWS.includes(requestedView) ? requestedView : null;
 
     const players = await getActivePlayers(team ? { teamName: team } : {});
-    const projected = projectPlayers(players, view);
-    if (view === 'random') {
-        const randomPlayer = projected[Math.floor(Math.random() * projected.length)];
-        return json(randomPlayer ? [randomPlayer] : []);
-    }
-    return json(projected);
+    // view=random is the light list Trajectories' Random button picks from in the browser, so the
+    // day-long edge cache doesn't freeze the pick (#945).
+    return json(projectPlayers(players, view));
 }

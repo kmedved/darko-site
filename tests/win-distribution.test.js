@@ -85,6 +85,6 @@ test('the league read pages past the row cap on a stable order', async () => {
     assert.match(server, /\.order\('team_name', \{ ascending: true \}\)\s*\.order\('wins', \{ ascending: true \}\)\s*\.range\(/);
 
     const load = await read('src/routes/standings/+page.server.js');
-    assert.match(load, /getLeagueWinDistribution\(\)\.catch\(\(\) => null\)/);
+    assert.match(load, /getLeagueWinDistribution\(\)\.catch\(partialFallback\(null\)\)/);
     assert.match(load, /winDistributions: winRows \? leagueWinDistributions\(winRows, teamNames\) : null/);
 });

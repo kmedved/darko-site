@@ -49,9 +49,8 @@ test('WOWY leaderboard loader serves Season-Adjusted ratings, Current, and URL-s
     assert.match(contents, /allTimeHasMore = page\.hasMore/);
     // A clicked team arrives as ?team= and the page filters to it.
     assert.match(contents, /selectedTeam: parseTeamParam\(url\.searchParams\.get\('team'\)\)/);
-    assert.match(contents, /setEdgeCache\(setHeaders, \{/);
-    assert.match(contents, /edgeSMaxAge:\s*300/);
-    assert.match(contents, /swr:\s*3600/);
+    // A day at the edge (#945): each WOWY publish redeploys the site, which empties the cache.
+    assert.match(contents, /setEdgeCache\(setHeaders, DAILY_EDGE_CACHE\);/);
 });
 
 test('WOWY leaderboard shows Season-Adjusted ratings by season, all time, and Current', async () => {
@@ -300,7 +299,7 @@ test('all-time WOWY API forwards complete filters into bounded server pages', as
     assert.match(contents, /offset: numericParam\(url, 'offset'\) \?\? 0/);
     assert.match(contents, /sortColumn: textParam\(url, 'sort'\)/);
     assert.match(contents, /sortDirection: textParam\(url, 'direction'\)/);
-    assert.match(contents, /edgeSMaxAge: 300/);
+    assert.match(contents, /setEdgeCache\(setHeaders, DAILY_EDGE_CACHE\);/);
     assert.match(contents, /return json\(\{ error: error\.message \}, \{ status: 400 \}\)/);
 });
 

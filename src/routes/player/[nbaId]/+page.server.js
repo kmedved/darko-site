@@ -2,11 +2,13 @@ import { careerShareMetadata } from '$lib/server/charts/share.js';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { getActivePlayers, getFullPlayerProfileHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
 import { currentPlayerComps } from '$lib/utils/currentPlayerComps.js';
 import { dpmRank } from '$lib/utils/playerProfile.js';
+import { playerPercentiles } from '$lib/utils/playerPercentiles.js';
 import { isBurnInRow } from '$lib/utils/historyBurnIn.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -16,18 +18,15 @@ export const config = {
 };
 
 export async function load({ params, setHeaders }) {
-    // Comps and seasons are side panels: without them the page still loads.
+    // Comps and seasons are side panels: without them the page still loads, and that partial page
+    // is kept at the edge only briefly, so a later visit tries again (#945).
     const nbaId = parsePlayerRouteId(params.nbaId);
-    const sidePanel = (label, promise) =>
-        promise.catch((error) => {
-            console.error(`player ${label} failed`, error);
-            return [];
-        });
+    const sidePanel = (label, promise) => promise.catch(partialFallback([], `player ${label}`));
     const active = sidePanel('active players', getActivePlayers());
     const comps = sidePanel('comps', getPlayerComps(nbaId));
     const seasons = sidePanel('seasons', getPlayerSeasons(nbaId).then((rows) => rows ?? []));
     // The date the percentiles are stamped with; without it they fall back to the row's own.
-    const ratingsThrough = getLatestGameDate().catch(() => null);
+    const ratingsThrough = getLatestGameDate().catch(partialFallback(null));
     const { historyRows: rawHistoryRows, ...page } = await loadPlayerPageData({
         nbaIdParam: params.nbaId,
         setHeaders,
@@ -55,6 +54,8 @@ export async function load({ params, setHeaders }) {
         seasons: await seasons,
         currentComps: currentPlayerComps(page.playerInfo, await active),
         dpmRank: dpmRank(nbaId, await active),
+        // Ranked here against the list already loaded, not by the browser downloading it (#945).
+        percentiles: playerPercentiles(displayedPlayer, await active),
         ratingsThrough: await ratingsThrough
     };
 }

@@ -244,7 +244,7 @@ test("single-game updates give the offense/defense bar the row's room, and empty
 
 test('The Daily defaults to the rotation and falls back to every player without minutes', async () => {
     const server = await fs.readFile(path.resolve(process.cwd(), 'src/routes/daily/+page.server.js'), 'utf8');
-    assert.match(server, /getGameMinutes\(starts\.season, end\)\.catch\(\(\) => null\)/);
+    assert.match(server, /getGameMinutes\(starts\.season, end\)\.catch\(partialFallback\(null\)\)/);
     assert.match(server, /withWindowMinutes\(moves, gameMinutes, starts, end\)/);
     assert.match(server, /ids: ids\[key\] \?\? \[\]/);
     assert.match(server, /rotationUpdates,/);

@@ -125,8 +125,8 @@ test('the About page keeps its methodology and accuracy claim, and says the rest
 
 test("the About page's data: live counts, a season at a time, a draft class", async () => {
 	const loader = await read('src/routes/about/+page.server.js');
-	assert.match(loader, /getActivePlayers\(\)\.catch\(\(\) => \[\]\)/);
-	assert.match(loader, /getModelTotals\(\)\.catch\(\(\) => null\)/);
+	assert.match(loader, /getActivePlayers\(\)\.catch\(partialFallback\(\[\]\)\)/);
+	assert.match(loader, /getModelTotals\(\)\.catch\(partialFallback\(null\)\)/);
 	assert.match(loader, /getPlayerSeasonRows\(example\.nba_id, example\.season\)/);
 	assert.match(loader, /const rookies = await getRookieStarts\(rookieYear\)/);
 	// Ratings keep four places, so +7.35021 prints +7.4 as it does on the leaderboard.

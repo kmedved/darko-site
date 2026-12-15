@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createBoundedFetch, FetchQueueTimeoutError } from '../src/lib/server/boundedFetch.js';
-import { allowlistedUrl, allowlistRedirect } from '../src/lib/server/queryAllowlist.js';
+import { allowlistedUrl, allowlistRedirect, LEADERBOARD_PARAMS } from '../src/lib/server/queryAllowlist.js';
+import { BROWSER_MAX_AGE, DAILY_EDGE_CACHE, setEdgeCache } from '../src/lib/server/cacheHeaders.js';
+import { LEADERBOARD_STATE_PARAMS, leaderboardSearchParams } from '../src/lib/utils/leaderboardState.js';
+import { MCP_CACHED_SOURCES, withCachedReads } from '../src/lib/server/mcp/cachedSources.js';
 import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
-import { handle } from '../src/hooks.server.js';
+import { handle, handleError } from '../src/hooks.server.js';
+import { PARTIAL_EDGE_CACHE, partialFallback } from '../src/lib/server/edgeCacheGuard.js';
+import { readdirSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const site = (path) => new URL(path, 'https://www.darko.app');
@@ -186,9 +191,9 @@ test('the per-player endpoints keep only the values the site sends', () => {
 
 test('routes without a rule keep their query strings untouched', () => {
     for (const path of [
-        '/?season=2025&sort=dpm',
         '/lab?trade=abc&to=BOS',
-        '/projections?scoring=espn',
+        '/standings?anything=1',
+        '/rewind?asof=2016-06-19&x=1',
         '/scatterplot?x=dpm&y=o_dpm',
         '/api/active-players?view=random',
         '/api/player/2544/wowy-history?anything=1',
@@ -207,7 +212,7 @@ test('the allowlist redirect is permanent, cached at the edge and re-checked by 
 });
 
 function hookEvent(path, { method = 'GET', isDataRequest = false, isSubRequest = false } = {}) {
-    return { url: site(path), request: new Request(site(path), { method }), isDataRequest, isSubRequest };
+    return { url: site(path), request: new Request(site(path), { method }), isDataRequest, isSubRequest, locals: {} };
 }
 
 test('the request hook redirects unknown parameters before anything renders', async () => {
@@ -245,6 +250,277 @@ test('tracking parameters keep their existing temporary redirect, combined with 
     const both = await handle({ event: hookEvent('/player/2544?utm_source=x&junk=1'), resolve });
     assert.equal(both.status, 301);
     assert.equal(both.headers.get('location'), '/player/2544');
+});
+
+test('the leaderboard keeps its season, Time Machine date and every filter it writes', () => {
+    // Every parameter the board writes has a rule, so a new one can't be dropped silently.
+    assert.deepEqual(Object.keys(LEADERBOARD_PARAMS), [...LEADERBOARD_STATE_PARAMS]);
+    assert.ok(Object.values(LEADERBOARD_PARAMS).every((accepts) => typeof accepts === 'function'));
+
+    const written = leaderboardSearchParams({
+        team: 'Los Angeles Lakers', position: 'guards', age: '30+', watch: true, q: 'jokic murray', sort: 'o_dpm',
+        dir: 'asc', dist: 'd_dpm', cols: 'impact', ranges: { dpm: { min: -1.5, max: 4 }, mpg: { min: 20, max: null } }
+    });
+    assert.equal(allowlistedUrl(site(`/?season=2025&${written}`)), null, written.toString());
+    assert.equal(allowlistedUrl(site('/?asof=2016-06-19&display=shiny')), null);
+
+    assert.equal(allowlistedUrl(site('/?season=2025&fbx=1')).href, site('/?season=2025').href);
+    assert.equal(allowlistedUrl(site('/?age=old&pos=wing&dir=up&dpm_min=abc&season=25')).href, site('/').href);
+    assert.equal(allowlistedUrl(site(`/?q=${'x'.repeat(61)}`)).href, site('/').href);
+});
+
+test('team pages, the Daily, the Fantasy Lab, WOWY and Lineups keep only their own parameters', () => {
+    for (const path of [
+        '/team/Los%20Angeles%20Lakers?asof=2016-06-19',
+        '/daily?asof=2016-06-19&view=modern',
+        '/projections?scoring=categories',
+        '/wowy?view=current&team=LAL',
+        '/wowy?season=current',
+        '/wowy?season=1983&rating=adjusted&display=shiny',
+        '/lineups?size=3&asof=2025-01-01'
+    ]) {
+        assert.equal(allowlistedUrl(site(path)), null, path);
+    }
+    const dropped = {
+        '/team/Boston%20Celtics?tab=2': '/team/Boston%20Celtics',
+        '/daily?window=7': '/daily',
+        '/projections?scoring=bogus&asof=2016-06-19': '/projections?asof=2016-06-19',
+        '/wowy?view=table&season=83&team=LAL': '/wowy?team=LAL',
+        '/lineups?size=7&variant=x': '/lineups'
+    };
+    for (const [path, expected] of Object.entries(dropped)) {
+        assert.equal(allowlistedUrl(site(path)).href, site(expected).href, path);
+    }
+});
+
+// ---- Edge and browser caching: data that changes once a night stays cached for a day ----
+
+test('pages and endpoints whose data changes nightly are cached at the edge for a day', () => {
+    assert.deepEqual(DAILY_EDGE_CACHE, { edgeSMaxAge: 86_400, swr: 86_400, sie: 86_400 });
+    for (const path of [
+        'src/routes/+page.server.js',
+        'src/routes/daily/+page.server.js',
+        'src/routes/teams/+page.server.js',
+        'src/routes/standings/+page.server.js',
+        'src/routes/projections/+page.server.js',
+        'src/routes/lab/+page.server.js',
+        'src/routes/scatterplot/+page.server.js',
+        'src/routes/about/+page.server.js',
+        'src/routes/assistant/+page.server.js',
+        'src/routes/wowy/+page.server.js',
+        'src/routes/api/active-players/+server.js',
+        'src/routes/api/wowy/all-time/+server.js',
+        'src/routes/api/wowy/filter-options/+server.js',
+        'src/routes/api/wowy-publication/+server.js'
+    ]) {
+        assert.match(read(path), /DAILY_EDGE_CACHE\)/, path);
+    }
+    assert.match(read('src/lib/server/teamPage.js'), /export const TEAM_PAGE_CACHE = DAILY_EDGE_CACHE;/);
+    assert.match(read('src/lib/server/lineupsPage.js'), /export const LINEUPS_PAGE_CACHE = DAILY_EDGE_CACHE;/);
+    // A dated (Time Machine) view keeps its own longer cache.
+    assert.match(read('src/routes/+page.server.js'), /asOfDate \? AS_OF_EDGE_CACHE : DAILY_EDGE_CACHE/);
+});
+
+test('browsers keep a response for five minutes; the edge keeps it for its own time', () => {
+    let headers = null;
+    setEdgeCache((value) => (headers = value), DAILY_EDGE_CACHE);
+    assert.equal(BROWSER_MAX_AGE, 300);
+    assert.equal(headers['cache-control'], 'public, max-age=300');
+    assert.equal(headers['vercel-cdn-cache-control'], 'public, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400');
+    assert.equal(headers['cdn-cache-control'], headers['vercel-cdn-cache-control']);
+    setEdgeCache((value) => (headers = value), { browserMaxAge: 0 });
+    assert.equal(headers['cache-control'], 'public, max-age=0, must-revalidate');
+    // Elo voting never passes through the shared cache headers.
+    for (const path of ['src/routes/api/rate/pair/+server.js', 'src/routes/api/rate/leaderboard/+server.js']) {
+        assert.match(read(path), /'cache-control': 'no-store'/, path);
+        assert.doesNotMatch(read(path), /setEdgeCache/, path);
+    }
+});
+
+// ---- A failed or partial render is never cached at the edge for a day ----
+
+const EDGE = 'public, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400';
+// A rendered response as a route's setEdgeCache leaves it. SvelteKit sends a client navigation
+// whose load threw as HTTP 200 with an error node, carrying those same headers.
+const cachedResponse = (status = 200, type = 'application/json') =>
+    new Response('{"type":"data","nodes":[{"type":"error","error":{"message":"Internal Error"}}]}', {
+        status,
+        headers: { 'content-type': type, 'cache-control': 'public, max-age=300', 'cdn-cache-control': EDGE, 'vercel-cdn-cache-control': EDGE }
+    });
+const assertNotCached = (response, label) => {
+    assert.equal(response.headers.get('cache-control'), 'private, no-store', label);
+    assert.equal(response.headers.get('cdn-cache-control'), null, label);
+    assert.equal(response.headers.get('vercel-cdn-cache-control'), null, label);
+};
+const quietly = async (fn) => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+        return await fn();
+    } finally {
+        console.error = original;
+    }
+};
+
+test('a load that throws (a database timeout) is sent with no-store, not cached for a day', async () => {
+    await quietly(async () => {
+        const failing = await handle({
+            event: hookEvent('/daily/__data.json', { isDataRequest: true }),
+            resolve: async (event) => {
+                handleError({ error: new Error('timeout'), event, status: 500, message: 'Internal Error' });
+                return cachedResponse();
+            }
+        });
+        assert.equal(failing.status, 200, "SvelteKit's own status is kept");
+        assertNotCached(failing, 'data request with an error node');
+
+        // A server error page or endpoint failure keeps none of its cache headers either.
+        assertNotCached(await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(503) }), '5xx');
+        // handleError works without a request's locals and never throws.
+        assert.deepEqual(handleError({ error: new Error('x'), event: {}, status: 500, message: 'm' }), { message: 'm' });
+    });
+
+    // A healthy load, and an expected 404 (handleError never sees it), keep their headers.
+    for (const status of [200, 404]) {
+        const ok = await handle({ event: hookEvent('/teams/__data.json', { isDataRequest: true }), resolve: async () => cachedResponse(status) });
+        assert.equal(ok.headers.get('vercel-cdn-cache-control'), EDGE, String(status));
+        assert.equal(ok.headers.get('cache-control'), 'public, max-age=300', String(status));
+    }
+});
+
+test('a page missing a part it could not read is kept at the edge for minutes, not a day', async () => {
+    // As Standings renders when only its win ranges fail.
+    const partial = await quietly(() =>
+        handle({
+            event: hookEvent('/standings/__data.json', { isDataRequest: true }),
+            resolve: async () => {
+                const [standings, winRanges] = await Promise.all([
+                    Promise.resolve(['East', 'West']),
+                    Promise.reject(new Error('timeout')).catch(partialFallback(null, 'win ranges'))
+                ]);
+                assert.deepEqual([standings.length, winRanges], [2, null]);
+                return cachedResponse();
+            }
+        })
+    );
+    assert.equal(partial.status, 200);
+    assert.equal(partial.headers.get('vercel-cdn-cache-control'), PARTIAL_EDGE_CACHE);
+    assert.equal(partial.headers.get('cdn-cache-control'), PARTIAL_EDGE_CACHE);
+    assert.equal(partial.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.match(PARTIAL_EDGE_CACHE, /s-maxage=300\b/);
+
+    // Each request is judged on its own: a concurrent healthy one keeps its day.
+    const healthy = await handle({ event: hookEvent('/standings/__data.json', { isDataRequest: true }), resolve: async () => cachedResponse() });
+    assert.equal(healthy.headers.get('vercel-cdn-cache-control'), EDGE);
+});
+
+test('every fallback in a cached route marks the render partial', () => {
+    const files = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
+            const path = `${dir}/${entry.name}`;
+            if (entry.isDirectory()) walk(path);
+            else if (/^\+(page\.server|server)\.(js|ts)$/.test(entry.name)) files.push(path);
+        }
+    };
+    walk('src/routes');
+    for (const path of [...files, 'src/lib/server/teamPage.js', 'src/lib/server/history.js']) {
+        assert.doesNotMatch(read(path), /\.catch\(\(\) => (null|\[\])\)/, `${path}: use partialFallback(...)`);
+    }
+    for (const path of ['src/routes/standings/+page.server.js', 'src/routes/about/+page.server.js', 'src/routes/daily/+page.server.js', 'src/routes/+page.server.js']) {
+        assert.match(read(path), /\.catch\(partialFallback\(/, path);
+    }
+    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /promise\.catch\(partialFallback\(\[\], `player \$\{label\}`\)\)/);
+    // The Fantasy Lab's expected 503 is thrown before any cache header is set.
+    const projections = read('src/routes/projections/+page.server.js');
+    assert.ok(projections.indexOf('throw error(503') < projections.indexOf('setEdgeCache(setHeaders, AS_OF_EDGE_CACHE)'));
+});
+
+test('HTML documents revalidate in the browser; data and API responses keep five minutes', async () => {
+    const page = await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(200, 'text/html') });
+    assert.equal(page.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.equal(page.headers.get('vercel-cdn-cache-control'), EDGE, 'the edge still keeps the document for a day');
+    const api = await handle({ event: hookEvent('/api/active-players'), resolve: async () => cachedResponse(200, 'application/json') });
+    assert.equal(api.headers.get('cache-control'), 'public, max-age=300');
+    // A response the route didn't cache is left alone.
+    const plain = await handle({ event: hookEvent('/rate'), resolve: async () => new Response('x', { headers: { 'content-type': 'text/html', 'cache-control': 'no-store' } }) });
+    assert.equal(plain.headers.get('cache-control'), 'no-store');
+});
+
+test("Trajectories' Random button picks in the browser from the cached list", () => {
+    assert.doesNotMatch(read('src/routes/api/active-players/+server.js'), /Math\.random/);
+    assert.match(read('src/routes/trajectories/+page.svelte'), /apiActivePlayers\(\{ view: 'random' \}\);[\s\S]{0,200}Math\.floor\(Math\.random\(\) \* players\.length\)/);
+});
+
+// ---- Requests the browser no longer makes ----
+
+test('links preload their code on hover and their data only on tap', () => {
+    assert.match(read('src/app.html'), /<body data-sveltekit-preload-data="tap" data-sveltekit-preload-code="hover">/);
+});
+
+test('the Time Machine loads its timeline only once the strip is shown', () => {
+    const strip = read('src/lib/components/TimeMachine.svelte');
+    const state = read('src/lib/timeMachineState.svelte.js');
+    assert.match(strip, /if \(!browser \|\| timeline \|\| timeMachineFold\.folded\) return;\s*fetch\('\/api\/history\/timeline'\)/);
+    // The fold state follows every fold change, starting from the attribute app.html sets.
+    assert.match(state, /function applyFold\(folded\) \{\s*timeMachineFold\.folded = folded;/);
+    assert.match(state, /document\.documentElement\.dataset\.timeMachine === 'collapsed'/);
+    // Ask DARKO already loads its players and calendar only when it opens.
+    const ask = read('src/lib/components/AskDarko.svelte');
+    assert.match(ask, /if \(open\) \{\s*returnFocus = document\.activeElement;\s*query = '';\s*loadData\(\);/);
+    assert.equal(ask.match(/\bloadData\(\);/g).length, 1, "called only on open");
+});
+
+// ---- MCP: read-only lookups cached per instance, never limited per address ----
+
+function countingSource(values = {}) {
+    const calls = [];
+    const make = (name) => async (...args) => {
+        calls.push([name, ...args]);
+        if (values[name] instanceof Error) throw values[name];
+        return values[name] ?? { name, args };
+    };
+    return { calls, sources: Object.fromEntries(MCP_CACHED_SOURCES.map((name) => [name, make(name)])) };
+}
+
+test('repeated MCP lookups read the database once per argument list', async () => {
+    const { calls, sources } = countingSource();
+    const cached = withCachedReads({ ...sources, getActivePlayers: async () => ['untouched'] });
+    assert.equal(cached.getActivePlayers, cached.getActivePlayers, 'sources with their own cache pass through');
+    await cached.getLatestGameDate();
+    await cached.getLatestGameDate();
+    await cached.getPlayerComps(2544);
+    await cached.getPlayerComps(2544);
+    await cached.getPlayerComps(203999);
+    await Promise.all([cached.getRatingMoves(), cached.getRatingMoves()]);
+    assert.deepEqual(calls, [['getLatestGameDate'], ['getPlayerComps', 2544], ['getPlayerComps', 203999], ['getRatingMoves']]);
+});
+
+test('a failed MCP lookup is not kept, and kept values expire and stay bounded', async () => {
+    let now = 0;
+    const { calls, sources } = countingSource({ getRatingMoves: new Error('down') });
+    const cached = withCachedReads(sources, { ttlMs: 100, maxEntries: 2, now: () => now });
+    await assert.rejects(cached.getRatingMoves());
+    await assert.rejects(cached.getRatingMoves());
+    assert.equal(calls.filter(([name]) => name === 'getRatingMoves').length, 2);
+
+    await cached.getPlayerComps(1);
+    now = 150;
+    await cached.getPlayerComps(1);
+    assert.equal(calls.filter(([name, id]) => name === 'getPlayerComps' && id === 1).length, 2, 'expired after the TTL');
+
+    await cached.getPlayerComps(2);
+    await cached.getPlayerComps(3);
+    await cached.getPlayerComps(1);
+    assert.equal(calls.filter(([name, id]) => name === 'getPlayerComps' && id === 1).length, 3, 'the oldest entry left first');
+});
+
+test('the MCP route shares one cache across requests and records usage as before', () => {
+    const route = read('src/routes/mcp/+server.ts');
+    assert.match(route, /const cachedSources = withCachedReads\(\{ \.\.\.sources, getLatestGameDate, getPlayerComps, getRatingMoves \}\);/);
+    assert.match(route, /sources: cachedSources,/);
+    assert.match(route, /onToolCall, userAgent/);
+    assert.doesNotMatch(route, /rate.?limit/i);
 });
 
 // ---- Compare loads in the browser from the cached per-player endpoints ----

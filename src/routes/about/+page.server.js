@@ -1,5 +1,6 @@
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getModelTotals, getPlayerSeasons } from '$lib/server/daily.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getActivePlayers, getPlayerSeasonRows, getRookieStarts } from '$lib/server/supabase.js';
 import { BLEND_EXAMPLES, LEARN_EXAMPLES } from '$lib/utils/aboutDarko.js';
 import { leagueTeamRatings } from '$lib/utils/teamDna.js';
@@ -19,17 +20,18 @@ const round = (value, digits = 4) => {
 /**
  * The About page's live data: today's players (the DPM scale, the "+1 worth" calculator and the
  * DPM blend's examples), what the season table covers, the first "Watch DARKO learn" season and
- * the latest draft class's starting points. Each part fails on its own; the page says less.
+ * the latest draft class's starting points. Each part fails on its own; the page says less, and
+ * is kept at the edge only briefly.
  */
 export async function load({ setHeaders }) {
-    setEdgeCache(setHeaders, { edgeSMaxAge: 3600, swr: 86400, sie: 86400 });
+    setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
 
     const example = LEARN_EXAMPLES[0];
     const [active, totals, learnRows, learnSeasons] = await Promise.all([
-        getActivePlayers().catch(() => []),
-        getModelTotals().catch(() => null),
-        getPlayerSeasonRows(example.nba_id, example.season).catch(() => []),
-        getPlayerSeasons(example.nba_id).catch(() => null)
+        getActivePlayers().catch(partialFallback([])),
+        getModelTotals().catch(partialFallback(null)),
+        getPlayerSeasonRows(example.nba_id, example.season).catch(partialFallback([])),
+        getPlayerSeasons(example.nba_id).catch(partialFallback(null))
     ]);
 
     const players = (active ?? [])
@@ -52,7 +54,7 @@ export async function load({ setHeaders }) {
     // The latest class with games played: the one drafted before the latest season.
     const latestSeason = Math.max(0, ...(active ?? []).map((player) => Number(player.season) || 0));
     const rookieYear = (latestSeason || totals?.lastSeason || new Date().getUTCFullYear()) - 1;
-    const rookies = await getRookieStarts(rookieYear).catch(() => []);
+    const rookies = await getRookieStarts(rookieYear).catch(partialFallback([]));
 
     const byId = new Map(players.map((player) => [player.nba_id, player]));
     const blend = BLEND_EXAMPLES.map((entry) => {

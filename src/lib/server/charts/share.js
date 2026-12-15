@@ -1,4 +1,5 @@
 import { chartSpecFromUrl } from './schema.js';
+import { markPartialRender } from '../edgeCacheGuard.js';
 import { careerChartLinks } from '../../utils/careerChartSpec.js';
 import { careerComparisonDescription, careerComparisonTitle } from '../../utils/careerChartTitle.js';
 
@@ -43,7 +44,7 @@ export async function careerShareMetadata(url, { title = null, description = nul
   let names = [];
   if (lookupNames) {
     try { names = (await lookupNames(spec.ids)) ?? []; }
-    catch { names = []; }
+    catch { names = []; markPartialRender(); }
   }
   const automatic = careerComparisonTitle(names, spec);
   const summary = careerComparisonDescription(names, spec);
