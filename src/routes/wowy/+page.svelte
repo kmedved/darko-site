@@ -994,13 +994,12 @@
                     <p>{getMetricDefinition('wowy_rapm')}</p>
                     <p>
                         {#if isAllTimeView}
-                            Each row is one modeled player-season, ranked by WOWY RAPM. Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it for how the player performed in that season, using a model trained against single-season luck-corrected RAPM from modern play-by-play. Regular-season and playoff evidence are included. BPM is the ordinary box-score baseline; WOWY adds non-box evidence. Results load 100 at a time, with no default possession cutoff.
+                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ. Each row is one modeled player-season, ranked by WOWY RAPM. Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it for how the player performed in that season, using a model trained against single-season luck-corrected RAPM from modern play-by-play. Regular-season and playoff evidence are included. BPM is the ordinary box-score baseline; WOWY adds non-box evidence. Results load 100 at a time, with no default possession cutoff. Click a season to open it, or a team to see that team’s season.
                         {:else if isCurrentView}
-                            Each player row is dated to that player’s most recent observed game; team and position reflect the current DARKO roster.
+                            Each player row is dated to that player’s most recent observed game; team and position reflect the current DARKO roster. Click a team to filter the current roster.
                         {:else}
-                            Each row is the player’s O-RAPM, D-RAPM, and total RAPM for {activeSeasonLabel}. The table includes every player-season emitted by the model and uses both regular-season and playoff games.
+                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ. Each row is the player’s O-RAPM, D-RAPM, and total RAPM for {activeSeasonLabel}. The table includes every player-season emitted by the model and uses both regular-season and playoff games. Click a team to see that team’s season.
                         {/if}
-                        Click a season to open it, or a team to see that team’s season.
                     </p>
                     <div class="wowy-method-links">
                         <a href="/wowy/about">About WOWY RAPM <span aria-hidden="true">→</span></a>
