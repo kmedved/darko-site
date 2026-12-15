@@ -20,7 +20,8 @@
 	import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
 	import { leagueTeamRatings } from '$lib/utils/teamDna.js';
 
-	let { open = $bindable(false) } = $props();
+	// pendingQuery: a question a page opened the box with (the layout hears openAskDarko).
+	let { open = $bindable(false), pendingQuery = $bindable(null) } = $props();
 
 	let query = $state('');
 	let active = $state(0);
@@ -240,33 +241,16 @@
 		}
 	}
 
-	function handleWindowKey(event) {
-		if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-			event.preventDefault();
-			open = !open;
-			return;
-		}
-		if (open || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
-		const target = event.target;
-		const typing =
-			target instanceof HTMLElement &&
-			(target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-		if (typing) return;
-		event.preventDefault();
-		open = true;
-	}
-
-	// Pages open the box with a question typed in (openAskDarko in askDarko.js). Opening clears
-	// the field, so the question goes in once that has run.
+	// Pages open the box with a question typed in (openAskDarko in askDarko.js; the layout passes
+	// it as pendingQuery). Opening clears the field, so the question goes in once that has run.
 	$effect(() => {
-		const ask = async (event) => {
-			open = true;
-			await tick();
-			query = event.detail?.query ?? '';
+		if (!open || pendingQuery === null) return;
+		const question = pendingQuery;
+		pendingQuery = null;
+		tick().then(() => {
+			query = question;
 			inputEl?.focus();
-		};
-		window.addEventListener('darko:ask', ask);
-		return () => window.removeEventListener('darko:ask', ask);
+		});
 	});
 
 	function useExample(example) {
@@ -292,8 +276,6 @@
 		return player.lastYear ? `Last played ${player.lastYear}` : 'Former player';
 	}
 </script>
-
-<svelte:window onkeydown={handleWindowKey} />
 
 {#if open}
 	<div class="ask-layer">

@@ -23,9 +23,8 @@
 	title={watched ? `Following: ${followedIn}` : `Follow ${followedIn}`}
 	onclick={() => toggleWatch(nbaId)}
 >
-	<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-		<path d="M8 1.6l1.9 4 4.4.5-3.3 3 .9 4.3L8 11.3l-3.9 2.1.9-4.3-3.3-3 4.4-.5z" />
-	</svg>
+	<!-- The shape is drawn once, in the layout (#watch-star-shape), and reused on every row. -->
+	<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use href="#watch-star-shape" /></svg>
 </button>
 
 <style>
@@ -52,7 +51,7 @@
 		outline-offset: 1px;
 	}
 
-	.watch-star path {
+	.watch-star svg {
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.3;
@@ -63,7 +62,7 @@
 		color: var(--accent);
 	}
 
-	.watch-star.watched path {
+	.watch-star.watched svg {
 		fill: currentColor;
 	}
 

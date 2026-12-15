@@ -5,12 +5,11 @@
 	import { afterNavigate, beforeNavigate, goto, preloadData } from '$app/navigation';
 	import { navigating, page } from '$app/stores';
 	import { onMount, setContext } from 'svelte';
-	import TimeMachine from '$lib/components/TimeMachine.svelte';
-	import AskDarko from '$lib/components/AskDarko.svelte';
 	import { newFeatureCount } from '$lib/utils/whatsNew.js';
 	import { dailyListed } from '$lib/utils/daily.js';
 	import { loadOptionalFont } from '$lib/fonts.js';
-	import { setTimeMachineCollapsed, syncTimeMachineFold, timeMachine } from '$lib/timeMachineState.svelte.js';
+	import { setTimeMachineCollapsed, syncTimeMachineFold, timeMachine, timeMachineFold } from '$lib/timeMachineState.svelte.js';
+	import { recoverFromStaleChunk } from '$lib/utils/staleChunk.js';
 	import {
 		AS_OF_PARAM,
 		formatAsOfDate,
@@ -68,6 +67,65 @@
 	let theme = $state('white');
 	let mobileMenuOpen = $state(false);
 	let askOpen = $state(false);
+	// A question a page opened Ask DARKO with (openAskDarko in askDarko.js), for the box to take.
+	let askQuery = $state(null);
+
+	// Ask DARKO and the Time Machine strip load the first time they're used, not with every page
+	// (#945): most visits never open either, and the strip starts folded on most pages. Their
+	// shortcuts and the open-with-a-question event live here so they work before the code arrives.
+	let AskDarkoComponent = $state(null);
+	let TimeMachineComponent = $state(null);
+	// A failed load is usually a tab left open across a deploy: reload once for the current version
+	// (staleChunk.js). Otherwise ⌘K or unfolding the strip again tries the load again.
+	$effect(() => {
+		if (!askOpen || AskDarkoComponent) return;
+		import('$lib/components/AskDarko.svelte')
+			.then((module) => (AskDarkoComponent = module.default))
+			.catch(() => {
+				askOpen = false;
+				recoverFromStaleChunk();
+			});
+	});
+	$effect(() => {
+		if (!browser || timeMachineFold.folded || TimeMachineComponent) return;
+		import('$lib/components/TimeMachine.svelte')
+			.then((module) => (TimeMachineComponent = module.default))
+			.catch(() => recoverFromStaleChunk());
+	});
+	// Vite reports a script or style it couldn't preload; reloading recovers it (the import's catch
+	// handles the rest when the guard says no).
+	$effect(() => {
+		const onPreloadError = (event) => {
+			if (recoverFromStaleChunk()) event.preventDefault();
+		};
+		window.addEventListener('vite:preloadError', onPreloadError);
+		return () => window.removeEventListener('vite:preloadError', onPreloadError);
+	});
+	$effect(() => {
+		const ask = (event) => {
+			askQuery = event.detail?.query ?? '';
+			askOpen = true;
+		};
+		window.addEventListener('darko:ask', ask);
+		return () => window.removeEventListener('darko:ask', ask);
+	});
+
+	// ⌘K or Ctrl+K opens and closes Ask DARKO; / opens it unless the reader is typing.
+	function handleAskShortcut(event) {
+		if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+			event.preventDefault();
+			askOpen = !askOpen;
+			return;
+		}
+		if (askOpen || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.target;
+		const typing =
+			target instanceof HTMLElement &&
+			(target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+		if (typing) return;
+		event.preventDefault();
+		askOpen = true;
+	}
 	// The shortcut hint appears once the platform is known, so server and browser agree.
 	let askShortcut = $state('');
 	$effect(() => {
@@ -153,6 +211,7 @@
 	}
 
 	function handleWindowKeydown(event) {
+		handleAskShortcut(event);
 		const open = event.key === 'Escape' ? [moreMenu, displayMenu].find((menu) => menu?.open) : null;
 		if (!open) return;
 		open.open = false;
@@ -385,6 +444,13 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
+<!-- Shapes drawn many times a page, defined once (WatchStar.svelte draws the star on every row). -->
+<svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+	<symbol id="watch-star-shape" viewBox="0 0 16 16">
+		<path d="M8 1.6l1.9 4 4.4.5-3.3 3 .9 4.3L8 11.3l-3.9 2.1.9-4.3-3.3-3 4.4-.5z" />
+	</symbol>
+</svg>
+
 <!-- The theme picker, in the Display menu and the phone menu: four named choices, each with a
      swatch of its page colour, as native radios so arrow keys move between them. Each copy
      needs its own name, or the two groups would act as one. -->
@@ -532,8 +598,15 @@
 			<span class="tm-nav-label">{foldedDateLabel ?? 'Time Machine'}</span>
 		</button>
     </div>
-	<TimeMachine />
-	<AskDarko bind:open={askOpen} />
+	{#if TimeMachineComponent}
+		<TimeMachineComponent />
+	{:else}
+		<!-- Holds the strip's place (its height, 0 while folded) until its code arrives. -->
+		<div class="tm-placeholder" aria-hidden="true"></div>
+	{/if}
+	{#if AskDarkoComponent}
+		<AskDarkoComponent bind:open={askOpen} bind:pendingQuery={askQuery} />
+	{/if}
 	{#if showProgress}
 		<div class="nav-progress" class:rewound={timeMachine.date} aria-hidden="true"></div>
 	{/if}
@@ -604,6 +677,23 @@
 <!-- Product decision: the former global credits footer is intentionally absent in both display modes. -->
 
 <style>
+	.svg-sprite {
+		position: absolute;
+		width: 0;
+		height: 0;
+		overflow: hidden;
+	}
+
+	.tm-placeholder {
+		height: var(--time-machine-height);
+		border-top: 1px solid var(--border-subtle);
+		background: var(--bg-nav);
+	}
+
+	:global(:root[data-time-machine='collapsed']) .tm-placeholder {
+		display: none;
+	}
+
 	/* Shown only while the Time Machine strip is folded (see TimeMachine.svelte). */
 	.tm-nav-toggle {
 		display: none;

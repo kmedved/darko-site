@@ -7,7 +7,11 @@ const read = (file) => fs.readFile(path.resolve(process.cwd(), file), 'utf8');
 
 test('every page carries Ask DARKO: a nav button and one dialog with its shortcuts', async () => {
     const layout = await read('src/routes/+layout.svelte');
-    assert.match(layout, /<AskDarko bind:open=\{askOpen\} \/>/);
+    // Loaded on first open (#945); the shortcuts live in the layout so they work before that.
+    assert.match(layout, /import\('\$lib\/components\/AskDarko\.svelte'\)/);
+    assert.match(layout, /<AskDarkoComponent bind:open=\{askOpen\} bind:pendingQuery=\{askQuery\} \/>/);
+    assert.match(layout, /function handleAskShortcut\(event\)/);
+    assert.match(layout, /handleAskShortcut\(event\);/);
     assert.match(layout, /class="ask-nav-toggle"/);
     assert.match(layout, /aria-keyshortcuts="Meta\+K Control\+K \/"/);
 

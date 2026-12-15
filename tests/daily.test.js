@@ -251,7 +251,7 @@ test('The Daily defaults to the rotation and falls back to every player without 
     const page = await fs.readFile(path.resolve(process.cwd(), 'src/routes/daily/+page.svelte'), 'utf8');
     assert.match(page, /let scopeChoice = \$state\(DEFAULT_SCOPE\)/);
     assert.match(page, /const scope = \$derived\(rotationReady \? scopeChoice : 'all'\)/);
-    assert.match(page, /pickMovers\(data\.windows\[windowKey\], windowKey, \{ scope \}\)/);
+    assert.match(page, /pickMovers\(windows\[windowKey\], windowKey, \{ scope \}\)/);
     assert.match(page, /aria-label="Players"/);
     assert.match(page, /minMinutes: rotation \? ROTATION_MINUTES : null/);
 });

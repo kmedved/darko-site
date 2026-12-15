@@ -32,8 +32,11 @@
 	import { teamAbbr, teamAbbrFromId } from '$lib/utils/teamAbbreviations.js';
 	import { formatAsOfDate, relativeHref, withAsOf } from '$lib/utils/timeMachine.js';
 	import { startWatchlist, watchlist } from '$lib/utils/watchlist.js';
+	import { unpackWindows } from '$lib/utils/columnar.js';
 
 	let { data } = $props();
+
+	const windows = $derived(unpackWindows(data.windows));
 
 	const WINDOW_KEY = 'darko-daily-window';
 	const SCOPE_KEY = 'darko-daily-scope';
@@ -77,10 +80,10 @@
 	const rotationReady = $derived(ready && Boolean(data.rotationUpdates));
 	const scope = $derived(rotationReady ? scopeChoice : 'all');
 	const rotation = $derived(scope === 'rotation');
-	const choice = $derived(ready ? chooseWindow(data.windows, requested, { scope }) : { key: 'season', fellBack: false });
+	const choice = $derived(ready ? chooseWindow(windows, requested, { scope }) : { key: 'season', fellBack: false });
 	const windowKey = $derived(choice.key);
 	const windowText = $derived(windowFor(windowKey).text);
-	const movers = $derived(ready ? pickMovers(data.windows[windowKey], windowKey, { scope }) : null);
+	const movers = $derived(ready ? pickMovers(windows[windowKey], windowKey, { scope }) : null);
 	const updates = $derived(ready ? ((rotation ? data.rotationUpdates : data.updates)[windowKey] ?? []) : []);
 	const phase = $derived(ready ? editionPhase(data.updates['7']) : 'offseason');
 	const leader = $derived(data.board?.[0] ?? null);

@@ -8,6 +8,7 @@ import {
     getSeasonLeaders
 } from '$lib/server/daily.js';
 import { AS_OF_EDGE_CACHE, getPlayersOnDate } from '$lib/server/history.js';
+import { packWindows } from '$lib/utils/columnar.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getActivePlayers } from '$lib/server/supabase.js';
 import {
@@ -114,7 +115,8 @@ async function latest() {
         seasonStart,
         starts,
         board,
-        windows: byWindow,
+        // Column by column (#945): about 550 movers a window, each repeating the same field names.
+        windows: packWindows(byWindow),
         updates,
         rotationUpdates,
         records,

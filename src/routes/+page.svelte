@@ -675,8 +675,13 @@
         return String(key).replaceAll('_', '-');
     }
 
+    // A column gets its own class only where a stylesheet singles it out; on every other column
+    // it only added bytes to each of the board's rows (#945). Add a key here before styling it.
+    const STYLED_COLUMN_KEYS = new Set(['dpm', 'market_rating']);
+
     function cellClass(column, value) {
-        const classes = ['leaderboard-cell', `leaderboard-cell--${keyClass(column.key)}`];
+        const classes = ['leaderboard-cell'];
+        if (STYLED_COLUMN_KEYS.has(column.key)) classes.push(`leaderboard-cell--${keyClass(column.key)}`);
         if (column.key === '_rank') classes.push('leaderboard-cell--rank');
         if (column.key === 'player_name') classes.push('leaderboard-cell--player');
         if (column.key === 'team_name') classes.push('leaderboard-cell--team');
