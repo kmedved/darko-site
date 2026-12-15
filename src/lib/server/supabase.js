@@ -2045,6 +2045,14 @@ async function readRatedPlayers() {
 }
 
 export async function getLongevityRows(options = {}) {
+    const release = staticRelease();
+    if (release && options.activeOnly !== false) {
+        // Releases from nba_darko#1123 on carry the active-player rows this returns, games included;
+        // an earlier release's file covers every player without projections, so it is computed below
+        // from the release's active players instead.
+        const [rows, active] = await Promise.all([release.shared('longevity').catch(() => null), getActivePlayers()]);
+        if (rows?.length && rows.length === active.length) return rows;
+    }
     const activeOnly = options.activeOnly !== false;
     // Games played come from the season table (daily.js getCareerGames, which the route passes in):
     // player_ratings' career_game_num counts model rows, not games.

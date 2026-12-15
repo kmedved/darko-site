@@ -185,3 +185,25 @@ test('the build puts the release in static output, cached for a year, and never 
     assert.match(read('.gitignore'), /\/static\/data\//);
     assert.match(read('src/lib/server/release/index.js'), /getRequestEvent\(\)\s*\.fetch\(`\/data\/\$\{name\}`\)/);
 });
+
+test('career charts and link previews read the release’s trajectory and debut evidence, not the database', () => {
+    const service = read('src/lib/server/charts/service.js');
+    assert.match(service, /async function loadChartHistory\(id, release\) \{\s*if \(!release\) return establishCareerCoverage\(await getFullPlayerTrajectoryHistory\(id\), id, getWowyPlayerHistory\);/);
+    assert.match(service, /return \{ rows: career\.trajectory, truncated: career\.truncated, maxRows: career\.maxRows, nba_debut_date: career\.coverage\?\.nba_debut_date \?\? null \};/);
+    // The release's rows are blended for 1996-97 already.
+    assert.match(service, /const needsBlend = !release && BURN_IN_METRICS\.has\(spec\.metric\)/);
+    assert.match(service, /from '\.\.\/release\/source\.js'/);
+    assert.doesNotMatch(service, /\$app\/server|release\/index\.js/);
+});
+
+test('with a release built in, /api/status reports that release, never the database’s date', () => {
+    const status = read('src/routes/api/status/+server.js');
+    assert.match(status, /const ratingsThrough = release \? release\.cutoffGameDate : await getLatestGameDate\(\)\.catch\(partialFallback\(null\)\);/);
+    assert.match(status, /data_source: release \? 'static' : 'supabase'/);
+    assert.match(status, /release_id: release\?\.releaseId \?\? null/);
+});
+
+test('longevity comes from the release when its file holds the active players (nba_darko#1123 on)', () => {
+    const supabase = read('src/lib/server/supabase.js');
+    assert.match(supabase, /if \(release && options\.activeOnly !== false\) \{[\s\S]*?if \(rows\?\.length && rows\.length === active\.length\) return rows;/);
+});

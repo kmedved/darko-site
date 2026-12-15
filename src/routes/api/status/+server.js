@@ -20,14 +20,17 @@ export const config = {
 const STATUS_EDGE_CACHE = Object.freeze({ edgeSMaxAge: 300, swr: 60, sie: 300 });
 
 export async function GET({ setHeaders }) {
-    const ratingsThrough = await getLatestGameDate().catch(partialFallback(null));
+    // With a static release built in, what visitors get is that release: its cutoff, never the
+    // database's, so a deploy that failed to pick up a new release can't look fresh when the
+    // database moves on.
+    const release = staticRelease()?.index ?? null;
+    const ratingsThrough = release ? release.cutoffGameDate : await getLatestGameDate().catch(partialFallback(null));
     setEdgeCache(setHeaders, STATUS_EDGE_CACHE);
     const built = Number(version);
-    const release = staticRelease()?.index ?? null;
     return json({
         ratings_through: ratingsThrough,
         // Where pages read their data: the static release built into this deployment, or Supabase.
-        data_source: release ? 'static-release' : 'supabase',
+        data_source: release ? 'static' : 'supabase',
         release_id: release?.releaseId ?? null,
         built_at: Number.isFinite(built) && built > 0 ? new Date(built).toISOString() : null,
         generated_at: new Date().toISOString()

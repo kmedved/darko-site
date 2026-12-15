@@ -8,6 +8,7 @@ import { Resvg } from '@resvg/resvg-js';
 import css from '../../../app.css?raw';
 import { getFullPlayerTrajectoryHistory, getWowyPlayerHistory } from '../supabase.js';
 import { getLatestGameDate } from '../daily.js';
+import { staticRelease } from '../release/source.js';
 import { BURN_IN_METRICS, isBurnInRow, seriesShowBurnIn } from '../../utils/historyBurnIn.js';
 import { canonicalChartSpec } from './schema.js';
 export { chartSpecSchema } from './schema.js';
@@ -32,11 +33,23 @@ const TTL = 300_000, MAX_BYTES = 16 * 1024 * 1024;
 let cacheBytes = 0, activeRenders = 0;
 
 
+// A player's career for a chart: from the static release when one is built in (its trajectory view,
+// already blended for 1996–97 and at four decimals, and the debut evidence it recorded), otherwise
+// from Supabase with the debut checked against WOWY. The release path reads no database (#975).
+async function loadChartHistory(id, release) {
+  if (!release) return establishCareerCoverage(await getFullPlayerTrajectoryHistory(id), id, getWowyPlayerHistory);
+  const career = await release.career(id);
+  if (!career) return { rows: [], truncated: false, maxRows: null };
+  return { rows: career.trajectory, truncated: career.truncated, maxRows: career.maxRows, nba_debut_date: career.coverage?.nba_debut_date ?? null };
+}
+
 async function loadCareerChart(spec) {
+  const release = staticRelease();
   const [histories, datasetAsOf] = await Promise.all([
-    Promise.all(spec.ids.map(async (id) => establishCareerCoverage(await getFullPlayerTrajectoryHistory(id), id, getWowyPlayerHistory))), getLatestGameDate()
+    Promise.all(spec.ids.map((id) => loadChartHistory(id, release))), getLatestGameDate()
   ]);
-  const needsBlend = BURN_IN_METRICS.has(spec.metric) && histories.some((history) => history.rows.some(isBurnInRow));
+  // The release's rows are blended already; blending again would move 1996–97 twice.
+  const needsBlend = !release && BURN_IN_METRICS.has(spec.metric) && histories.some((history) => history.rows.some(isBurnInRow));
   const blendHistoricalRows = needsBlend ? (await import('../wowy1997.js')).blendHistoricalRows : (rows) => rows;
   const series = histories.map((history, index) => {
     if (history.truncated) throw new Error(`Player ${spec.ids[index]} exceeds supported history coverage; a full-career chart is unavailable.`);
