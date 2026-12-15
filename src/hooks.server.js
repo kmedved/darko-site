@@ -1,5 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
+import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
+
 const TRACKING_PARAMS = new Set([
 	's',
 	't',
@@ -70,10 +72,18 @@ function serializeError(error) {
 }
 
 export async function handle({ event, resolve }) {
-	if (event.request.method === 'GET') {
+	const method = event.request.method;
+	if (method === 'GET' || method === 'HEAD') {
 		const canonical = canonicalizeUrl(event.url);
 		const original = event.url;
-		if (canonical.href !== original.href) {
+		// Unknown parameters on the heaviest routes would each be a fresh render (#945).
+		// SvelteKit's own data and server-internal requests are left alone.
+		const allowed =
+			event.isDataRequest || event.isSubRequest ? null : allowlistedUrl(canonical);
+		if (allowed) {
+			return allowlistRedirect(allowed);
+		}
+		if (method === 'GET' && canonical.href !== original.href) {
 			throw redirect(
 				302,
 				`${canonical.pathname}${canonical.search}${canonical.hash}`

@@ -1426,7 +1426,7 @@
             {/if}
             <div class="pick-actions">
                 {#if picked.length > 0}
-                    <a class="pick-action pick-action--primary" href="/compare?ids={pickedIds}">Compare</a>
+                    <a class="pick-action pick-action--primary" href="/compare?ids={pickedIds}" rel="nofollow">Compare</a>
                     <a class="pick-action" href="/trajectories?ids={pickedIds}">Careers</a>
                     {#if pastBoard}
                         <button type="button" class="pick-action" disabled aria-describedby="pick-past-note">Scatterplot</button>

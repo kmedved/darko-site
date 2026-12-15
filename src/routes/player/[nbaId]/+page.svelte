@@ -563,7 +563,7 @@
 						</div>
 					{/if}
 					<div class="profile-actions">
-						<a href="/compare?ids={nbaId}" class="btn compare-link">Compare this player</a>
+						<a href="/compare?ids={nbaId}" class="btn compare-link" rel="nofollow">Compare this player</a>
 						<a href="/assistant?chart={encodeURIComponent(`https://www.darko.app/trajectories?ids=${nbaId}`)}" class="btn">Explore in an assistant</a>
 						{#if labTeam}
 							<a href="/lab?a={labTeam}" class="btn compare-link">Open {labTeam} in the Roster Lab</a>

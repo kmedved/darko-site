@@ -98,7 +98,12 @@ for (const width of [1200, 2400]) {
 }
 const hostile = await fetch(origin + '/mcp', { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' });
 assert.equal(hostile.status, 403);
-const resource = await rpc('resources/read', { uri: 'ui://darko/career-chart/v4.html' });
+// The widget's URI is versioned (src/lib/server/mcp/widget.js); read it from the tool that
+// renders it, as a client does, so a version bump cannot fail this check (#946).
+const widgetUri = tools.find((tool) => tool.name === 'create_career_chart')._meta.ui.resourceUri;
+assert.match(widgetUri, /^ui:\/\/darko\/career-chart\/v\d+\.html$/);
+const resource = await rpc('resources/read', { uri: widgetUri });
+assert.equal(resource.contents[0].uri, widgetUri);
 assert.equal(resource.contents[0].mimeType, 'text/html;profile=mcp-app');
 const draft = await call('get_draft_class', { year: 2022, limit: 5 });
 assert.equal(draft.structuredContent.players.length, 5);

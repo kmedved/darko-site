@@ -2,8 +2,10 @@ import { error } from '@sveltejs/kit';
 
 import { withLatestTeam } from '../utils/latestTeam.js';
 
-const PLAYER_HISTORY_CACHE = {
-    edgeSMaxAge: 3600,
+// A day at the edge: the ratings change once a night, and the nightly publish redeploys the
+// site, which refreshes the CDN, so a longer edge life only saves database reads.
+export const PLAYER_HISTORY_CACHE = {
+    edgeSMaxAge: 86400,
     swr: 86400,
     sie: 86400
 };
