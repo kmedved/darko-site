@@ -36,6 +36,11 @@ const RULES = [
         params: { ...PAGE_PARAMS, ids: anyValue }
     },
     {
+        // The page's own state is the career-chart query (writeCareerQuery), so share links keep it.
+        pattern: /^\/trajectories\/?$/,
+        params: { ...CHART_PARAMS, ...PAGE_PARAMS }
+    },
+    {
         // Only the values the site sends (src/lib/api.js): full=1, view=trajectory, limit 1–2000.
         pattern: /^\/api\/player\/[^/]+\/history\/?$/,
         params: {

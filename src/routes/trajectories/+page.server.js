@@ -1,9 +1,21 @@
 import { careerShareMetadata } from '$lib/server/charts/share.js';
+import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerNames } from '$lib/server/supabase.js';
 import trending from '$lib/data/trending.json';
 import { newsPlayers } from '$lib/utils/trending.js';
 
-// Checked on each request, so the page stops leading with the news once the file is stale.
-export async function load({ url }) {
+// The server only adds the link-preview metadata (player names, cached per player rather than
+// per combination); the browser loads the careers from the cached per-player endpoints. Each
+// distinct URL is cached at the edge for a day (#945). The nightly publish redeploys the site,
+// which clears that cache; without a publish, the news players can lead for up to a day after
+// the file goes stale.
+const TRAJECTORIES_PAGE_CACHE = {
+    edgeSMaxAge: 86400,
+    swr: 86400,
+    sie: 86400
+};
+
+export async function load({ url, setHeaders }) {
+    setEdgeCache(setHeaders, TRAJECTORIES_PAGE_CACHE);
     return { newsPlayers: newsPlayers(trending), social: await careerShareMetadata(url, { lookupNames: getPlayerNames }) };
 }

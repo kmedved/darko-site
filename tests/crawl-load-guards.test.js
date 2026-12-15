@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { createBoundedFetch, FetchQueueTimeoutError } from '../src/lib/server/boundedFetch.js';
 import { allowlistedUrl, allowlistRedirect } from '../src/lib/server/queryAllowlist.js';
+import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
 import { handle } from '../src/hooks.server.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -137,6 +138,30 @@ test('Compare keeps its ids exactly as written and drops everything else', () =>
     assert.equal(`${next.pathname}${next.search}`, '/compare?ids=203999,1641705&display=shiny');
 });
 
+test('Trajectories keeps its chart query and page parameters and drops everything else', () => {
+    for (const path of [
+        '/trajectories',
+        '/trajectories?ids=1,2,3,4,5,6&metric=o_dpm&scale=age',
+        '/trajectories?ids=203999%2C1641705&title=Two%20centers&colors=%23ff0000,%2300ff00&annotations=a,b' +
+            '&at=200&points=0&smooth=0&bandwidth=3&format=square&from=2015-10-01&to=2020-01-01&min=1&max=300&ymin=-2&ymax=8',
+        '/trajectories?ids=2544&asof=2016-06-19&display=shiny'
+    ]) {
+        assert.equal(allowlistedUrl(site(path)), null, path);
+    }
+    const cases = [
+        ['/trajectories?ids=2544&ref=crawler', '/trajectories?ids=2544'],
+        ['/trajectories?ids=2544&ids=201939', '/trajectories?ids=2544'],
+        ['/trajectories?ids=2544&display=retro', '/trajectories?ids=2544'],
+        ['/trajectories?_=1734&ids=2544&metric=o_dpm', '/trajectories?ids=2544&metric=o_dpm'],
+        ['/trajectories?cb=1', '/trajectories']
+    ];
+    for (const [from, to] of cases) {
+        const next = allowlistedUrl(site(from));
+        assert.ok(next, from);
+        assert.equal(`${next.pathname}${next.search}`, to, from);
+    }
+});
+
 test('the per-player endpoints keep only the values the site sends', () => {
     for (const path of [
         '/api/player/2544/history?full=1',
@@ -162,7 +187,6 @@ test('the per-player endpoints keep only the values the site sends', () => {
 test('routes without a rule keep their query strings untouched', () => {
     for (const path of [
         '/?season=2025&sort=dpm',
-        '/trajectories?ids=1,2,3,4,5,6&metric=o_dpm&scale=age',
         '/lab?trade=abc&to=BOS',
         '/projections?scoring=espn',
         '/scatterplot?x=dpm&y=o_dpm',
@@ -199,6 +223,10 @@ test('the request hook redirects unknown parameters before anything renders', as
 
     const head = await handle({ event: hookEvent('/compare?ids=1,2&x=1', { method: 'HEAD' }), resolve });
     assert.equal(head.status, 301);
+
+    const trajectories = await handle({ event: hookEvent('/trajectories?ids=2544,201939&x=1'), resolve });
+    assert.equal(trajectories.status, 301);
+    assert.equal(trajectories.headers.get('location'), '/trajectories?ids=2544,201939');
 
     // SvelteKit's own data requests and server-internal fetches pass through.
     await handle({ event: hookEvent('/player/2544?junk=1', { isDataRequest: true }), resolve });
@@ -257,6 +285,101 @@ test('links into Compare ask crawlers not to follow them', () => {
         assert.ok(links.length > 0, path);
         for (const link of links) assert.match(link, /rel="nofollow"/, `${path}: ${link}`);
     }
+});
+
+// ---- Trajectories: names cached per player, page cached per URL ----
+
+function nameSource(known) {
+    const calls = [];
+    const fetchNames = async (ids) => {
+        calls.push([...ids].sort((a, b) => a - b));
+        return new Map(ids.filter((id) => known[id]).map((id) => [id, known[id]]));
+    };
+    return { calls, fetchNames };
+}
+
+test('a new combination of players already looked up reads nothing from the database', async () => {
+    const { calls, fetchNames } = nameSource({ 1: 'A', 2: 'B', 3: 'C' });
+    const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 60_000 });
+    assert.deepEqual(await lookup([1, 2]), ['A', 'B']);
+    assert.deepEqual(await lookup([2, 1]), ['B', 'A']);
+    assert.deepEqual(await lookup([2, 3, 1]), ['B', 'C', 'A']);
+    assert.deepEqual(calls, [[1, 2], [3]]);
+});
+
+test('unknown and invalid IDs come back null, and an unknown ID is read only once', async () => {
+    const { calls, fetchNames } = nameSource({ 1: 'A' });
+    const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 60_000 });
+    assert.deepEqual(await lookup([1, 999, 0, -4, 1.5, Number.NaN]), ['A', null, null, null, null, null]);
+    assert.deepEqual(await lookup([999, 1, 1]), [null, 'A', 'A']);
+    assert.deepEqual(await lookup([]), []);
+    assert.deepEqual(calls, [[1, 999]]);
+});
+
+test('simultaneous requests for the same players share one database read', async () => {
+    let release;
+    const gate = new Promise((resolve) => {
+        release = resolve;
+    });
+    const calls = [];
+    const fetchNames = async (ids) => {
+        calls.push([...ids]);
+        await gate;
+        return new Map(ids.map((id) => [id, `P${id}`]));
+    };
+    const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 60_000 });
+    const first = lookup([1, 2]);
+    const second = lookup([2, 1]);
+    const third = lookup([2, 3]);
+    release();
+    assert.deepEqual(await first, ['P1', 'P2']);
+    assert.deepEqual(await second, ['P2', 'P1']);
+    assert.deepEqual(await third, ['P2', 'P3']);
+    assert.deepEqual(calls, [[1, 2], [3]]);
+});
+
+test('a failed name read caches nothing, so the next request tries again', async () => {
+    let fail = true;
+    const calls = [];
+    const fetchNames = async (ids) => {
+        calls.push([...ids]);
+        if (fail) throw new Error('timeout');
+        return new Map(ids.map((id) => [id, `P${id}`]));
+    };
+    const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 60_000 });
+    await assert.rejects(lookup([1]), /timeout/);
+    fail = false;
+    assert.deepEqual(await lookup([1]), ['P1']);
+    assert.deepEqual(calls, [[1], [1]]);
+});
+
+test('names expire after their TTL and the name cache stays within its bound', async () => {
+    let clock = 0;
+    const { calls, fetchNames } = nameSource({ 1: 'A', 2: 'B', 3: 'C' });
+    const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 1_000, maxEntries: 2, now: () => clock });
+    await lookup([1]);
+    clock = 500;
+    await lookup([1]);
+    clock = 1_600;
+    await lookup([1]);
+    assert.deepEqual(calls, [[1], [1]]);
+    await lookup([2, 3]);
+    assert.equal(lookup.size(), 2);
+});
+
+test('Trajectories looks names up per player and caches each URL at the edge for a day', () => {
+    const server = read('src/routes/trajectories/+page.server.js');
+    assert.match(server, /setEdgeCache\(setHeaders, TRAJECTORIES_PAGE_CACHE\)/);
+    assert.match(server, /edgeSMaxAge: 86400/);
+    assert.match(server, /lookupNames: getPlayerNames/);
+
+    const supabase = read('src/lib/server/supabase.js');
+    const start = supabase.indexOf('export async function getPlayerNames');
+    assert.ok(start > 0);
+    assert.match(supabase.slice(start, supabase.indexOf('\n}\n', start)), /return lookupPlayerNames\(ids\);/);
+    assert.match(supabase, /createPlayerNameLookup\(\{/);
+    // The old per-combination key filled the shared 300-entry cache with one entry per link.
+    assert.doesNotMatch(supabase, /cacheKey\('playerNames'/);
 });
 
 // ---- robots.txt ----
