@@ -14,7 +14,9 @@ export const config = {
 // the last game day in the published ratings and when this deployment was built. Every nightly
 // publish redeploys the site, so an old build means that chain stopped. Five minutes at the edge,
 // so the check also sees the database answer, at one small read per region every five minutes.
-const STATUS_EDGE_CACHE = Object.freeze({ edgeSMaxAge: 300, swr: 60, sie: 86_400 });
+// Stale copies last no longer than that either: a day-old cached status could hide a dead site,
+// and the check rejects a status generated over 15 minutes ago.
+const STATUS_EDGE_CACHE = Object.freeze({ edgeSMaxAge: 300, swr: 60, sie: 300 });
 
 export async function GET({ setHeaders }) {
     const ratingsThrough = await getLatestGameDate().catch(partialFallback(null));

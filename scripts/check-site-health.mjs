@@ -2,11 +2,12 @@
 // (independent of Vercel's own observability). Exits 1, which fails the run and emails the repo
 // owner, when a page is down or the data is stale. Usage: node scripts/check-site-health.mjs [origin]
 import { appendFileSync } from 'node:fs';
-import { freshnessProblems, limitsFromEnv } from './site-health.mjs';
+import { freshnessProblems, freshnessWarnings, limitsFromEnv } from './site-health.mjs';
 
 const origin = (process.argv[2] || 'https://www.darko.app').replace(/\/$/, '');
 const USER_AGENT = 'darko-site-health/1.0 (+https://github.com/kmedved/darko-site)';
 const results = [];
+const warnings = [];
 
 async function check(name, run) {
     const started = Date.now();
@@ -58,12 +59,18 @@ await check('Data freshness', async () => {
     const status = await (await get('/api/status', { accept: 'application/json' })).json();
     const limits = limitsFromEnv();
     const problems = freshnessProblems(status, limits);
+    warnings.push(...freshnessWarnings(status, limits));
     if (problems.length > 0) throw new Error(problems.join(' '));
     return `ratings through ${status.ratings_through}, built ${status.built_at}${limits.freshness ? '' : ' (age limits off)'}`;
 });
 
 const lines = [`DARKO site health: ${origin}`, '', '| Check | Result | Time | Detail |', '| --- | --- | --- | --- |'];
 for (const { name, ok, detail, ms } of results) lines.push(`| ${name} | ${ok ? 'ok' : 'FAILED'} | ${ms} ms | ${String(detail).replaceAll('|', '/')} |`);
+for (const warning of warnings) {
+    lines.push('', `Warning: ${warning}`);
+    // A GitHub annotation on the run, without failing it (no email).
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=DARKO site health::${warning}`);
+}
 console.log(lines.join('\n'));
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 process.exit(results.every((result) => result.ok) ? 0 : 1);
