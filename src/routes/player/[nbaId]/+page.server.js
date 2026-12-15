@@ -2,6 +2,7 @@ import { careerShareMetadata } from '$lib/server/charts/share.js';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
+import { skipEdgeCache } from '$lib/server/edgeCacheGuard.js';
 import { loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { getActivePlayers, getFullPlayerProfileHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
@@ -16,12 +17,14 @@ export const config = {
     maxDuration: 60
 };
 
-export async function load({ params, setHeaders }) {
-    // Comps and seasons are side panels: without them the page still loads.
+export async function load({ params, setHeaders, locals }) {
+    // Comps and seasons are side panels: without them the page still loads, but that partial page
+    // is not cached, so the next visit tries again (#945).
     const nbaId = parsePlayerRouteId(params.nbaId);
     const sidePanel = (label, promise) =>
         promise.catch((error) => {
             console.error(`player ${label} failed`, error);
+            skipEdgeCache(locals);
             return [];
         });
     const active = sidePanel('active players', getActivePlayers());

@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 
 import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
+import { mayCacheResponse, skipEdgeCache, withoutEdgeCache } from './lib/server/edgeCacheGuard.js';
 
 const TRACKING_PARAMS = new Set([
 	's',
@@ -91,11 +92,21 @@ export async function handle({ event, resolve }) {
 		}
 	}
 
-	return resolve(event);
+	// A failed or partial render keeps none of the cache headers its route set (#945).
+	const response = await resolve(event);
+	return mayCacheResponse(event.locals, response) ? response : withoutEdgeCache(response);
 }
 
 /** @type {import('@sveltejs/kit').HandleServerError} */
 export function handleError({ error, event, status, message }) {
+	// An unexpected failure (a database timeout in a load, say) must not be cached at the edge.
+	if (status >= 500) {
+		try {
+			skipEdgeCache(event?.locals);
+		} catch {
+			// handleError must never throw.
+		}
+	}
 	try {
 		console.error(
 			'darko-site server error',

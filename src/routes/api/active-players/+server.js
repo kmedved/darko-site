@@ -18,10 +18,7 @@ export async function GET({ url, setHeaders }) {
     const view = ACTIVE_PLAYER_VIEWS.includes(requestedView) ? requestedView : null;
 
     const players = await getActivePlayers(team ? { teamName: team } : {});
-    const projected = projectPlayers(players, view);
-    if (view === 'random') {
-        const randomPlayer = projected[Math.floor(Math.random() * projected.length)];
-        return json(randomPlayer ? [randomPlayer] : []);
-    }
-    return json(projected);
+    // view=random is the light list Trajectories' Random button picks from in the browser, so the
+    // day-long edge cache doesn't freeze the pick (#945).
+    return json(projectPlayers(players, view));
 }

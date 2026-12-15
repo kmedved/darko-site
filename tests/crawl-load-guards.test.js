@@ -8,7 +8,8 @@ import { BROWSER_MAX_AGE, DAILY_EDGE_CACHE, setEdgeCache } from '../src/lib/serv
 import { LEADERBOARD_STATE_PARAMS, leaderboardSearchParams } from '../src/lib/utils/leaderboardState.js';
 import { MCP_CACHED_SOURCES, withCachedReads } from '../src/lib/server/mcp/cachedSources.js';
 import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
-import { handle } from '../src/hooks.server.js';
+import { handle, handleError } from '../src/hooks.server.js';
+import { skipEdgeCache } from '../src/lib/server/edgeCacheGuard.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const site = (path) => new URL(path, 'https://www.darko.app');
@@ -210,7 +211,7 @@ test('the allowlist redirect is permanent, cached at the edge and re-checked by 
 });
 
 function hookEvent(path, { method = 'GET', isDataRequest = false, isSubRequest = false } = {}) {
-    return { url: site(path), request: new Request(site(path), { method }), isDataRequest, isSubRequest };
+    return { url: site(path), request: new Request(site(path), { method }), isDataRequest, isSubRequest, locals: {} };
 }
 
 test('the request hook redirects unknown parameters before anything renders', async () => {
@@ -333,6 +334,72 @@ test('browsers keep a response for five minutes; the edge keeps it for its own t
         assert.match(read(path), /'cache-control': 'no-store'/, path);
         assert.doesNotMatch(read(path), /setEdgeCache/, path);
     }
+});
+
+// ---- A failed or partial render is never cached at the edge ----
+
+const EDGE = 'public, s-maxage=86400, stale-while-revalidate=86400, stale-if-error=86400';
+// What SvelteKit sends for a client navigation whose load threw: HTTP 200 with an error node,
+// carrying the cache headers the load set before the read failed.
+const cachedResponse = (status = 200) =>
+    new Response('{"type":"data","nodes":[{"type":"error","error":{"message":"Internal Error"}}]}', {
+        status,
+        headers: { 'cache-control': 'public, max-age=300', 'cdn-cache-control': EDGE, 'vercel-cdn-cache-control': EDGE }
+    });
+const assertNotCached = (response, label) => {
+    assert.equal(response.headers.get('cache-control'), 'private, no-store', label);
+    assert.equal(response.headers.get('cdn-cache-control'), null, label);
+    assert.equal(response.headers.get('vercel-cdn-cache-control'), null, label);
+};
+
+test('a load that throws (a database timeout) is sent with no-store, not cached for a day', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+        const failing = await handle({
+            event: hookEvent('/daily/__data.json', { isDataRequest: true }),
+            resolve: async (event) => {
+                handleError({ error: new Error('timeout'), event, status: 500, message: 'Internal Error' });
+                return cachedResponse();
+            }
+        });
+        assert.equal(failing.status, 200, "SvelteKit's own status is kept");
+        assertNotCached(failing, 'data request with an error node');
+
+        // A server error page or endpoint failure keeps none of its cache headers either.
+        assertNotCached(await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(503) }), '5xx');
+        // handleError works without a request's locals and never throws.
+        assert.deepEqual(handleError({ error: new Error('x'), event: {}, status: 500, message: 'm' }), { message: 'm' });
+    } finally {
+        console.error = original;
+    }
+
+    // A healthy render, and an expected 404 (handleError never sees it), keep their headers.
+    for (const status of [200, 404]) {
+        const ok = await handle({ event: hookEvent('/teams'), resolve: async () => cachedResponse(status) });
+        assert.equal(ok.headers.get('vercel-cdn-cache-control'), EDGE, String(status));
+    }
+});
+
+test('a page rendered without one of its parts is not cached, so the next visit tries again', async () => {
+    const partial = await handle({
+        event: hookEvent('/player/203999'),
+        resolve: async (event) => {
+            skipEdgeCache(event.locals);
+            return cachedResponse();
+        }
+    });
+    assertNotCached(partial, 'partial render');
+    // The player page marks its own failed side panels (active list, comps, seasons).
+    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /console\.error\(`player \$\{label\} failed`, error\);\s*skipEdgeCache\(locals\);/);
+    // The Fantasy Lab's expected 503 is thrown before any cache header is set.
+    const projections = read('src/routes/projections/+page.server.js');
+    assert.ok(projections.indexOf('throw error(503') < projections.indexOf('setEdgeCache(setHeaders, AS_OF_EDGE_CACHE)'));
+});
+
+test("Trajectories' Random button picks in the browser from the cached list", () => {
+    assert.doesNotMatch(read('src/routes/api/active-players/+server.js'), /Math\.random/);
+    assert.match(read('src/routes/trajectories/+page.svelte'), /apiActivePlayers\(\{ view: 'random' \}\);[\s\S]{0,200}Math\.floor\(Math\.random\(\) \* players\.length\)/);
 });
 
 // ---- Requests the browser no longer makes ----
