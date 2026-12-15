@@ -122,7 +122,11 @@ test('pages name their release; the pointer is never cached; player pages ship a
     assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /history: packRows\(profileShellRows\(career\.profile, \{ asOf \}\)\),\s*historyComplete: false,/);
     const page = read('src/routes/player/[nbaId]/+page.svelte');
     // The shell rows never draw as the career; the chart waits, or says it couldn't load and retries.
-    assert.match(page, /const awaitingHistory = \$derived\(data\.historyComplete === false && releaseHistory\?\.nbaId !== data\.nbaId\);/);
+    // A loaded career counts only for this player from this page's release (Astra).
+    assert.match(page, /const releaseHistoryCurrent = \$derived\(releaseHistory\?\.nbaId === data\.nbaId && releaseHistory\?\.releaseId === data\.releaseId\);/);
+    assert.match(page, /const historyRows = \$derived\(releaseHistoryCurrent \? releaseHistory\.rows :/);
+    assert.match(page, /const awaitingHistory = \$derived\(data\.historyComplete === false && !releaseHistoryCurrent\);/);
+    assert.match(page, /releaseHistory = \{ nbaId: id, releaseId: pinned\.releaseId, rows: career\.profile \};/);
     assert.match(page, /\{#if awaitingHistory\}[\s\S]*?onclick=\{\(\) => \(releaseHistoryAttempt \+= 1\)\}>Retry<\/button>[\s\S]*?\{:else\}\s*<TalentTrendChart/);
     // Data from another release than the tab's reloads rather than mixing.
     assert.match(page, /if \(!pinned \|\| \(data\.releaseId && data\.releaseId !== pinned\.releaseId\)\) \{\s*if \(!recoverFromStaleChunk\(\)\)/);
@@ -149,4 +153,12 @@ test('the build rejects a panel shard naming an unexpected player id', () => {
         const panels = new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ [id]: { compareSnapshot: {} } }))]]);
         assert.throws(() => clientFiles({ manifest, files: panels }), /unexpected player id/, id);
     }
+});
+
+test('the build refuses to pair a career with another player’s Compare snapshot (Astra)', () => {
+    const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 's.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
+    const shard = (snapshotId) => new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ 7: { compareSnapshot: { nba_id: snapshotId } } }))]]);
+    assert.throws(() => clientFiles({ manifest, files: shard(893) }), /Player 7's Compare snapshot belongs to player 893/);
+    assert.throws(() => clientFiles({ manifest, files: new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ 7: { compareSnapshot: null } }))]]) }), /belongs to player undefined/);
+    assert.doesNotThrow(() => clientFiles({ manifest, files: shard(7) }));
 });

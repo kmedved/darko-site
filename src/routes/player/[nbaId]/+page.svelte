@@ -70,10 +70,13 @@
 	let releaseHistory = $state(null);
 	let releaseHistoryError = $state(null);
 	let releaseHistoryAttempt = $state(0);
-	const historyRows = $derived(releaseHistory?.nbaId === data.nbaId ? releaseHistory.rows : data.history ? unpackRows(data.history) : (data.historyRows ?? []));
+	// The loaded career counts only for this player from this page's release: the same player after a
+	// deploy (a newer release) loads again, or reloads, never keeps the older career.
+	const releaseHistoryCurrent = $derived(releaseHistory?.nbaId === data.nbaId && releaseHistory?.releaseId === data.releaseId);
+	const historyRows = $derived(releaseHistoryCurrent ? releaseHistory.rows : data.history ? unpackRows(data.history) : (data.historyRows ?? []));
 	// The shell's few rows are for the first render's values, never a chart: the trend chart waits
 	// for the full career, or says it couldn't load and offers a retry.
-	const awaitingHistory = $derived(data.historyComplete === false && releaseHistory?.nbaId !== data.nbaId);
+	const awaitingHistory = $derived(data.historyComplete === false && !releaseHistoryCurrent);
 	$effect(() => {
 		const id = data.nbaId;
 		void releaseHistoryAttempt;
@@ -90,7 +93,7 @@
 		releaseCareer(id)
 			.then((career) => {
 				if (!current) return;
-				if (career?.profile.length) releaseHistory = { nbaId: id, rows: career.profile };
+				if (career?.profile.length) releaseHistory = { nbaId: id, releaseId: pinned.releaseId, rows: career.profile };
 				else releaseHistoryError = { message: 'This player’s career history is unavailable.' };
 			})
 			.catch(() => {
