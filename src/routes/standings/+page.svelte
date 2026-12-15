@@ -1,4 +1,5 @@
 <script>
+    import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
     import {
         exportCsvRows,
         standingsCsvColumns,
@@ -428,7 +429,7 @@
 
     function teamLogoUrl(teamName) {
         const id = teamId(teamName);
-        return id ? `/api/img/logo/${id}` : null;
+        return logoUrlForTeam(id);
     }
 
     function hideBrokenImage(event) {

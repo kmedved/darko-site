@@ -1,4 +1,5 @@
 <script>
+	import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { scrollEdges } from '$lib/utils/scrollEdges.js';
 	import { onMount } from 'svelte';
@@ -240,7 +241,7 @@
 
 	function teamLogoUrl(row) {
 		const teamId = Number.parseInt(row?.tm_id, 10);
-		return Number.isInteger(teamId) && teamId > 0 ? `/api/img/logo/${teamId}` : null;
+		return logoUrlForTeam(teamId);
 	}
 
 	function hideBrokenImage(event) {
@@ -286,7 +287,7 @@
 			{/if}
 		{:else}
 			<p class="page-note">
-				Per-game stats use DARKO's projected minutes and pace{asOfLabel ? ` as of ${asOfLabel}` : ''}. Players projected
+				Per-game stats use DARKO's projected minutes and pace{asOfLabel ? ` as of ${asOfLabel}` : ' as of a date that is unknown right now'}. Players projected
 				for fewer than {MIN_PROJECTED_MINUTES} minutes are left out.
 			</p>
 		{/if}

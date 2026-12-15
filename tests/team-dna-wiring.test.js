@@ -59,6 +59,6 @@ test('the team charts explain the five on the floor, and the roster opens player
     assert.match(view, /<a href="\/player\/\{player\.nba_id\}">\{player\.player_name\}<\/a>/);
     assert.doesNotMatch(view, /href="\/compare\?ids=\{player\.nba_id\}"/);
     // Compare stays a labelled action: the four with the most projected minutes.
-    assert.match(view, /\.sort\(\(a, b\) => Number\(b\.x_minutes\) - Number\(a\.x_minutes\)\)\s*\.slice\(0, 4\)/);
+    assert.match(view, /\.sort\(\(a, b\) => Number\(b\.x_minutes\) - Number\(a\.x_minutes\)\)\s*\.slice\(0, MAX_COMPARE_PLAYERS\)/);
     assert.match(view, /<a class="btn" href=\{compareHref\}[^>]*>Compare the top four<\/a>/);
 });

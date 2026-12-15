@@ -2,10 +2,11 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { apiPlayerHistory, apiPlayerSeasons } from '$lib/api.js';
-	import { loadComparePageData, parseCompareIds } from '$lib/utils/comparePage.js';
-	import { buildComparePlayer, getComparePlayerColors } from '$lib/utils/compareUtils.js';
-	import { createRequestSequencer } from '$lib/utils/requestSequencer.js';
+	import { untrack } from 'svelte';
+	import { apiPlayerCompare } from '$lib/api.js';
+	import { compareFailureNotice, parseCompareIds } from '$lib/utils/comparePage.js';
+	import { MAX_COMPARE_PLAYERS } from '$lib/utils/compareTransport.js';
+	import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '$lib/utils/settleWithConcurrency.js';
 	import AllPlayerSearch from '$lib/components/AllPlayerSearch.svelte';
 	import PlayerCard from '$lib/components/PlayerCard.svelte';
 	import HeadToHead from '$lib/components/HeadToHead.svelte';
@@ -34,68 +35,58 @@
 		}
 	];
 
-	// The players load in the browser from the cached per-player endpoints, never on the server
-	// (#945): a /compare URL costs no database reads, and players shared by many comparisons are
-	// fetched once from the CDN.
-	const requestedKey = $derived(parseCompareIds($page.url.searchParams.get('ids')).join(','));
+	// The players load in the browser, one compact cached request each (/api/player/[id]/compare),
+	// never on the server (#945): a /compare URL costs no database reads, and players shared by many
+	// comparisons are fetched once from the CDN.
+	const requestedIds = $derived(parseCompareIds($page.url.searchParams.get('ids')));
 
-	let selectedPlayers = $state([]);
-	let loading = $state(parseCompareIds($page.url.searchParams.get('ids')).length > 0);
-	let error = $state(null);
-	const requests = createRequestSequencer();
+	// Each player is loaded once and kept while others are added or removed, so a change loads only
+	// the new players, a few at a time. A player whose load failed is tried again when chosen again.
+	let loaded = $state({});
+	let pending = $state({});
+	let failed = $state({});
+	let retries = $state(0);
+	let urlError = $state(null);
+
+	const without = (map, id) => {
+		const { [id]: _, ...rest } = map;
+		return rest;
+	};
 
 	$effect(() => {
-		const rawIds = requestedKey;
-		const requestId = requests.next();
-		if (!rawIds) {
-			selectedPlayers = [];
-			error = null;
-			loading = false;
-			return;
-		}
-
-		loading = true;
-		error = null;
-		loadComparePageData({
-			rawIds,
-			loadFullHistory: (nbaId) => apiPlayerHistory(nbaId, { full: true }),
-			buildComparePlayer,
-			getComparePlayerColors,
-			loadSeasons: apiPlayerSeasons
-		})
-			.then((result) => {
-				if (!requests.isCurrent(requestId)) return;
-				selectedPlayers = result.preloadedPlayers;
-				error = result.notice;
-			})
-			.catch((err) => {
-				if (!requests.isCurrent(requestId)) return;
-				error = err?.message || 'Failed to load compare players';
-			})
-			.finally(() => {
-				if (requests.isCurrent(requestId)) loading = false;
-			});
+		const ids = requestedIds;
+		void retries;
+		untrack(() => loadMissing(ids));
 	});
 
-	function normalizeIds(ids = []) {
-		return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 4);
+	function loadMissing(ids) {
+		const toLoad = ids.filter((id) => !loaded[id] && !pending[id] && !failed[id]);
+		if (toLoad.length === 0) return;
+		pending = { ...pending, ...Object.fromEntries(toLoad.map((id) => [id, true])) };
+		void settleWithConcurrency(toLoad, HISTORY_FETCH_CONCURRENCY, async (id) => {
+			try {
+				const player = await apiPlayerCompare(id);
+				loaded = { ...loaded, [id]: player };
+			} catch {
+				failed = { ...failed, [id]: true };
+			} finally {
+				pending = without(pending, id);
+			}
+		});
 	}
 
-	const sameIds = (a, b) => a.length === b.length && a.every((id, index) => id === b[index]);
+	const selectedPlayers = $derived(requestedIds.filter((id) => loaded[id]).map((id) => loaded[id]));
+	// Still to arrive: requested, not loaded and not failed (true on the server for a shared link).
+	const loading = $derived(requestedIds.some((id) => !loaded[id] && !failed[id]));
+	const error = $derived(urlError ?? compareFailureNotice(requestedIds.filter((id) => failed[id])));
+	// Colours follow the URL's order among the players that can show, so they don't shift as
+	// players arrive.
+	const shownIds = $derived(requestedIds.filter((id) => !failed[id]));
+	const colorFor = (player) => getSeriesColor(Math.max(0, shownIds.indexOf(player.nba_id)), displayMode?.view);
 
 	async function syncCompareUrl(ids) {
-		const nextIds = normalizeIds(ids);
-		const currentIds = selectedPlayers.map((player) => player.nba_id);
-		const requestedIds = requestedKey ? requestedKey.split(',').map(Number) : [];
-
-		if (sameIds(nextIds, currentIds) || sameIds(nextIds, requestedIds)) {
-			return;
-		}
-
-		const suffix = nextIds.length > 0 ? `?ids=${nextIds.join(',')}` : '';
-		loading = true;
-		error = null;
-
+		const suffix = ids.length > 0 ? `?ids=${ids.join(',')}` : '';
+		urlError = null;
 		try {
 			await goto(`/compare${suffix}`, {
 				replaceState: true,
@@ -103,43 +94,38 @@
 				keepFocus: true
 			});
 		} catch (err) {
-			loading = false;
-			error = err?.message || 'Failed to update compare players';
+			urlError = err?.message || 'Failed to update compare players';
 		}
 	}
 
 	function addPlayer(player) {
-		if (loading) return;
-
 		const id = Number.parseInt(player?.nba_id, 10);
 		if (!Number.isInteger(id) || id <= 0) return;
-		if (selectedPlayers.some((current) => current.nba_id === id)) return;
-		if (selectedPlayers.length >= 4) return;
+		if (requestedIds.includes(id)) {
+			// Chosen again after its load failed: try it again.
+			if (failed[id]) {
+				failed = without(failed, id);
+				retries += 1;
+			}
+			return;
+		}
+		if (requestedIds.length >= MAX_COMPARE_PLAYERS) return;
 
-		syncCompareUrl([...selectedPlayers.map((current) => current.nba_id), id]);
+		syncCompareUrl([...requestedIds, id]);
 	}
 
 	function removePlayer(nbaId) {
-		if (loading) return;
-
-		syncCompareUrl(
-			selectedPlayers.map((player) => player.nba_id).filter((id) => id !== nbaId)
-		);
+		failed = without(failed, nbaId);
+		syncCompareUrl(requestedIds.filter((id) => id !== nbaId));
 	}
 
-	const excludeIds = $derived(selectedPlayers.map((player) => player.nba_id));
+	// A player who failed to load stays searchable, so choosing him again retries.
+	const excludeIds = $derived(shownIds);
 	// The same players' careers on one chart.
-	const careersHref = $derived(`/trajectories?ids=${excludeIds.join(',')}`);
+	const careersHref = $derived(`/trajectories?ids=${selectedPlayers.map((player) => player.nba_id).join(',')}`);
 
-	const gridCols = $derived(
-		selectedPlayers.length <= 1
-			? '1fr'
-			: selectedPlayers.length === 2
-				? '1fr 1fr'
-				: selectedPlayers.length === 3
-					? '1fr 1fr 1fr'
-					: '1fr 1fr 1fr 1fr'
-	);
+	// A column per player for one to four players; five or six sit three to a row.
+	const gridCols = $derived(`repeat(${selectedPlayers.length <= 4 ? Math.max(1, selectedPlayers.length) : 3}, minmax(0, 1fr))`);
 
 	function exportCompareCsv() {
 		exportCsvRows({
@@ -155,7 +141,7 @@
 </svelte:head>
 
 <div class="container compare-page" data-shiny-page>
-	<PageHeader title="Compare Players" lede="Side-by-side DPM ratings and history for up to 4 players.">
+	<PageHeader title="Compare Players" lede="Side-by-side DPM ratings and history for up to {MAX_COMPARE_PLAYERS} players.">
 		{#snippet actions()}
 			<button
 				class="btn"
@@ -175,14 +161,13 @@
 		{#if selectedPlayers.length > 0}
 			<!-- The players, each removable here, above the tables and cards however long they run. -->
 			<ul class="compare-chips" aria-label="Players compared">
-				{#each selectedPlayers as player, index (player.nba_id)}
-					<li style:--player-color={getSeriesColor(index, displayMode?.view)}>
+				{#each selectedPlayers as player (player.nba_id)}
+					<li style:--player-color={colorFor(player)}>
 						<span class="compare-chip-dot" aria-hidden="true"></span>
 						{player.player_name}
 						<button
 							type="button"
 							onclick={() => removePlayer(player.nba_id)}
-							disabled={loading}
 							aria-label={`Remove ${player.player_name}`}
 						>
 							×
@@ -191,7 +176,7 @@
 				{/each}
 			</ul>
 			<div class="compare-count">
-				{selectedPlayers.length}/4 players
+				{selectedPlayers.length}/{MAX_COMPARE_PLAYERS} players
 				<a class="compare-careers" href={careersHref}>Open in Career Trajectories →</a>
 			</div>
 			<!-- What the figures are, for any number of players, as a table or as cards. -->
@@ -217,17 +202,17 @@
 	{#if selectedPlayers.length === 2}
 		<HeadToHead
 			players={selectedPlayers}
-			colors={[getSeriesColor(0, displayMode?.view), getSeriesColor(1, displayMode?.view)]}
+			colors={selectedPlayers.map(colorFor)}
 		/>
 	{/if}
 
 	{#if selectedPlayers.length > 0}
 		<div class="compare-grid" style="grid-template-columns: {gridCols};">
-			{#each selectedPlayers as player, index (player.nba_id)}
+			{#each selectedPlayers as player (player.nba_id)}
 				<PlayerCard
 					{player}
 					historyRows={player.rows}
-					color={getSeriesColor(index, displayMode?.view)}
+					color={colorFor(player)}
 					onRemove={() => removePlayer(player.nba_id)}
 				/>
 			{/each}
@@ -236,7 +221,7 @@
 		<div class="compare-empty-state">
 			<div class="empty-state">
 				<strong>Start with a player search or a ready-made comparison.</strong>
-				<span>Pick up to four players to see DPM, component ratings, and career history side by side.</span>
+				<span>Pick up to six players to see DPM, component ratings, and career history side by side.</span>
 			</div>
 			<div class="starter-comparison-grid" aria-label="Starter comparisons">
 				{#each STARTER_COMPARISONS as starter (starter.href)}

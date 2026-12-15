@@ -1,4 +1,6 @@
 <script>
+    import { teamLogoUrl } from '$lib/utils/teamLogos.js';
+    import { MAX_COMPARE_PLAYERS } from '$lib/utils/compareTransport.js';
     import { getContext } from 'svelte';
     import WinDistChart from './WinDistChart.svelte';
     import SeedChart from './SeedChart.svelte';
@@ -66,12 +68,12 @@
     const simFinished = $derived(sim ? isSeasonComplete([sim]) : false);
 
     const teamPlayers = $derived(players || []);
-    // Compare takes four: the four DARKO projects the most minutes for.
+    // Compare takes six: the six DARKO projects the most minutes for.
     const compareHref = $derived.by(() => {
         const ids = teamPlayers
             .filter((player) => Number(player?.x_minutes) > 0)
             .sort((a, b) => Number(b.x_minutes) - Number(a.x_minutes))
-            .slice(0, 4)
+            .slice(0, MAX_COMPARE_PLAYERS)
             .map((player) => player.nba_id);
         return ids.length > 1 ? `/compare?ids=${ids.join(',')}` : null;
     });
@@ -359,7 +361,7 @@
     <PageHeader
         title={teamName || 'Team'}
         eyebrow={sim ? `${sim.conference}ern Conference` : ''}
-        logo={teamId ? `https://cdn.nba.com/logos/nba/${teamId}/global/L/logo.svg` : ''}
+        logo={teamLogoUrl(teamId) ?? ''}
         lede={sim ? '' : knownTeam ? 'Current ratings for all current-season players on the team.' : 'Team not found.'}
         class="page-header--editorial team-header"
     >

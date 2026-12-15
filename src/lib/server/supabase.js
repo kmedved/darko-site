@@ -13,6 +13,7 @@ import {
 import { createActivePlayersAccessor } from './activePlayersCache.js';
 import { createBoundedFetch } from './boundedFetch.js';
 import { createPlayerNameLookup } from './playerNameCache.js';
+import { loadPlayersIndex } from './playersIndex.js';
 import { addDays, asOfAnchorDate, asOfWindowStart, isPastRegularSeason, locateDate } from '$lib/utils/timeMachine.js';
 import { medianRecentMinutes } from '$lib/utils/fantasyScoring.js';
 import { heightOptionsFromRows, teamOptionsFromRows } from '$lib/utils/wowyFilterOptions.js';
@@ -1976,47 +1977,31 @@ export async function getWowyPlayersIndex() {
 
 export async function getPlayersIndex() {
     const key = cacheKey('playersIndex', 'all');
-    return runCached(key, CACHE_MS.playersIndex, async () => {
-        const activePlayersPromise = getActivePlayers();
+    return runCached(key, CACHE_MS.playersIndex, () =>
+        loadPlayersIndex({
+            readRatedPlayers,
+            readActivePlayers: () => getActivePlayers(),
+            merge: mergePlayerWithActiveSnapshot
+        })
+    );
+}
 
-        let allPlayers = [];
-        let page = 0;
-        const pageSize = 1_000;
+/** Every player DARKO rated, a page at a time; the others have no page (see searchAllPlayers). */
+async function readRatedPlayers() {
+    let allPlayers = [];
+    const pageSize = 1_000;
+    for (let page = 0; ; page += 1) {
+        const { data, error } = await supabase
+            .from('players')
+            .select(PLAYERS_DIM_COLUMNS)
+            .not('season', 'is', null)
+            .order('player_name', { ascending: true })
+            .range(page * pageSize, (page + 1) * pageSize - 1);
 
-        while (true) {
-            // Only players DARKO rated; the others have no page (see searchAllPlayers).
-            const { data, error } = await supabase
-                .from('players')
-                .select(PLAYERS_DIM_COLUMNS)
-                .not('season', 'is', null)
-                .order('player_name', { ascending: true })
-                .range(page * pageSize, (page + 1) * pageSize - 1);
-
-            if (error) throw error;
-            allPlayers = allPlayers.concat(data || []);
-            if (!data || data.length < pageSize) break;
-            page += 1;
-        }
-
-        const activePlayers = await activePlayersPromise;
-
-        const activeById = new Map();
-        for (const row of activePlayers || []) {
-            activeById.set(row.nba_id, row);
-        }
-
-        const rows = allPlayers
-            .filter((player) => Number.isInteger(player?.nba_id) && player.nba_id > 0)
-            .map((player) => mergePlayerWithActiveSnapshot(player, activeById.get(player.nba_id)));
-
-        rows.sort((a, b) => {
-            const left = a.player_name || '';
-            const right = b.player_name || '';
-            return left.localeCompare(right);
-        });
-
-        return rows;
-    });
+        if (error) throw error;
+        allPlayers = allPlayers.concat(data || []);
+        if (!data || data.length < pageSize) return allPlayers;
+    }
 }
 
 export async function getLongevityRows(options = {}) {

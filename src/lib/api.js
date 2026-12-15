@@ -1,3 +1,5 @@
+import { decodeComparePayload } from './utils/compareTransport.js';
+
 async function fetchJson(path) {
     const response = await fetch(path);
     if (!response.ok) {
@@ -115,6 +117,17 @@ export async function apiWowyPlayerHistory(nbaId, { includeMetadata = false } = 
     if (Array.isArray(payload)) return payload;
     if (Array.isArray(payload?.rows)) return payload.rows;
     return [];
+}
+
+/** One player's Compare data (src/lib/utils/compareTransport.js): one compact request per player. */
+export async function apiPlayerCompare(nbaId) {
+    const id = Number.parseInt(nbaId, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+        throw new Error(`Invalid nba_id: ${nbaId}`);
+    }
+    return decodeComparePayload(
+        await fetchJsonCached(`/api/player/${id}/compare`, playerHistoryPromiseCache, ACTIVE_PLAYERS_CACHE_TTL_MS)
+    );
 }
 
 /** A player's season table (player_seasons), or null while it is unpublished. */
