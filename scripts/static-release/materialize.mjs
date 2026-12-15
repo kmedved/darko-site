@@ -11,11 +11,20 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { signGet } from './sigv4.mjs';
+import { unpackCareer } from '../../src/lib/utils/staticReleaseFormat.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const STATIC_DIR = join(ROOT, 'static/data');
 export const GENERATED = join(ROOT, 'src/lib/server/release/generated/release.js');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
+const SAFE_FILE = /^[a-z0-9-]+(\/[a-z0-9-]+)?\.([0-9a-f]{8})\.json$/;
+const SAFE_MANIFEST_KEY = /^releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
+const REQUIRED_SHARED = ['active-players', 'search-index', 'daily', 'standings', 'teams', 'lineups', 'timeline', 'longevity'];
+const PANEL_FIELDS = ['playerInfo', 'comps', 'seasons', 'compareSnapshot', 'currentComps', 'dpmRank', 'percentiles', 'longevity'];
+
+function incompatible(message) {
+    return new Error(`Incompatible static release: ${message}`);
+}
 
 export function releaseSource(env = process.env) {
     if (env.DARKO_STATIC_RELEASE_DIR) return { kind: 'dir', dir: resolve(env.DARKO_STATIC_RELEASE_DIR) };
@@ -62,6 +71,7 @@ function r2Reader(source, { fetchImpl = fetch, attempts = 3 } = {}) {
 export async function loadRelease(reader, { concurrency = 16 } = {}) {
     const pointer = JSON.parse((await reader.read('latest.json')).toString('utf8'));
     if (pointer.formatVersion !== 1) throw new Error(`Unsupported static release format ${pointer.formatVersion}`);
+    if (typeof pointer.manifest !== 'string' || !SAFE_MANIFEST_KEY.test(pointer.manifest)) throw new Error(`Unsafe release manifest key: ${pointer.manifest}`);
     const manifestBody = await reader.read(pointer.manifest, { manifest: true });
     if (sha256(manifestBody) !== pointer.manifestSha256) throw new Error('The release manifest does not match latest.json');
     const manifest = JSON.parse(manifestBody.toString('utf8'));
@@ -75,14 +85,104 @@ export async function loadRelease(reader, { concurrency = 16 } = {}) {
         while (next < names.length) {
             const name = names[next++];
             const expected = manifest.files[name];
-            if (!/^[a-z0-9-]+(\/[a-z0-9-]+)?\.[0-9a-f]{8}\.json$/.test(name)) throw new Error(`Unexpected release file name: ${name}`);
+            const match = SAFE_FILE.exec(name);
+            if (!match) throw new Error(`Unexpected release file name: ${name}`);
+            if (match[2] !== String(expected.sha256).slice(0, 8)) throw new Error(`Release file name does not match its checksum: ${name}`);
             const body = await reader.read(name);
             if (body.length !== expected.bytes || sha256(body) !== expected.sha256) throw new Error(`Release file failed its checksum: ${name}`);
             files.set(name, body);
         }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, names.length) }, worker));
-    return { pointer, manifest, files };
+    const release = { pointer, manifest, files };
+    validateReferences(release);
+    validateSchema(release);
+    return release;
+}
+
+/**
+ * Every file the manifest points at is one of the verified files: each player's career and panel
+ * shard, every panel shard and every shared dataset the site reads. A release that names a file it
+ * doesn't carry fails the build here rather than a page later.
+ */
+export function validateReferences({ manifest, files }) {
+    const need = (name, what) => {
+        if (typeof name !== 'string' || !files.has(name)) throw new Error(`The release manifest names a file it doesn't carry for ${what}: ${name}`);
+    };
+    for (const key of REQUIRED_SHARED) need(manifest.shared?.[key], `the ${key} dataset`);
+    for (const [key, name] of Object.entries(manifest.shared ?? {})) need(name, `the ${key} dataset`);
+    for (const [shard, name] of Object.entries(manifest.panelShards ?? {})) {
+        if (!/^\d{2}$/.test(shard)) throw new Error(`Unexpected panel shard name: ${shard}`);
+        need(name, `panel shard ${shard}`);
+    }
+    const players = Object.entries(manifest.players ?? {});
+    if (players.length === 0) throw new Error('The release manifest lists no players');
+    for (const [id, entry] of players) {
+        if (!/^-?\d+$/.test(id)) throw new Error(`Unexpected player id in the release manifest: ${id}`);
+        need(entry?.history, `player ${id}'s career`);
+        if (!Object.hasOwn(manifest.panelShards ?? {}, entry.panelShard)) throw new Error(`Player ${id} names a panel shard the release doesn't have: ${entry?.panelShard}`);
+    }
+}
+
+const isPacked = (value) => Array.isArray(value?.keys) && Array.isArray(value?.values) && value.keys.length === value.values.length;
+const isView = (value) => Array.isArray(value?.keys);
+
+/**
+ * The files have the shape this site reads (format v1 as of nba_darko#989): every career has the
+ * public history and its trajectory and profile views, every panel the fields the player page
+ * reads, every shared dataset its parts, and a sample of careers decodes. An older draft (e.g. one
+ * whose careers lack the trajectory view) passes its checksums but would fail on a page, so it
+ * fails the build instead.
+ */
+export function validateSchema({ manifest, files }) {
+    const parse = (name) => JSON.parse(files.get(name).toString('utf8'));
+    const players = Object.entries(manifest.players);
+    const sample = new Set([0, Math.floor(players.length / 2), players.length - 1]);
+    let largest = null;
+    players.forEach(([id, entry], index) => {
+        const career = parse(entry.history);
+        if (!isPacked(career?.history)) throw incompatible(`player ${id}'s career has no public history`);
+        if (!isView(career.trajectory) || !isView(career.profile)) throw incompatible(`player ${id}'s career lacks the trajectory and profile views`);
+        const bytes = files.get(entry.history).length;
+        if (!largest || bytes > largest.bytes) largest = { id, career, bytes };
+        if (sample.has(index)) decodes(id, career);
+    });
+    if (largest) decodes(largest.id, largest.career);
+
+    for (const [shard, name] of Object.entries(manifest.panelShards)) {
+        const panels = parse(name);
+        for (const [id, panel] of Object.entries(panels)) {
+            const missing = PANEL_FIELDS.filter((field) => !Object.hasOwn(panel ?? {}, field));
+            if (missing.length) throw incompatible(`player ${id}'s panel (shard ${shard}) lacks ${missing.join(', ')}`);
+        }
+    }
+    for (const [id, entry] of players) {
+        if (!Object.hasOwn(parse(manifest.panelShards[entry.panelShard]), id)) throw incompatible(`player ${id} is missing from panel shard ${entry.panelShard}`);
+    }
+
+    const shared = Object.fromEntries(REQUIRED_SHARED.map((key) => [key, parse(manifest.shared[key])]));
+    const checks = {
+        'active-players': (v) => isPacked(v),
+        'search-index': (v) => isPacked(v.players) && isPacked(v.snapshots) && isPacked(v.wowyPlayers),
+        daily: (v) => v.ratingsThrough === manifest.cutoffGameDate && isPacked(v.gameUpdates) && isPacked(v.ratingMoves),
+        standings: (v) => isPacked(v.east) && isPacked(v.west) && isPacked(v.winDistribution),
+        teams: (v) => Array.isArray(v?.sim) && Array.isArray(v?.ratings),
+        lineups: (v) => v && typeof v.sizes === 'object' && Object.values(v.sizes).every(isPacked),
+        timeline: (v) => Array.isArray(v?.calendar) && Array.isArray(v?.frames?.frames),
+        longevity: (v) => isPacked(v)
+    };
+    for (const [key, ok] of Object.entries(checks)) {
+        if (!ok(shared[key] ?? {})) throw incompatible(`the ${key} dataset doesn't have the shape this site reads`);
+    }
+}
+
+function decodes(id, career) {
+    try {
+        const { full, trajectory, profile } = unpackCareer(career);
+        if (trajectory.length !== full.length || profile.length !== full.length) throw new Error('views of different lengths');
+    } catch (error) {
+        throw incompatible(`player ${id}'s career doesn't decode (${error.message})`);
+    }
 }
 
 /** What the server needs to find any file: kept small, since it ships in the function. */

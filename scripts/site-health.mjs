@@ -25,6 +25,10 @@ export function freshnessProblems(status, { now = Date.now(), maxBuildHours = DE
     if (!Number.isFinite(ratingsTime)) {
         problems.push('The site could not say which games its ratings include (the database read failed or returned nothing).');
     }
+    // With a static release built in, the site must be able to read it (api/status probe).
+    if (status?.data_source === 'static' && status.static_read !== 'ok') {
+        problems.push('The site could not read its own static release files (its self-fetch of /data/ failed).');
+    }
     if (!freshness) return problems;
 
     if (Number.isFinite(ratingsTime)) {

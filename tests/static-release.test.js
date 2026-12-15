@@ -103,30 +103,59 @@ test('release search ranks the published index, then fills a retired match’s l
     assert.ok(search('Old-Timer', { trajectories: true }).some((row) => row.nba_id === -77));
 });
 
-function writeRelease(dir, { corrupt = false, wrongManifest = false } = {}) {
-    const files = { 'active-players.aaaaaaaa.json': '[1]', 'h/2544.bbbbbbbb.json': '{"history":{}}' };
+// A small release with every part this site reads, written the way the publisher names files.
+function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = null, legacyCareer = false } = {}) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const packed = (rows) => packRows(rows);
+    const fullRows = [{ date: '2025-01-01', dpm: 1.5 }, { date: '2025-01-03', dpm: 1.6 }];
+    const career = legacyCareer
+        ? { history: { ...packed(fullRows), absent: {} }, profile: { keys: ['date', 'dpm'], dense: {}, patches: {} }, coverage: null, maxRows: 5000, truncated: false }
+        : { history: { ...packed(fullRows), absent: {} }, trajectory: { keys: ['date', 'dpm'], dense: {}, patches: {} }, profile: { keys: ['date', 'dpm'], dense: {}, patches: {} }, coverage: null, maxRows: 5000, truncated: false };
+    const panel = { playerInfo: { nba_id: 2544 }, comps: [], seasons: [], compareSnapshot: { nba_id: 2544 }, currentComps: [], dpmRank: 1, percentiles: {}, longevity: [] };
+    const bodies = {
+        'active-players': packed([{ nba_id: 2544 }]),
+        'search-index': { players: packed([{ nba_id: 2544 }]), snapshots: packed([]), wowyPlayers: packed([]) },
+        daily: { ratingsThrough: '2026-12-13', gameUpdates: packed([]), ratingMoves: packed([]) },
+        standings: { playedSeason: 2027, east: packed([]), west: packed([]), winDistribution: packed([]) },
+        teams: { ratings: [], sim: [], playedSeason: 2027 },
+        lineups: { computedOn: '2026-12-13', sizes: { 5: packed([]) } },
+        timeline: { calendar: [], trace: [], frames: { frames: [], names: {} } },
+        longevity: packed([])
+    };
+    const files = {};
+    const name = (stem, value) => {
+        const body = JSON.stringify(value);
+        const file = `${stem}.${sha256(body).slice(0, 8)}.json`;
+        files[file] = body;
+        return file;
+    };
+    const shared = Object.fromEntries(Object.entries(bodies).map(([key, value]) => [key, name(key, value)]));
+    const history = name('h/2544', career);
+    const shard = name('panels/00', { 2544: panel });
     const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', generation: 'g', darkoSiteCommit: 'x', nbaDarkoCommit: 'y', counts: { players: 1 },
-        shared: { 'active-players': 'active-players.aaaaaaaa.json' }, panelShards: { '00': 'panels/00.cccccccc.json' },
-        players: { 2544: { history: 'h/2544.bbbbbbbb.json', panelShard: '00' } }, files: {} };
-    for (const [name, body] of Object.entries(files)) {
-        mkdirSync(join(dir, name, '..'), { recursive: true });
-        writeFileSync(join(dir, name), corrupt && name.startsWith('h/') ? body + ' ' : body);
-        manifest.files[name] = { sha256: sha256(body), bytes: Buffer.byteLength(body) };
+        shared, panelShards: { '00': shard }, players: { 2544: { history, panelShard: '00' } }, files: {} };
+    for (const [file, body] of Object.entries(files)) {
+        mkdirSync(join(dir, file, '..'), { recursive: true });
+        writeFileSync(join(dir, file), corrupt && file.startsWith('h/') ? body + ' ' : body);
+        manifest.files[file] = { sha256: sha256(body), bytes: Buffer.byteLength(body) };
     }
+    mutate?.(manifest);
     const manifestBody = JSON.stringify(manifest);
     writeFileSync(join(dir, 'manifest.json'), manifestBody);
     writeFileSync(join(dir, 'latest.json'), JSON.stringify({ formatVersion: 1, releaseId: 'r1', cutoffGameDate: '2026-12-13', manifest: 'releases/r1/manifest.json',
-        manifestSha256: wrongManifest ? '0'.repeat(64) : sha256(manifestBody) }));
+        manifestSha256: wrongManifest ? '0'.repeat(64) : sha256(manifestBody), ...(mutate?.pointer ?? {}) }));
+    return manifest;
 }
 const dirReader = (dir) => ({ read: async (key, { manifest = false } = {}) => readFileSync(join(dir, manifest ? 'manifest.json' : key)) });
 
 test('the build verifies every release file and the manifest before using them', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'darko-release-'));
     try {
-        writeRelease(dir);
+        const manifest = writeRelease(dir);
         const release = await loadRelease(dirReader(dir));
-        assert.equal(release.files.size, 2);
-        assert.deepEqual(serverIndex(release).players, { 2544: ['h/2544.bbbbbbbb.json', '00'] });
+        assert.equal(release.files.size, Object.keys(manifest.files).length);
+        assert.deepEqual(serverIndex(release).players, { 2544: [manifest.players[2544].history, '00'] });
         writeRelease(dir, { corrupt: true });
         await assert.rejects(loadRelease(dirReader(dir)), /failed its checksum: h\/2544/);
         writeRelease(dir, { wrongManifest: true });
@@ -134,6 +163,64 @@ test('the build verifies every release file and the manifest before using them',
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test('every manifest reference must be a verified file with a matching name (Astra)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-release-'));
+    try {
+        writeRelease(dir, { mutate: (m) => { m.players[2544].history = 'h/2544.00000000.json'; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /names a file it doesn't carry for player 2544's career/);
+        writeRelease(dir, { mutate: (m) => { m.players[2544].panelShard = '31'; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /names a panel shard the release doesn't have: 31/);
+        writeRelease(dir, { mutate: (m) => { delete m.shared.lineups; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /for the lineups dataset/);
+        // A file whose name's hash isn't its checksum.
+        writeRelease(dir, { mutate: (m) => {
+            const [file] = Object.keys(m.files).filter((f) => f.startsWith('teams.'));
+            m.files[file].sha256 = 'f'.repeat(64);
+        } });
+        await assert.rejects(loadRelease(dirReader(dir)), /does not match its checksum|failed its checksum/);
+        // Path traversal in a manifest reference or the pointer.
+        writeRelease(dir, { mutate: (m) => { m.files['../etc.aaaaaaaa.json'] = { sha256: 'a'.repeat(64), bytes: 1 }; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /Unexpected release file name: \.\.\/etc/);
+        const traversal = (m) => {};
+        traversal.pointer = { manifest: 'releases/../../secret/manifest.json' };
+        writeRelease(dir, { mutate: traversal });
+        await assert.rejects(loadRelease(dirReader(dir)), /Unsafe release manifest key/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a release in an older format-1 draft fails the build, not a page (Astra)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-release-'));
+    try {
+        // Pre-nba_darko#989 careers had no trajectory view: their checksums verify, and the decoder
+        // would have thrown on the first player page.
+        writeRelease(dir, { legacyCareer: true });
+        await assert.rejects(loadRelease(dirReader(dir)), /Incompatible static release: player 2544's career lacks the trajectory and profile views/);
+        writeRelease(dir, { mutate: (m) => { m.cutoffGameDate = '2026-12-14'; } });
+        await assert.rejects(loadRelease(dirReader(dir)), /name different releases|daily dataset/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('/api/status proves the release can be read now; the health check fails when it can’t (Fable)', async () => {
+    const status = read('src/routes/api/status/+server.js');
+    assert.match(status, /const probe = provider\?\.probe \? await provider\.probe\(\) : null;\s*if \(probe && !probe\.ok\) markPartialRender\(\);/);
+    assert.match(status, /static_read: probe\.ok \? 'ok' : 'failed'/);
+    assert.match(read('src/lib/server/release/index.js'), /async probe\(\) \{[\s\S]*?getRequestEvent\(\)\.fetch\(`\/data\/\$\{file\}`, \{ cache: 'no-store' \}\)/);
+    const { freshnessProblems } = await import('../scripts/site-health.mjs');
+    const live = new Date().toISOString();
+    const base = { ratings_through: new Date().toISOString().slice(0, 10), built_at: live, generated_at: live, data_source: 'static' };
+    assert.deepEqual(freshnessProblems({ ...base, static_read: 'ok' }), []);
+    assert.match(freshnessProblems({ ...base, static_read: 'failed' }).join(' '), /could not read its own static release files/);
+    assert.deepEqual(freshnessProblems({ ...base, data_source: 'supabase' }), [], 'a Supabase build has nothing to probe');
+});
+
+test('a failed longevity read falls back and marks the page partial (Fable)', () => {
+    assert.match(read('src/lib/server/supabase.js'), /release\.shared\('longevity'\)\.catch\(\(\) => \{\s*markPartialRender\(\);\s*return null;\s*\}\)/);
 });
 
 test('the release source: a directory, complete R2 settings, or none (Supabase)', () => {

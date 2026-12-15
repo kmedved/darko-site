@@ -3,7 +3,7 @@ import { version } from '$app/environment';
 
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
-import { partialFallback } from '$lib/server/edgeCacheGuard.js';
+import { markPartialRender, partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { staticRelease } from '$lib/server/release/source.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -23,8 +23,12 @@ export async function GET({ setHeaders }) {
     // With a static release built in, what visitors get is that release: its cutoff, never the
     // database's, so a deploy that failed to pick up a new release can't look fresh when the
     // database moves on.
-    const release = staticRelease()?.index ?? null;
+    const provider = staticRelease();
+    const release = provider?.index ?? null;
     const ratingsThrough = release ? release.cutoffGameDate : await getLatestGameDate().catch(partialFallback(null));
+    // And prove the release can actually be read right now (the release provider's probe).
+    const probe = provider?.probe ? await provider.probe() : null;
+    if (probe && !probe.ok) markPartialRender();
     setEdgeCache(setHeaders, STATUS_EDGE_CACHE);
     const built = Number(version);
     return json({
@@ -32,6 +36,7 @@ export async function GET({ setHeaders }) {
         // Where pages read their data: the static release built into this deployment, or Supabase.
         data_source: release ? 'static' : 'supabase',
         release_id: release?.releaseId ?? null,
+        ...(probe ? { static_read: probe.ok ? 'ok' : 'failed', static_read_ms: probe.ms } : {}),
         built_at: Number.isFinite(built) && built > 0 ? new Date(built).toISOString() : null,
         generated_at: new Date().toISOString()
     });

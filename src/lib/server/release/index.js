@@ -66,6 +66,22 @@ function createProvider(index) {
             const shard = await remember(permanent, file, () => fetchJson(file));
             return shard[String(nbaId)] ?? null;
         },
+        /**
+         * Read a small release file now, past every cache, through the same fetch the pages use: what
+         * /api/status reports, so the external health check sees a broken self-fetch (a firewall rule
+         * blocking the function's own requests, say) instead of a status that only looks fresh.
+         */
+        async probe() {
+            const file = index.shared.teams ?? Object.values(index.shared)[0];
+            const started = Date.now();
+            try {
+                const response = await getRequestEvent().fetch(`/data/${file}`, { cache: 'no-store' });
+                const body = response.ok ? await response.text() : '';
+                return { ok: response.ok && body.length > 0, status: response.status, ms: Date.now() - started };
+            } catch (error) {
+                return { ok: false, status: null, ms: Date.now() - started, error: error?.message ?? String(error) };
+            }
+        },
         /** A player's career views ({ full, trajectory, profile, coverage, maxRows, truncated }), or null. */
         async career(nbaId) {
             const entry = index.players[String(nbaId)];
