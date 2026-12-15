@@ -115,6 +115,10 @@ const RULES = [
     {
         pattern: /^\/api\/player\/[^/]+\/compare\/?$/,
         params: {}
+    },
+    {
+        pattern: /^\/api\/status\/?$/,
+        params: {}
     }
 ];
 

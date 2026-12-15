@@ -1,0 +1,28 @@
+import { json } from '@sveltejs/kit';
+import { version } from '$app/environment';
+
+import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { getLatestGameDate } from '$lib/server/daily.js';
+import { partialFallback } from '$lib/server/edgeCacheGuard.js';
+
+/** @type {import('@sveltejs/adapter-vercel').Config} */
+export const config = {
+    regions: ['pdx1']
+};
+
+// What the live site is serving, for the external health check (.github/workflows/site-health.yml):
+// the last game day in the published ratings and when this deployment was built. Every nightly
+// publish redeploys the site, so an old build means that chain stopped. Five minutes at the edge,
+// so the check also sees the database answer, at one small read per region every five minutes.
+const STATUS_EDGE_CACHE = Object.freeze({ edgeSMaxAge: 300, swr: 60, sie: 86_400 });
+
+export async function GET({ setHeaders }) {
+    const ratingsThrough = await getLatestGameDate().catch(partialFallback(null));
+    setEdgeCache(setHeaders, STATUS_EDGE_CACHE);
+    const built = Number(version);
+    return json({
+        ratings_through: ratingsThrough,
+        built_at: Number.isFinite(built) && built > 0 ? new Date(built).toISOString() : null,
+        generated_at: new Date().toISOString()
+    });
+}
