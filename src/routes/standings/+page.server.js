@@ -1,5 +1,5 @@
 import { getConferenceStandings, getLatestPlayedSeason, getLeagueWinDistribution } from '$lib/server/supabase.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { leagueWinDistributions } from '$lib/utils/winDistribution.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -8,11 +8,7 @@ export const config = {
 };
 
 export async function load({ setHeaders }) {
-    setEdgeCache(setHeaders, {
-        edgeSMaxAge: 3600,
-        swr: 86400,
-        sie: 86400
-    });
+    setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
 
     // The season's label, for when the simulation has nothing left to play (a finished season).
     // The win ranges are a side panel: a failed or incomplete read leaves them out, not the page.

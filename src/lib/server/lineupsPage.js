@@ -3,12 +3,9 @@ import {
     DEFAULT_LINEUP_SIZE,
     VALID_LINEUP_SIZES
 } from './lineupRatings.js';
+import { DAILY_EDGE_CACHE } from './cacheHeaders.js';
 
-export const LINEUPS_PAGE_CACHE = Object.freeze({
-    edgeSMaxAge: 3600,
-    swr: 86400,
-    sie: 86400
-});
+export const LINEUPS_PAGE_CACHE = DAILY_EDGE_CACHE;
 
 function normalizeLineupsByVariant(payload) {
     return {

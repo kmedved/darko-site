@@ -3,7 +3,7 @@ import { getActivePlayers } from '$lib/server/supabase.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { AS_OF_EDGE_CACHE, getFantasyPlayersOnDate } from '$lib/server/history.js';
 import { projectPlayers } from '$lib/server/playerViews.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -15,7 +15,7 @@ export const config = {
 // Today's projections, or every player's as of the Time Machine date (history: null today).
 export async function load({ url, setHeaders }) {
     const asOfDate = parseAsOfDate(url.searchParams.get(AS_OF_PARAM));
-    setEdgeCache(setHeaders, asOfDate ? AS_OF_EDGE_CACHE : { edgeSMaxAge: 3600, swr: 86400, sie: 86400 });
+    setEdgeCache(setHeaders, asOfDate ? AS_OF_EDGE_CACHE : DAILY_EDGE_CACHE);
 
     if (asOfDate) {
         const result = await getFantasyPlayersOnDate(asOfDate);

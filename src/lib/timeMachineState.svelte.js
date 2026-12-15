@@ -12,6 +12,12 @@ export const TIME_MACHINE_COLLAPSED_KEY = 'darko-time-machine';
 
 let choice;
 
+// Whether the strip is folded away, mirroring the root attribute (which app.html sets before the
+// first render) so the strip can wait to load its timeline until it is shown (#945).
+export const timeMachineFold = $state({
+	folded: typeof document === 'undefined' || document.documentElement.dataset.timeMachine === 'collapsed'
+});
+
 function readChoice() {
 	if (choice === undefined) {
 		try {
@@ -26,6 +32,7 @@ function readChoice() {
 // CSS reads the root attribute, so the strip, its nav toggle and the sticky offsets all follow
 // without a re-render.
 function applyFold(folded) {
+	timeMachineFold.folded = folded;
 	const root = document.documentElement;
 	if (folded === (root.dataset.timeMachine === 'collapsed')) return;
 	if (folded) root.dataset.timeMachine = 'collapsed';

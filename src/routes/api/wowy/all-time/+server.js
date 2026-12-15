@@ -4,7 +4,7 @@ import {
     getWowyAllTimePage,
     WOWY_ALL_TIME_PAGE_SIZE
 } from '$lib/server/supabase.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 
 export async function GET({ url, setHeaders }) {
     const ratingMode = url.searchParams.get('rating') === 'adjusted'
@@ -29,11 +29,7 @@ export async function GET({ url, setHeaders }) {
             ? await getWowyAdjustedAllTimePage(options)
             : await getWowyAllTimePage(options);
 
-        setEdgeCache(setHeaders, {
-            edgeSMaxAge: 300,
-            swr: 3600,
-            sie: 86400
-        });
+        setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
         return json(page);
     } catch (error) {
         if (error instanceof TypeError) {

@@ -1,4 +1,4 @@
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import {
     getAgeRecords,
     getBiggestUpdates,
@@ -36,7 +36,7 @@ const SUGGESTED_ROOKIES = 4;
 
 export async function load({ url, setHeaders }) {
     const asOfDate = parseAsOfDate(url.searchParams.get(AS_OF_PARAM));
-    setEdgeCache(setHeaders, asOfDate ? AS_OF_EDGE_CACHE : { edgeSMaxAge: 3600, swr: 86400, sie: 86400 });
+    setEdgeCache(setHeaders, asOfDate ? AS_OF_EDGE_CACHE : DAILY_EDGE_CACHE);
     return asOfDate ? rewound(asOfDate) : latest();
 }
 

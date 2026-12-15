@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 
 import { getActivePlayers } from '$lib/server/supabase.js';
 import { ACTIVE_PLAYER_VIEWS, projectPlayers } from '$lib/server/playerViews.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -11,11 +11,7 @@ export const config = {
 };
 
 export async function GET({ url, setHeaders }) {
-    setEdgeCache(setHeaders, {
-        edgeSMaxAge: 3600,
-        swr: 86400,
-        sie: 86400
-    });
+    setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
 
     const team = url.searchParams.get('team')?.trim() || '';
     const requestedView = url.searchParams.get('view')?.trim() || '';

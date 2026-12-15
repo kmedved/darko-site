@@ -15,8 +15,6 @@
 	import TalentPercentilesChart from '$lib/components/TalentPercentilesChart.svelte';
 	import TalentTrendChart from '$lib/components/TalentTrendChart.svelte';
 	import WatchStar from '$lib/components/WatchStar.svelte';
-	import { apiActivePlayers } from '$lib/api.js';
-	import { createRequestSequencer } from '$lib/utils/requestSequencer.js';
 	import { formatSigned, lastPlayedDate } from '$lib/utils/seismograph.js';
 	import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
 	import { unpackRows } from '$lib/utils/columnar.js';
@@ -32,7 +30,8 @@
 		formatHeight,
 		profileSections
 	} from '$lib/utils/playerProfile.js';
-	import { percentileAmong, SKILL_LABELS, SKILL_METRICS, withSkillRates } from '$lib/utils/playerSkills.js';
+	import { SKILL_LABELS, withSkillRates } from '$lib/utils/playerSkills.js';
+	import { PERCENTILE_GROUPS, PERCENTILE_PRESETS, selectedPercentiles } from '$lib/utils/playerPercentiles.js';
 	import { getPositionGroup, POSITION_GROUP_LABELS } from '$lib/utils/positionCategories.js';
 
 	let { data } = $props();
@@ -57,56 +56,9 @@
 		{ value: 'sal_market_fixed', label: 'Fair Salary' }
 	];
 
-	// The ratings, the redesign's ten skills (SKILL_METRICS), and the rest of the shooting.
-	const PERCENTILE_GROUPS = [
-		{
-			label: 'Ratings',
-			options: [
-				{ value: 'dpm', label: 'DPM' },
-				{ value: 'o_dpm', label: 'Offense' },
-				{ value: 'd_dpm', label: 'Defense' },
-				{ value: 'on_off_dpm', label: 'On/Off DPM' },
-				{ value: 'bayes_rapm_total', label: 'RAPM' }
-			]
-		},
-		{
-			label: 'Skills',
-			options: [
-				{ value: 'x_pts_100', label: 'Scoring' },
-				{ value: 'ts_pct', label: 'Efficiency (TS%)' },
-				{ value: 'x_ft_pct', label: 'Touch (FT%)' },
-				{ value: 'x_fg3a_100', label: '3PT volume' },
-				{ value: 'x_ast_100', label: 'Playmaking' },
-				{ value: 'tov_pct', label: 'Ball security' },
-				{ value: 'x_orb_100', label: 'Off. boards' },
-				{ value: 'x_drb_100', label: 'Def. boards' },
-				{ value: 'x_blk_100', label: 'Rim protection' },
-				{ value: 'x_stl_100', label: 'Steals' }
-			]
-		},
-		{
-			label: 'Shooting',
-			options: [
-				{ value: 'x_fg_pct', label: 'FG%' },
-				{ value: 'x_fg3_pct', label: '3P%' },
-				{ value: 'tr_fg3_pct', label: '3P% (trend)' },
-				{ value: 'tr_ft_pct', label: 'FT% (trend)' }
-			]
-		}
-	];
-	// Worth against style: the five ratings (the default), or the ten skills.
-	const PERCENTILE_PRESETS = {
-		ratings: PERCENTILE_GROUPS[0].options.map((option) => option.value),
-		skills: [...SKILL_METRICS]
-	};
-
-	let allActivePlayers = $state([]);
-	let percentilesLoading = $state(true);
-	let percentileNotice = $state(null);
 	let talentType = $state('dpm');
 	let selectedPercentileMetrics = $state([...PERCENTILE_PRESETS.ratings]);
 	let imgFailed = $state(false);
-	const loadSeq = createRequestSequencer();
 
 	const nbaId = $derived(data.nbaId ?? data.playerInfo?.nba_id ?? null);
 	const playerInfo = $derived(data.playerInfo ?? null);
@@ -195,30 +147,10 @@
 	const peerGroup = $derived(getPositionGroup(skillInfo?.position));
 	const peerLabel = $derived(peerGroup ? `Among ${POSITION_GROUP_LABELS[peerGroup].toLowerCase()}` : 'Among all players');
 
-	const percentiles = $derived.by(() => {
-		if (!skillInfo || allActivePlayers.length === 0) return [];
-
-		const positionPlayers = (
-			peerGroup ? allActivePlayers.filter((player) => getPositionGroup(player.position) === peerGroup) : allActivePlayers
-		).map(withSkillRates);
-
-		if (positionPlayers.length === 0) return [];
-
-		// A metric with no value for this player (or anyone) is left out, not drawn at the 0th
-		// percentile. For turnovers, fewer is better.
-		return selectedPercentileMetrics.map((metric) => {
-			const playerValue = Number.parseFloat(skillInfo[metric]);
-			if (Number.isNaN(playerValue)) return null;
-
-			const values = positionPlayers
-				.map((player) => Number.parseFloat(player[metric]))
-				.filter((value) => !Number.isNaN(value));
-
-			if (values.length === 0) return null;
-
-			return { metric, value: percentileAmong(playerValue, values, metric) };
-		}).filter(Boolean);
-	});
+	// Worked out on the server against today's active players in the peer group (#945); null when
+	// that list couldn't be read.
+	const percentileValues = $derived(data.percentiles ?? null);
+	const percentiles = $derived(selectedPercentiles(percentileValues, selectedPercentileMetrics));
 
 	const currentDate = $derived.by(() => {
 		if (!playerInfo?.date) return '';
@@ -241,51 +173,6 @@
 	$effect(() => {
 		void playerInfo;
 		imgFailed = false;
-	});
-
-	async function loadActivePlayersWithRetry() {
-		try {
-			return await apiActivePlayers({ view: 'percentiles' });
-		} catch {
-			return await apiActivePlayers({ view: 'percentiles' });
-		}
-	}
-
-	$effect(() => {
-		if (!playerInfo?.nba_id) {
-			allActivePlayers = [];
-			percentileNotice = null;
-			percentilesLoading = false;
-			return;
-		}
-
-		const reqId = loadSeq.next();
-		allActivePlayers = [];
-		percentilesLoading = true;
-		percentileNotice = null;
-
-		loadActivePlayersWithRetry()
-			.then((activePlayers) => {
-				if (!loadSeq.isCurrent(reqId)) return;
-				allActivePlayers = Array.isArray(activePlayers) ? activePlayers : [];
-				percentileNotice =
-					allActivePlayers.length === 0
-						? 'Active-player percentile data is temporarily unavailable.'
-						: null;
-			})
-			.catch(() => {
-				if (!loadSeq.isCurrent(reqId)) return;
-				allActivePlayers = [];
-				percentileNotice = 'Active-player percentile data is temporarily unavailable.';
-			})
-			.finally(() => {
-				if (!loadSeq.isCurrent(reqId)) return;
-				percentilesLoading = false;
-			});
-
-		return () => {
-			loadSeq.next();
-		};
 	});
 
 	function normalizeProbability(value) {
@@ -367,7 +254,7 @@
 			career: Boolean(playerInfo),
 			contract: showContract,
 			seasons: seasonsTable.length > 0,
-			percentiles: allActivePlayers.length > 0,
+			percentiles: Boolean(percentileValues),
 			'box-score': Boolean(boxScore)
 		})
 	);
@@ -622,15 +509,11 @@
 					{/if}
 				</div>
 
-				{#if percentilesLoading}
+				{#if !percentileValues}
 					<div class="chart-panel" data-shiny-surface="panel">
-						<div class="loading">Loading percentile context...</div>
+						<p class="percentile-notice">Active-player percentile data is temporarily unavailable.</p>
 					</div>
-				{:else if percentileNotice}
-					<div class="chart-panel" data-shiny-surface="panel">
-						<p class="percentile-notice">{percentileNotice}</p>
-					</div>
-				{:else if allActivePlayers.length > 0}
+				{:else}
 					<div class="chart-panel" id="percentiles" data-shiny-surface="plot">
 						<div class="panel-controls">
 							<p class="sidebar-label">Talent Percentiles</p>

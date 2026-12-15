@@ -7,6 +7,7 @@ import { packRows } from '$lib/utils/columnar.js';
 import { getActivePlayers, getFullPlayerProfileHistory, MAX_FULL_HISTORY_ROWS } from '$lib/server/supabase.js';
 import { currentPlayerComps } from '$lib/utils/currentPlayerComps.js';
 import { dpmRank } from '$lib/utils/playerProfile.js';
+import { playerPercentiles } from '$lib/utils/playerPercentiles.js';
 import { isBurnInRow } from '$lib/utils/historyBurnIn.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
@@ -55,6 +56,8 @@ export async function load({ params, setHeaders }) {
         seasons: await seasons,
         currentComps: currentPlayerComps(page.playerInfo, await active),
         dpmRank: dpmRank(nbaId, await active),
+        // Ranked here against the list already loaded, not by the browser downloading it (#945).
+        percentiles: playerPercentiles(displayedPlayer, await active),
         ratingsThrough: await ratingsThrough
     };
 }

@@ -3,7 +3,7 @@
 	import { browser } from '$app/environment';
 	import { goto, preloadData } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { setTimeMachineCollapsed, timeMachine } from '$lib/timeMachineState.svelte.js';
+	import { setTimeMachineCollapsed, timeMachine, timeMachineFold } from '$lib/timeMachineState.svelte.js';
 	import {
 		HISTORY_START,
 		addDays,
@@ -98,8 +98,10 @@
 	});
 	const handleX = $derived(shown ? x(new Date(`${shown}T00:00:00Z`)) : x(new Date(`${todayEdge}T00:00:00Z`)));
 
+	// The calendar and trace load the first time the strip is shown. It starts folded on most pages
+	// (a date or Rewind opens it), and folded it draws nothing (#945).
 	$effect(() => {
-		if (!browser || timeline) return;
+		if (!browser || timeline || timeMachineFold.folded) return;
 		fetch('/api/history/timeline')
 			.then((response) => (response.ok ? response.json() : null))
 			.then((data) => {

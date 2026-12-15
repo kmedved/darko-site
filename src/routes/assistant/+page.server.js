@@ -1,8 +1,12 @@
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { chartSpecFromUrl } from '$lib/server/charts/schema.js';
 import { careerChartLinks } from '$lib/utils/careerChartSpec.js';
 
-export async function load({ url }) {
+// The page reads only the latest game date and its own ?chart= link, so each URL is cached for a
+// day (#945); a new ?chart= is its own cached copy.
+export async function load({ url, setHeaders }) {
+  setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
   let chart = null, chartInvalid = false;
   if (url.searchParams.has('chart')) {
     try { chart = careerChartLinks(chartSpecFromUrl(url.searchParams.get('chart'))); }

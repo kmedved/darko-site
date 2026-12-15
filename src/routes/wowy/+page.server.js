@@ -6,7 +6,7 @@ import {
     getWowyPublication,
     getWowySeasonAdjustedPublication
 } from '$lib/server/supabase.js';
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import {
     ADJUSTED_SEASON_FLOOR,
     filterWowyAdjustedSeasons
@@ -60,11 +60,8 @@ export async function load({ url, setHeaders }) {
         allTimeHasMore = page.hasMore;
     }
 
-    setEdgeCache(setHeaders, {
-        edgeSMaxAge: 300,
-        swr: 3600,
-        sie: 86400
-    });
+    // WOWY publishes redeploy the site too (nba_darko pipeline_scripts/publish/wowy/site_cache.py).
+    setEdgeCache(setHeaders, DAILY_EDGE_CACHE);
 
     return {
         players,

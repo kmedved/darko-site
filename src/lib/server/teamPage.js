@@ -1,15 +1,11 @@
 import { error } from '@sveltejs/kit';
 
-import { setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { getTeamPageData } from '$lib/server/supabase.js';
 import { knownTeamName } from '$lib/utils/teamRouteUtils.js';
 
-export const TEAM_PAGE_CACHE = Object.freeze({
-    edgeSMaxAge: 3600,
-    swr: 86400,
-    sie: 86400
-});
+export const TEAM_PAGE_CACHE = DAILY_EDGE_CACHE;
 
 export function setTeamPageCacheHeaders(setHeaders) {
     setEdgeCache(setHeaders, TEAM_PAGE_CACHE);
