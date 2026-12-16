@@ -12,6 +12,8 @@ import { currentPlayerComps } from '$lib/utils/currentPlayerComps.js';
 import { dpmRank } from '$lib/utils/playerProfile.js';
 import { playerPercentiles } from '$lib/utils/playerPercentiles.js';
 import { isBurnInRow } from '$lib/utils/historyBurnIn.js';
+import { profileShellRows } from '$lib/utils/profileShell.js';
+import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -19,12 +21,12 @@ export const config = {
     maxDuration: 60
 };
 
-export async function load({ params, setHeaders }) {
+export async function load({ params, url, setHeaders }) {
     // Comps and seasons are side panels: without them the page still loads, and that partial page
     // is kept at the edge only briefly, so a later visit tries again (#945).
     const nbaId = parsePlayerRouteId(params.nbaId);
     const release = staticRelease();
-    if (release) return loadFromRelease(release, nbaId, setHeaders);
+    if (release) return loadFromRelease(release, nbaId, setHeaders, parseAsOfDate(url.searchParams.get(AS_OF_PARAM)));
     const sidePanel = (label, promise) => promise.catch(partialFallback([], `player ${label}`));
     const active = sidePanel('active players', getActivePlayers());
     const comps = sidePanel('comps', getPlayerComps(nbaId));
@@ -67,10 +69,12 @@ export async function load({ params, setHeaders }) {
 /**
  * The same page from the static release (#975 Phase 2.2): the player's panel holds what the page's
  * side panels read (the displayed snapshot, comps, seasons, current comps, rank and percentiles,
- * worked out by these same readers when the release was built), and the career file's profile view
- * is the page's history, blended and at four decimals. No database read.
+ * worked out by these same readers when the release was built). The HTML carries only the history
+ * rows its first render reads (profileShell.js) and the browser loads the full profile view from
+ * the release's career file itself (Phase 2.2b), so a crawler gets every rating in a page of a few
+ * dozen kilobytes. No database read.
  */
-async function loadFromRelease(release, nbaId, setHeaders) {
+async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
     const [panel, career, daily] = await Promise.all([release.panel(nbaId), release.career(nbaId), release.shared('daily')]);
     if (!panel || !career?.profile.length) error(404, `Player ${nbaId} not found`);
@@ -83,7 +87,10 @@ async function loadFromRelease(release, nbaId, setHeaders) {
         playerInfo: panel.playerInfo,
         historyMeta: { truncated: career.truncated, maxRows: career.maxRows },
         social,
-        history: packRows(career.profile),
+        history: packRows(profileShellRows(career.profile, { asOf })),
+        historyComplete: false,
+        // Which release this page came from, so a tab reading an older one reloads rather than mix.
+        releaseId: release.index.releaseId,
         comps: panel.comps,
         seasons: panel.seasons,
         currentComps: panel.currentComps,

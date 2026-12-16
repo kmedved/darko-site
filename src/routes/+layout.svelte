@@ -10,6 +10,7 @@
 	import { loadOptionalFont } from '$lib/fonts.js';
 	import { setTimeMachineCollapsed, syncTimeMachineFold, timeMachine, timeMachineFold } from '$lib/timeMachineState.svelte.js';
 	import { recoverFromStaleChunk } from '$lib/utils/staleChunk.js';
+	import { pinnedRelease, preloadReleaseCareer } from '$lib/release/client.js';
 	import {
 		AS_OF_PARAM,
 		formatAsOfDate,
@@ -108,6 +109,25 @@
 		};
 		window.addEventListener('darko:ask', ask);
 		return () => window.removeEventListener('darko:ask', ask);
+	});
+
+	// Resting on a link to a player starts downloading his career file from the static release, so
+	// his profile's charts (or Compare, or Trajectories) draw at once. Only player links, only after
+	// a short pause, and only immutable release files: no page data, no function call (#975).
+	let hoverPreload = null;
+	function preloadPlayerOnHover(event) {
+		const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+		const match = anchor ? /^\/player\/(\d+)(?:[/?#]|$)/.exec(new URL(anchor.href, window.location.href).pathname) : null;
+		clearTimeout(hoverPreload);
+		if (!match || !pinnedRelease()) return;
+		hoverPreload = setTimeout(() => preloadReleaseCareer(match[1]), 120);
+	}
+	$effect(() => {
+		document.addEventListener('pointerover', preloadPlayerOnHover, { passive: true });
+		return () => {
+			clearTimeout(hoverPreload);
+			document.removeEventListener('pointerover', preloadPlayerOnHover);
+		};
 	});
 
 	// ⌘K or Ctrl+K opens and closes Ask DARKO; / opens it unless the reader is typing.

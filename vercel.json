@@ -3,6 +3,19 @@
     "framework": "sveltekit",
     "headers": [
         {
+            "source": "/release.json",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "no-store"
+                },
+                {
+                    "key": "Vercel-CDN-Cache-Control",
+                    "value": "no-store"
+                }
+            ]
+        },
+        {
             "source": "/data/(.*)",
             "headers": [
                 {

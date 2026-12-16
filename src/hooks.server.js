@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 
 import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
 import { finalizeCacheHeaders, skipEdgeCache, withEdgeCacheScope } from './lib/server/edgeCacheGuard.js';
-import { setStaticRelease } from './lib/server/release/source.js';
+import { setStaticRelease, staticRelease } from './lib/server/release/source.js';
 
 // The static release built into this deployment, if any (#975 Phase 2.2): the data readers use it
 // instead of Supabase. Installed at startup so tests that import this file load nothing extra.
@@ -102,7 +102,13 @@ export async function handle({ event, resolve }) {
 
 	// A failed render keeps none of the cache headers its route set, a partial one is kept only
 	// briefly, and documents revalidate in the browser (#945; src/lib/server/edgeCacheGuard.js).
-	const response = await withEdgeCacheScope(event.locals, () => resolve(event));
+	// Every page names the release it was rendered from, so the browser reads that release's files
+	// and stays on it (src/lib/release/client.js); empty without one.
+	const index = staticRelease()?.index;
+	const releaseMeta = index?.client ? `${index.releaseId} ${index.client}` : '';
+	const response = await withEdgeCacheScope(event.locals, () =>
+		resolve(event, { transformPageChunk: ({ html }) => html.replace('%darko.release%', releaseMeta) })
+	);
 	return finalizeCacheHeaders(event.locals, response, { isDataRequest: event.isDataRequest });
 }
 

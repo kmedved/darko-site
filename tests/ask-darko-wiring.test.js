@@ -20,7 +20,9 @@ test('every page carries Ask DARKO: a nav button and one dialog with its shortcu
     assert.match(component, /role="combobox"/);
     assert.match(component, /aria-activedescendant=/);
     assert.match(component, /\/api\/active-players\?view=ask/);
-    assert.match(component, /\/api\/search-players\?q=/);
+    // Former players come from player search: the release's index in the browser when the page has
+    // one, else /api/search-players (apiSearchPlayers).
+    assert.match(component, /const rows = await apiSearchPlayers\(text\);/);
     // "Back to today" clears the date the way the Time Machine does, before navigating.
     assert.match(component, /timeMachine\.date = null;\s*void goto\(relativeHref\(withAsOf\(\$page\.url, null\)\)/);
 });

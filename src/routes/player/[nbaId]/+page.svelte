@@ -18,6 +18,8 @@
 	import { formatSigned, lastPlayedDate } from '$lib/utils/seismograph.js';
 	import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
 	import { unpackRows } from '$lib/utils/columnar.js';
+	import { pinnedRelease, releaseCareer } from '$lib/release/client.js';
+	import { recoverFromStaleChunk } from '$lib/utils/staleChunk.js';
 	import { normalizeComps } from '$lib/utils/comps.js';
 	import { AS_OF_PARAM, formatAsOfDate, parseAsOfDate } from '$lib/utils/timeMachine.js';
 	import { describeMarket, marketRating } from '$lib/utils/marketRating.js';
@@ -62,7 +64,45 @@
 
 	const nbaId = $derived(data.nbaId ?? data.playerInfo?.nba_id ?? null);
 	const playerInfo = $derived(data.playerInfo ?? null);
-	const historyRows = $derived(data.history ? unpackRows(data.history) : (data.historyRows ?? []));
+	// From the static release the page arrives with only the rows its first render reads
+	// (historyComplete: false); the browser loads the full profile view from the release's career
+	// file, shared with Compare and Trajectories (src/lib/release/client.js).
+	let releaseHistory = $state(null);
+	let releaseHistoryError = $state(null);
+	let releaseHistoryAttempt = $state(0);
+	// The loaded career counts only for this player from this page's release: the same player after a
+	// deploy (a newer release) loads again, or reloads, never keeps the older career.
+	const releaseHistoryCurrent = $derived(releaseHistory?.nbaId === data.nbaId && releaseHistory?.releaseId === data.releaseId);
+	const historyRows = $derived(releaseHistoryCurrent ? releaseHistory.rows : data.history ? unpackRows(data.history) : (data.historyRows ?? []));
+	// The shell's few rows are for the first render's values, never a chart: the trend chart waits
+	// for the full career, or says it couldn't load and offers a retry.
+	const awaitingHistory = $derived(data.historyComplete === false && !releaseHistoryCurrent);
+	$effect(() => {
+		const id = data.nbaId;
+		void releaseHistoryAttempt;
+		if (data.historyComplete !== false) return;
+		releaseHistoryError = null;
+		const pinned = pinnedRelease();
+		// Data from a newer release than this tab reads (a client navigation after a deploy): never
+		// pair its headline with the older career; reload onto the new release instead.
+		if (!pinned || (data.releaseId && data.releaseId !== pinned.releaseId)) {
+			if (!recoverFromStaleChunk()) releaseHistoryError = { message: 'DARKO has published new ratings. Reload the page to see this player’s career.', reload: true };
+			return;
+		}
+		let current = true;
+		releaseCareer(id)
+			.then((career) => {
+				if (!current) return;
+				if (career?.profile.length) releaseHistory = { nbaId: id, releaseId: pinned.releaseId, rows: career.profile };
+				else releaseHistoryError = { message: 'This player’s career history is unavailable.' };
+			})
+			.catch(() => {
+				if (current) releaseHistoryError = { message: 'The career history could not be loaded.' };
+			});
+		return () => {
+			current = false;
+		};
+	});
 	const historyMeta = $derived(data.historyMeta ?? { truncated: false, maxRows: null });
 	const comps = $derived(normalizeComps(data.comps));
 
@@ -497,11 +537,26 @@
 					<div class="panel-controls">
 						{@render talentTrendControl('talent-trend-select')}
 					</div>
-					<TalentTrendChart
-						rows={historyRows}
-						{talentType}
-						playerName={playerInfo.player_name}
-					/>
+					{#if awaitingHistory}
+						<div class="history-pending" role="status">
+							{#if releaseHistoryError}
+								<p>{releaseHistoryError.message}</p>
+								{#if releaseHistoryError.reload}
+									<button type="button" class="btn btn-sm" onclick={() => location.reload()}>Reload</button>
+								{:else}
+									<button type="button" class="btn btn-sm" onclick={() => (releaseHistoryAttempt += 1)}>Retry</button>
+								{/if}
+							{:else}
+								<div class="loading">Loading career history…</div>
+							{/if}
+						</div>
+					{:else}
+						<TalentTrendChart
+							rows={historyRows}
+							{talentType}
+							playerName={playerInfo.player_name}
+						/>
+					{/if}
 					{#if historyMeta.truncated}
 						<p class="history-note">
 							Showing the first {historyMeta.maxRows} rows of career history.
@@ -1223,6 +1278,19 @@
 
 	.contract-chart {
 		min-width: 0;
+	}
+
+	.history-pending {
+		display: grid;
+		place-items: center;
+		gap: 10px;
+		min-height: 400px;
+		color: var(--text-muted);
+		text-align: center;
+	}
+
+	.history-pending p {
+		margin: 0;
 	}
 
 	.percentile-notice {
