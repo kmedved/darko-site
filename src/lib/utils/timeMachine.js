@@ -47,6 +47,30 @@ export function parseAsOfDate(value, today = new Date().toISOString().slice(0, 1
 	return date >= HISTORY_START && date <= today ? date : null;
 }
 
+/**
+ * The canonical Time Machine date for `value`, or null when out of range (#1175).
+ * Bounds dates to [HISTORY_START, maxDate] (and, when the season calendar is available, to
+ * [first season's first_game, latest season's last_game]), mapping offseason gaps between seasons
+ * onto the preceding season's last_game so arbitrary offseason dates share one cached snapshot.
+ */
+export function canonicalAsOfDate(value, { calendar = null, maxDate = null } = {}) {
+	const date = parseAsOfDate(value, maxDate ?? undefined);
+	if (!date) return null;
+	const seasons = [...(calendar ?? [])]
+		.filter((row) => typeof row?.first_game === 'string' && typeof row?.last_game === 'string')
+		.sort((a, b) => a.season - b.season);
+	if (seasons.length === 0) return date;
+	if (date < seasons[0].first_game) return null;
+	let latestLastGame = '';
+	let current = null;
+	for (const row of seasons) {
+		if (row.last_game > latestLastGame) latestLastGame = row.last_game;
+		if (row.first_game <= date) current = row;
+	}
+	if (!current || date > latestLastGame) return null;
+	return date <= current.last_game ? date : current.last_game;
+}
+
 export function addDays(date, days) {
 	const parsed = new Date(`${date}T00:00:00Z`);
 	return new Date(parsed.getTime() + days * DAY_MS).toISOString().slice(0, 10);

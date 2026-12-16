@@ -6,6 +6,7 @@ import {
     AS_OF_PARAM,
     asOfAnchorDate,
     asOfWindowStart,
+    canonicalAsOfDate,
     frameIndexAtOrBefore,
     isDateAwarePath,
     isPastRegularSeason,
@@ -55,6 +56,27 @@ test('as-of dates must be real calendar dates inside DARKO history', () => {
     assert.equal(parseAsOfDate('2030-01-01'), null);
     assert.equal(parseAsOfDate('2026-09-29', '2026-09-29'), '2026-09-29');
     assert.equal(parseAsOfDate('2026-09-30', '2026-09-29'), null);
+});
+
+test('canonicalAsOfDate bounds dates to DARKO seasons and collapses offseason gaps (#1175)', () => {
+    const opts = { calendar: CALENDAR, maxDate: '2020-10-11' };
+    // Regular season and playoff dates stay verbatim.
+    assert.equal(canonicalAsOfDate('2019-01-15', opts), '2019-01-15');
+    assert.equal(canonicalAsOfDate('2019-06-13', opts), '2019-06-13');
+    assert.equal(canonicalAsOfDate('2020-10-11', opts), '2020-10-11');
+    // Offseason and preseason gaps between seasons collapse to the previous season's last_game.
+    assert.equal(canonicalAsOfDate('2019-07-20', opts), '2019-06-13');
+    assert.equal(canonicalAsOfDate('2019-10-10', opts), '2019-06-13');
+    // Pre-history, before first recorded game, post-cutoff, and malformed dates return null.
+    assert.equal(canonicalAsOfDate('1990-01-01', opts), null);
+    assert.equal(canonicalAsOfDate('2018-10-15', opts), null);
+    assert.equal(canonicalAsOfDate('2020-10-12', opts), null);
+    assert.equal(canonicalAsOfDate('2099-01-01', opts), null);
+    assert.equal(canonicalAsOfDate('not-a-date', opts), null);
+    // Without a calendar, bounds still hold to [1996-11-01, maxDate].
+    assert.equal(canonicalAsOfDate('1996-10-31', { maxDate: '2026-12-15' }), null);
+    assert.equal(canonicalAsOfDate('2026-12-16', { maxDate: '2026-12-15' }), null);
+    assert.equal(canonicalAsOfDate('2026-12-15', { maxDate: '2026-12-15' }), '2026-12-15');
 });
 
 test('the Time Machine rides along in the query string', () => {
@@ -120,7 +142,7 @@ test('Fantasy Lab reads the Time Machine date with its own projection columns', 
     assert.match(loader, /getFantasyPlayersOnDate\(asOfDate\)/);
     // Without the calendar a playoff date can't be held to the regular season, so the page fails clearly.
     assert.match(loader, /if \(!result\) \{\s*throw error\(503,/);
-    assert.match(history, /return calendar\?\.length \? getFantasyPlayersAsOf\(asOfDate, calendar\) : null;/);
+    assert.match(history, /if \(!calendar\?\.length\) return null;[\s\S]*return getFantasyPlayersAsOf\(validDate, calendar\);/);
     assert.match(loader, /AS_OF_EDGE_CACHE/);
     assert.match(supabase, /const FANTASY_AS_OF_COLUMNS = \[[^\]]*'x_fta_100'/);
     assert.match(supabase, /columns: FANTASY_AS_OF_COLUMNS,\s*regularSeasonOnly: true/);

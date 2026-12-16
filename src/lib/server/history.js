@@ -5,6 +5,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { getFantasyPlayersAsOf, getPlayersAsOf, supabase } from './supabase.js';
 import { partialFallback } from './edgeCacheGuard.js';
+import { canonicalAsOfDate } from '../utils/timeMachine.js';
 
 /**
  * DARKO's history tables, published by nba_darko's pipeline_scripts/publish/website.py
@@ -102,8 +103,11 @@ export function getRatingFrames() {
 
 /** Every player's latest rating on a Time Machine date, using the calendar when it is published. */
 export async function getPlayersOnDate(asOfDate) {
+    const maxDate = staticRelease()?.index?.cutoffGameDate ?? null;
     const calendar = await getSeasonCalendar().catch(partialFallback(null));
-    return getPlayersAsOf(asOfDate, calendar);
+    const validDate = canonicalAsOfDate(asOfDate, { calendar, maxDate });
+    if (!validDate) return { rows: [], dataDate: null, season: null, pastRegularSeason: false };
+    return getPlayersAsOf(validDate, calendar);
 }
 
 /**
@@ -112,8 +116,12 @@ export async function getPlayersOnDate(asOfDate) {
  * would pair playoff minutes with frozen per-100 projections.
  */
 export async function getFantasyPlayersOnDate(asOfDate) {
+    const maxDate = staticRelease()?.index?.cutoffGameDate ?? null;
     const calendar = await getSeasonCalendar().catch(partialFallback(null));
-    return calendar?.length ? getFantasyPlayersAsOf(asOfDate, calendar) : null;
+    if (!calendar?.length) return null;
+    const validDate = canonicalAsOfDate(asOfDate, { calendar, maxDate });
+    if (!validDate) return null;
+    return getFantasyPlayersAsOf(validDate, calendar);
 }
 
 /**

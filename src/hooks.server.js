@@ -3,6 +3,7 @@ import { redirect } from '@sveltejs/kit';
 import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
 import { finalizeCacheHeaders, skipEdgeCache, withEdgeCacheScope } from './lib/server/edgeCacheGuard.js';
 import { setStaticRelease, staticRelease } from './lib/server/release/source.js';
+import { AS_OF_PARAM } from './lib/utils/timeMachine.js';
 
 // The static release built into this deployment, if any (#975 Phase 2.2): the data readers use it
 // instead of Supabase. Installed at startup so tests that import this file load nothing extra.
@@ -82,13 +83,23 @@ function serializeError(error) {
 
 export async function handle({ event, resolve }) {
 	const method = event.request.method;
+	const release = staticRelease();
 	if (method === 'GET' || method === 'HEAD') {
 		const canonical = canonicalizeUrl(event.url);
 		const original = event.url;
 		// Unknown parameters on the heaviest routes would each be a fresh render (#945).
 		// SvelteKit's own data and server-internal requests are left alone.
-		const allowed =
-			event.isDataRequest || event.isSubRequest ? null : allowlistedUrl(canonical);
+		let allowed = null;
+		if (!event.isDataRequest && !event.isSubRequest) {
+			const needsCalendar =
+				canonical.searchParams.has(AS_OF_PARAM) || canonical.searchParams.has('season');
+			const maxAsOfDate = release?.index?.cutoffGameDate ?? null;
+			const calendar =
+				needsCalendar && release
+					? ((await release.shared('timeline').catch(() => null))?.calendar ?? null)
+					: null;
+			allowed = allowlistedUrl(canonical, { maxAsOfDate, calendar });
+		}
 		if (allowed) {
 			return allowlistRedirect(allowed);
 		}
@@ -104,7 +115,7 @@ export async function handle({ event, resolve }) {
 	// briefly, and documents revalidate in the browser (#945; src/lib/server/edgeCacheGuard.js).
 	// Every page names the release it was rendered from, so the browser reads that release's files
 	// and stays on it (src/lib/release/client.js); empty without one.
-	const index = staticRelease()?.index;
+	const index = release?.index;
 	const releaseMeta = index?.client ? `${index.releaseId} ${index.client}` : '';
 	const response = await withEdgeCacheScope(event.locals, () =>
 		resolve(event, { transformPageChunk: ({ html }) => html.replace('%darko.release%', releaseMeta) })
