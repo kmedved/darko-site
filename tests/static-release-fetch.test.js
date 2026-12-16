@@ -168,7 +168,7 @@ test('a late failure of an evicted read never removes the newer entry under its 
 test('Preview credentials go with the read: SSO cookie, bypass header or the automation secret, authorization', async () => {
     const { calls, fetchImpl } = mockFetch(() => jsonResponse('{"BOS":1}'));
     const incoming = headers({
-        cookie: '_vercel_jwt=jwt-value; theme=dark; sb-access-token=user-token',
+        cookie: '_vercel_jwt=jwt-value; __vdpl=dpl_old; theme=dark; sb-access-token=user-token',
         authorization: 'Basic dXNlcjpwYXNz',
         'x-vercel-protection-bypass': 'header-bypass',
         'x-vercel-set-bypass-cookie': 'true'
@@ -179,7 +179,7 @@ test('Preview credentials go with the read: SSO cookie, bypass header or the aut
     assert.equal(sent.accept, 'application/json');
     assert.equal(sent['x-vercel-protection-bypass'], 'header-bypass', "the visitor's bypass header wins");
     assert.equal(sent.authorization, 'Basic dXNlcjpwYXNz');
-    assert.equal(sent.cookie, '_vercel_jwt=jwt-value; theme=dark; sb-access-token=user-token', 'on Preview every cookie goes, for SSO');
+    assert.equal(sent.cookie, '_vercel_jwt=jwt-value; theme=dark; sb-access-token=user-token', "on Preview every cookie goes, for SSO, but Skew Protection's __vdpl");
     assert.equal(sent['x-vercel-set-bypass-cookie'], undefined, 'never asks for a bypass cookie (a 307)');
 
     assert.equal(releaseRequestHeaders(headers({}), { bypassSecret: 'env-secret' })['x-vercel-protection-bypass'], 'env-secret');
@@ -187,8 +187,23 @@ test('Preview credentials go with the read: SSO cookie, bypass header or the aut
     assert.deepEqual(releaseRequestHeaders(null, {}), { accept: 'application/json' });
 });
 
+test('every read is pinned to this deployment; a stale Skew Protection cookie never goes with it', async () => {
+    const { calls, fetchImpl } = mockFetch(() => jsonResponse('{"BOS":1}'));
+    const incoming = headers({ cookie: '__vdpl=dpl_old; _vercel_jwt=jwt; __Host-__vdpl=dpl_old2; __Secure-__VDPL=dpl_old3; theme=dark' });
+    await readReleaseJson(fetchImpl, FILE, { incoming, vercelEnv: 'preview', deploymentId: 'dpl_new' });
+    assert.equal(calls[0].init.headers['x-deployment-id'], 'dpl_new', 'the read goes to this deployment');
+    assert.equal(calls[0].init.headers.cookie, '_vercel_jwt=jwt; theme=dark');
+    await probeRelease(fetchImpl, FILE, { incoming, vercelEnv: 'production', deploymentId: 'dpl_new' });
+    assert.equal(calls[1].init.headers['x-deployment-id'], 'dpl_new', 'the probe too, on Production');
+    assert.equal(calls[1].init.headers.cookie, '_vercel_jwt=jwt');
+    for (const deploymentId of [null, undefined, '', 42]) {
+        assert.equal('x-deployment-id' in releaseRequestHeaders(incoming, { vercelEnv: 'preview', deploymentId }), false, String(deploymentId));
+    }
+    assert.equal(releaseRequestHeaders(headers({ cookie: '__vdpl=dpl_old' }), { vercelEnv: 'preview' }).cookie, undefined, 'nothing left, no cookie header');
+});
+
 test('Production sends only Vercel auth cookies with an asset read, never a visitor’s others', () => {
-    const incoming = headers({ cookie: 'sb-access-token=user-token; _vercel_jwt=jwt; theme=dark; __Host-_vercel_bypass=b; __Secure-_vercel_x=y; my_vercel=z' });
+    const incoming = headers({ cookie: 'sb-access-token=user-token; _vercel_jwt=jwt; __vdpl=dpl_old; theme=dark; __Host-_vercel_bypass=b; __Secure-_vercel_x=y; my_vercel=z' });
     for (const vercelEnv of ['production', null]) {
         const sent = releaseRequestHeaders(incoming, { vercelEnv });
         assert.equal(sent.cookie, '_vercel_jwt=jwt; __Host-_vercel_bypass=b; __Secure-_vercel_x=y', String(vercelEnv));
@@ -213,7 +228,7 @@ test('the release provider reads every file and its probe through the hardened r
     assert.match(provider, /import \{ probeRelease, readReleaseJson \} from '\.\/fetchFile\.js';/);
     assert.match(provider, /import \{ remember \} from '\.\/remember\.js';/);
     assert.doesNotMatch(provider, /function remember\(/, 'one cache implementation, the tested one');
-    assert.match(provider, /incoming: event\.request\.headers, bypassSecret: env\.VERCEL_AUTOMATION_BYPASS_SECRET \|\| null, vercelEnv: env\.VERCEL_ENV \|\| null/);
+    assert.match(provider, /incoming: event\.request\.headers, bypassSecret: env\.VERCEL_AUTOMATION_BYPASS_SECRET \|\| null, vercelEnv: env\.VERCEL_ENV \|\| null, deploymentId: env\.VERCEL_DEPLOYMENT_ID \|\| null/);
     assert.match(provider, /return readReleaseJson\(fetchImpl, name, options\);/);
     assert.match(provider, /return probeRelease\(fetchImpl, index\.shared\.teams \?\? Object\.values\(index\.shared\)\[0\], options\);/);
     assert.equal(provider.match(/\.fetch\b/g)?.length, 1, 'event.fetch is passed to the reader, never called directly');

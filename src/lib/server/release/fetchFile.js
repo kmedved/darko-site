@@ -2,12 +2,16 @@
 // Vercel, SvelteKit's fetch of a static asset is a network request to the site's own origin that
 // skips the cookie and authorization forwarding it gives page routes, so on an SSO-protected Preview
 // it is answered with a redirect to Vercel's login page (HTML). Here the request carries the
-// deployment-protection credentials itself, never follows a redirect, and accepts only a 200 JSON
-// response that parses to a non-empty dataset. Plain module (no $app imports), so it is tested directly.
+// deployment-protection credentials itself, is pinned to this deployment, never follows a redirect,
+// and accepts only a 200 JSON response that parses to a non-empty dataset. Plain module (no $app
+// imports), so it is tested directly.
 
 /** Release file names: content-addressed, relative, one optional directory; nothing else is read. */
 export const SAFE_RELEASE_FILE = /^[a-z0-9-]+(\/[a-z0-9-]+)?\.[0-9a-f]{8}\.json$/;
 const VERCEL_COOKIE = /^(?:__Host-|__Secure-)?_vercel/i;
+// Skew Protection's cookie: the deployment the visitor's tab was opened on. Forwarded, it would send
+// this deployment's read to that one, where its content-hashed files need not exist (a 404).
+const SKEW_COOKIE = /^(?:__Host-|__Secure-)?__vdpl=/i;
 
 /**
  * Why a read failed, as one of a fixed set of words: all that the public /api/status shows. The
@@ -34,22 +38,24 @@ const mediaType = (contentType) => contentType.split(';')[0].trim().toLowerCase(
 const isDataset = (value) => value !== null && typeof value === 'object' && Object.keys(value).length > 0;
 
 /**
- * Headers for a release file request, from the visitor's request: JSON only; Vercel's
+ * Headers for a release file request, from the visitor's request: JSON only; `x-deployment-id`, which
+ * pins the read to this deployment through a rollover, rollback or propagation; Vercel's
  * deployment-protection bypass (the visitor's header, else the automation secret); the visitor's
  * authorization; and Vercel's own auth cookies (on Preview, where SSO needs `_vercel_jwt`, every
- * cookie). Production never sends a visitor's other cookies with an asset read.
+ * cookie but Skew Protection's `__vdpl`). Production never sends a visitor's other cookies with an
+ * asset read.
  */
-export function releaseRequestHeaders(incoming, { bypassSecret = null, vercelEnv = null } = {}) {
+export function releaseRequestHeaders(incoming, { bypassSecret = null, vercelEnv = null, deploymentId = null } = {}) {
     const headers = { accept: 'application/json' };
+    if (typeof deploymentId === 'string' && deploymentId) headers['x-deployment-id'] = deploymentId;
     const bypass = incoming?.get?.('x-vercel-protection-bypass') || bypassSecret;
     if (bypass) headers['x-vercel-protection-bypass'] = bypass;
     const authorization = incoming?.get?.('authorization');
     if (authorization) headers.authorization = authorization;
     const cookie = incoming?.get?.('cookie');
     if (cookie) {
-        const kept = vercelEnv === 'preview'
-            ? cookie
-            : cookie.split(';').map((part) => part.trim()).filter((part) => VERCEL_COOKIE.test(part)).join('; ');
+        const parts = cookie.split(';').map((part) => part.trim()).filter((part) => part && !SKEW_COOKIE.test(part));
+        const kept = (vercelEnv === 'preview' ? parts : parts.filter((part) => VERCEL_COOKIE.test(part))).join('; ');
         if (kept) headers.cookie = kept;
     }
     return headers;
@@ -88,14 +94,14 @@ export async function parseReleaseResponse(response, file) {
 }
 
 /** Fetch and parse /data/<file> with `fetchImpl` (SvelteKit's event.fetch), validated as above. */
-export async function readReleaseJson(fetchImpl, file, { incoming = null, bypassSecret = null, vercelEnv = null, cache } = {}) {
+export async function readReleaseJson(fetchImpl, file, { incoming = null, bypassSecret = null, vercelEnv = null, deploymentId = null, cache } = {}) {
     if (typeof file !== 'string' || !SAFE_RELEASE_FILE.test(file)) {
         throw new ReleaseReadError('unsafe_path', `Unsafe static release path: ${String(file).slice(0, 80)}`, { file });
     }
     let response;
     try {
         response = await fetchImpl(`/data/${file}`, {
-            headers: releaseRequestHeaders(incoming, { bypassSecret, vercelEnv }),
+            headers: releaseRequestHeaders(incoming, { bypassSecret, vercelEnv, deploymentId }),
             redirect: 'manual',
             ...(cache ? { cache } : {})
         });
