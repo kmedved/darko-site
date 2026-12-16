@@ -196,9 +196,10 @@ test('every read is pinned to this deployment; a stale Skew Protection cookie ne
     await probeRelease(fetchImpl, FILE, { incoming, vercelEnv: 'production', deploymentId: 'dpl_new' });
     assert.equal(calls[1].init.headers['x-deployment-id'], 'dpl_new', 'the probe too, on Production');
     assert.equal(calls[1].init.headers.cookie, '_vercel_jwt=jwt');
-    for (const deploymentId of [null, undefined, '', 42]) {
+    for (const deploymentId of [null, undefined, '', '   ', '\t\n', 42]) {
         assert.equal('x-deployment-id' in releaseRequestHeaders(incoming, { vercelEnv: 'preview', deploymentId }), false, String(deploymentId));
     }
+    assert.equal(releaseRequestHeaders(incoming, { vercelEnv: 'preview', deploymentId: '  dpl_trimmed  ' })['x-deployment-id'], 'dpl_trimmed');
     assert.equal(releaseRequestHeaders(headers({ cookie: '__vdpl=dpl_old' }), { vercelEnv: 'preview' }).cookie, undefined, 'nothing left, no cookie header');
 });
 

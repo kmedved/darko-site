@@ -47,7 +47,8 @@ const isDataset = (value) => value !== null && typeof value === 'object' && Obje
  */
 export function releaseRequestHeaders(incoming, { bypassSecret = null, vercelEnv = null, deploymentId = null } = {}) {
     const headers = { accept: 'application/json' };
-    if (typeof deploymentId === 'string' && deploymentId) headers['x-deployment-id'] = deploymentId;
+    const pin = typeof deploymentId === 'string' ? deploymentId.trim() : '';
+    if (pin) headers['x-deployment-id'] = pin;
     const bypass = incoming?.get?.('x-vercel-protection-bypass') || bypassSecret;
     if (bypass) headers['x-vercel-protection-bypass'] = bypass;
     const authorization = incoming?.get?.('authorization');
