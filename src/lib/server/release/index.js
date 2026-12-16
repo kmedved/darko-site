@@ -4,6 +4,7 @@ import { env } from '$env/dynamic/private';
 import { unpackRows } from '$lib/utils/columnar.js';
 import { unpackCareer } from '$lib/utils/staticReleaseFormat.js';
 import { probeRelease, readReleaseJson } from './fetchFile.js';
+import { remember } from './remember.js';
 
 // The release built into this deployment (scripts/static-release/materialize.mjs), or null.
 const generated = import.meta.glob('./generated/release.js', { eager: true, import: 'default' });
@@ -26,20 +27,6 @@ function readOptions() {
 function fetchJson(name) {
     const [fetchImpl, options] = readOptions();
     return readReleaseJson(fetchImpl, name, options);
-}
-
-function remember(cache, name, load, limit = Infinity) {
-    const hit = cache.get(name);
-    if (hit) {
-        cache.delete(name);
-        cache.set(name, hit);
-        return hit;
-    }
-    const promise = load();
-    promise.catch(() => cache.delete(name));
-    if (cache.size >= limit) cache.delete(cache.keys().next().value);
-    cache.set(name, promise);
-    return promise;
 }
 
 const DECODERS = {

@@ -28,7 +28,11 @@ export async function GET({ setHeaders }) {
     const ratingsThrough = release ? release.cutoffGameDate : await getLatestGameDate().catch(partialFallback(null));
     // And prove the release can actually be read right now (the release provider's probe).
     const probe = provider?.probe ? await provider.probe() : null;
-    if (probe && !probe.ok) markPartialRender();
+    if (probe && !probe.ok) {
+        markPartialRender();
+        // The full diagnosis (file, status, content type, redirect target) goes to the server log only.
+        console.error(`[api/status] static read failed (${probe.category}): ${probe.error}`);
+    }
     setEdgeCache(setHeaders, STATUS_EDGE_CACHE);
     const built = Number(version);
     return json({
@@ -37,8 +41,9 @@ export async function GET({ setHeaders }) {
         data_source: release ? 'static' : 'supabase',
         release_id: release?.releaseId ?? null,
         ...(probe ? { static_read: probe.ok ? 'ok' : 'failed', static_read_ms: probe.ms } : {}),
-        // What came back instead, without any request header: e.g. 302 to Vercel's login page.
-        ...(probe && !probe.ok ? { static_read_error: probe.error ?? null, static_read_status: probe.status ?? null } : {}),
+        // Publicly, only why, as a fixed word (fetchFile.js READ_FAILURES: redirect, non_json, ...),
+        // and the HTTP status; never the message, the file or where a redirect pointed.
+        ...(probe && !probe.ok ? { static_read_error: probe.category, static_read_status: probe.status ?? null } : {}),
         built_at: Number.isFinite(built) && built > 0 ? new Date(built).toISOString() : null,
         generated_at: new Date().toISOString()
     });

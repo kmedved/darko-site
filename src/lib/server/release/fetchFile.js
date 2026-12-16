@@ -3,20 +3,35 @@
 // skips the cookie and authorization forwarding it gives page routes, so on an SSO-protected Preview
 // it is answered with a redirect to Vercel's login page (HTML). Here the request carries the
 // deployment-protection credentials itself, never follows a redirect, and accepts only a 200 JSON
-// response that parses. Plain module (no $app imports), so it is tested directly.
+// response that parses to a non-empty dataset. Plain module (no $app imports), so it is tested directly.
 
 /** Release file names: content-addressed, relative, one optional directory; nothing else is read. */
 export const SAFE_RELEASE_FILE = /^[a-z0-9-]+(\/[a-z0-9-]+)?\.[0-9a-f]{8}\.json$/;
 const VERCEL_COOKIE = /^(?:__Host-|__Secure-)?_vercel/i;
 
+/**
+ * Why a read failed, as one of a fixed set of words: all that the public /api/status shows. The
+ * details (status, content type, redirect target, a body snippet) stay in the thrown error and the
+ * server log.
+ */
+export const READ_FAILURES = Object.freeze(['unsafe_path', 'network_error', 'redirect', 'http_error', 'non_json', 'invalid_json', 'empty']);
+
 export class ReleaseReadError extends Error {
-    constructor(message, details = {}) {
-        super(message);
+    constructor(category, message, details = {}, options) {
+        super(message, options);
         this.name = 'ReleaseReadError';
+        this.category = category;
         // Status, content type, redirect target and a short body snippet; never request headers.
         this.details = details;
     }
 }
+
+/** A redirect target without its query or fragment (an SSO nonce or token can live in either). */
+const bareLocation = (location) => (location ? location.split(/[?#]/)[0] : null);
+/** The media type alone: `application/json; charset=utf-8` -> `application/json`. */
+const mediaType = (contentType) => contentType.split(';')[0].trim().toLowerCase();
+/** Every release file is a non-empty object or array; anything else is not a dataset. */
+const isDataset = (value) => value !== null && typeof value === 'object' && Object.keys(value).length > 0;
 
 /**
  * Headers for a release file request, from the visitor's request: JSON only; Vercel's
@@ -40,49 +55,69 @@ export function releaseRequestHeaders(incoming, { bypassSecret = null, vercelEnv
     return headers;
 }
 
-/** The parsed JSON of a 200 application/json response, or a ReleaseReadError saying what came back. */
+/**
+ * The dataset in a 200 `application/json` response that parses to a non-empty object or array, or a
+ * ReleaseReadError saying what came back instead.
+ */
 export async function parseReleaseResponse(response, file) {
     const status = response.status;
     const contentType = response.headers.get('content-type') ?? '';
-    const location = response.headers.get('location') ?? null;
-    if (status !== 200 || !contentType.toLowerCase().includes('application/json')) {
+    const location = bareLocation(response.headers.get('location'));
+    // A browser's manual redirect is an opaque response with status 0; Node's is the 3xx itself.
+    const redirect = response.type === 'opaqueredirect' || (status >= 300 && status < 400);
+    if (status !== 200 || mediaType(contentType) !== 'application/json') {
+        const category = redirect ? 'redirect' : status !== 200 ? 'http_error' : 'non_json';
         // A redirect's body is not worth reading; an error page or HTML is, briefly.
-        const redirect = status >= 300 && status < 400;
         if (redirect) await response.body?.cancel?.().catch(() => {});
         const snippet = redirect ? '' : (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60);
-        throw new ReleaseReadError(`Static release file ${file}: HTTP ${status}${contentType ? ` ${contentType.split(';')[0]}` : ''}${location ? ` -> ${location.split('?')[0]}` : ''}`, { file, status, contentType, location: location?.split('?')[0] ?? null, snippet });
+        const shown = `HTTP ${status}${contentType ? ` ${mediaType(contentType)}` : ''}${location ? ` -> ${location}` : ''}`;
+        throw new ReleaseReadError(category, `Static release file ${file}: ${shown}`, { file, status, contentType, location, snippet });
     }
     const text = await response.text();
+    let parsed;
     try {
-        return JSON.parse(text);
+        parsed = JSON.parse(text);
     } catch {
-        throw new ReleaseReadError(`Static release file ${file}: invalid JSON`, { file, status, contentType, location: null, snippet: text.slice(0, 60) });
+        throw new ReleaseReadError('invalid_json', `Static release file ${file}: invalid JSON`, { file, status, contentType, location: null, snippet: text.slice(0, 60) });
     }
+    // Checked here, before any cache sees it: an empty answer must never be kept as the file.
+    if (!isDataset(parsed)) {
+        throw new ReleaseReadError('empty', `Static release file ${file}: no data`, { file, status, contentType, location: null, snippet: text.slice(0, 60) });
+    }
+    return parsed;
 }
 
 /** Fetch and parse /data/<file> with `fetchImpl` (SvelteKit's event.fetch), validated as above. */
 export async function readReleaseJson(fetchImpl, file, { incoming = null, bypassSecret = null, vercelEnv = null, cache } = {}) {
-    if (typeof file !== 'string' || !SAFE_RELEASE_FILE.test(file)) throw new ReleaseReadError(`Unsafe static release path: ${file}`, { file });
-    const response = await fetchImpl(`/data/${file}`, {
-        headers: releaseRequestHeaders(incoming, { bypassSecret, vercelEnv }),
-        redirect: 'manual',
-        ...(cache ? { cache } : {})
-    });
+    if (typeof file !== 'string' || !SAFE_RELEASE_FILE.test(file)) {
+        throw new ReleaseReadError('unsafe_path', `Unsafe static release path: ${String(file).slice(0, 80)}`, { file });
+    }
+    let response;
+    try {
+        response = await fetchImpl(`/data/${file}`, {
+            headers: releaseRequestHeaders(incoming, { bypassSecret, vercelEnv }),
+            redirect: 'manual',
+            ...(cache ? { cache } : {})
+        });
+    } catch (error) {
+        throw new ReleaseReadError('network_error', `Static release file ${file}: ${error?.message ?? String(error)}`, { file }, { cause: error });
+    }
     return parseReleaseResponse(response, file);
 }
 
 /**
- * Read a small release file fresh and check it is a real dataset: what /api/status reports. HTML, a
- * redirect, an error status, invalid or empty JSON all count as failed, with secret-free details.
+ * Read a small release file fresh: what /api/status reports. HTML, a redirect, an error status, or
+ * invalid or empty JSON all fail. `category` is one of READ_FAILURES; `error` is the full message,
+ * for the server log only.
  */
 export async function probeRelease(fetchImpl, file, options = {}, now = Date.now) {
     const started = now();
     try {
-        const parsed = await readReleaseJson(fetchImpl, file, { ...options, cache: 'no-store' });
-        const ok = parsed !== null && typeof parsed === 'object' && Object.keys(parsed).length > 0;
-        return ok ? { ok: true, status: 200, ms: now() - started } : { ok: false, status: 200, ms: now() - started, error: `Static release file ${file}: empty` };
+        await readReleaseJson(fetchImpl, file, { ...options, cache: 'no-store' });
+        return { ok: true, status: 200, ms: now() - started };
     } catch (error) {
         const { status = null, contentType = null, location = null } = error?.details ?? {};
-        return { ok: false, status, contentType, location, ms: now() - started, error: error?.message ?? String(error) };
+        const category = READ_FAILURES.includes(error?.category) ? error.category : 'network_error';
+        return { ok: false, category, status, contentType, location, ms: now() - started, error: error?.message ?? String(error) };
     }
 }

@@ -225,13 +225,13 @@ test('a release in an older format-1 draft fails the build, not a page (Astra)',
 
 test('/api/status proves the release can be read now; the health check fails when it can’t (Fable)', async () => {
     const status = read('src/routes/api/status/+server.js');
-    assert.match(status, /const probe = provider\?\.probe \? await provider\.probe\(\) : null;\s*if \(probe && !probe\.ok\) markPartialRender\(\);/);
+    assert.match(status, /const probe = provider\?\.probe \? await provider\.probe\(\) : null;\s*if \(probe && !probe\.ok\) \{\s*markPartialRender\(\);/);
     assert.match(status, /static_read: probe\.ok \? 'ok' : 'failed'/);
     // The probe itself (fresh, strict, credentialed) is tested in static-release-fetch.test.js.
     assert.match(read('src/lib/server/release/index.js'), /probe\(\) \{[\s\S]*?return probeRelease\(/);
     const { freshnessProblems } = await import('../scripts/site-health.mjs');
     const live = new Date().toISOString();
-    const base = { ratings_through: new Date().toISOString().slice(0, 10), built_at: live, generated_at: live, data_source: 'static' };
+    const base = { ratings_through: new Date().toISOString().slice(0, 10), built_at: live, generated_at: live, data_source: 'static', release_id: 'archive_2026-12-14' };
     assert.deepEqual(freshnessProblems({ ...base, static_read: 'ok' }), []);
     assert.match(freshnessProblems({ ...base, static_read: 'failed' }).join(' '), /could not read its own static release files/);
     assert.deepEqual(freshnessProblems({ ...base, data_source: 'supabase' }), [], 'a Supabase build has nothing to probe');

@@ -13,8 +13,10 @@ export const DEFAULT_LIMITS = Object.freeze({ warnBuildHours: 36, maxBuildHours:
  * four days so a day without games (Christmas Eve) or a late manual publish doesn't page anyone;
  * an older build only warns (`freshnessWarnings`). Turn freshness off between seasons. A status
  * generated more than `maxStatusMinutes` ago is a cached copy, which could hide a dead site.
+ * A site serving a static release must name it and be able to read it; with `requireStatic` (once
+ * Production is cut over to static releases) a site back on Supabase fails too.
  */
-export function freshnessProblems(status, { now = Date.now(), maxBuildHours = DEFAULT_LIMITS.maxBuildHours, maxDataDays = DEFAULT_LIMITS.maxDataDays, maxStatusMinutes = DEFAULT_LIMITS.maxStatusMinutes, freshness = true } = {}) {
+export function freshnessProblems(status, { now = Date.now(), maxBuildHours = DEFAULT_LIMITS.maxBuildHours, maxDataDays = DEFAULT_LIMITS.maxDataDays, maxStatusMinutes = DEFAULT_LIMITS.maxStatusMinutes, freshness = true, requireStatic = false } = {}) {
     const problems = [];
     const generated = Date.parse(status?.generated_at ?? '');
     if (!Number.isFinite(generated) || (now - generated) / 60_000 > maxStatusMinutes) {
@@ -25,9 +27,16 @@ export function freshnessProblems(status, { now = Date.now(), maxBuildHours = DE
     if (!Number.isFinite(ratingsTime)) {
         problems.push('The site could not say which games its ratings include (the database read failed or returned nothing).');
     }
-    // With a static release built in, the site must be able to read it (api/status probe).
-    if (status?.data_source === 'static' && status.static_read !== 'ok') {
-        problems.push('The site could not read its own static release files (its self-fetch of /data/ failed).');
+    if (status?.data_source === 'static') {
+        // With a static release built in, the site must say which and be able to read it (the
+        // /api/status probe), whether or not static releases are required yet.
+        if (!status.release_id) problems.push('The site reports a static release but not which one (no release_id).');
+        if (status.static_read !== 'ok') {
+            const why = [status.static_read_error, status.static_read_status && `HTTP ${status.static_read_status}`].filter(Boolean).join(', ');
+            problems.push(`The site could not read its own static release files (its self-fetch of /data/ failed${why ? `: ${why}` : ''}).`);
+        }
+    } else if (requireStatic) {
+        problems.push(`The site is not serving a static release (data_source: ${status?.data_source ?? 'missing'}) but DARKO_HEALTH_REQUIRE_STATIC is on: the last deploy built without one.`);
     }
     if (!freshness) return problems;
 
@@ -67,6 +76,8 @@ export function limitsFromEnv(env = process.env) {
         maxBuildHours: number(env.DARKO_HEALTH_MAX_BUILD_HOURS, DEFAULT_LIMITS.maxBuildHours),
         maxDataDays: number(env.DARKO_HEALTH_MAX_DATA_DAYS, DEFAULT_LIMITS.maxDataDays),
         maxStatusMinutes: DEFAULT_LIMITS.maxStatusMinutes,
-        freshness: String(env.DARKO_HEALTH_FRESHNESS ?? 'on').toLowerCase() !== 'off'
+        freshness: String(env.DARKO_HEALTH_FRESHNESS ?? 'on').toLowerCase() !== 'off',
+        // Off until Production serves static releases (#975); then on, so a fallback to Supabase fails.
+        requireStatic: ['on', 'true', '1'].includes(String(env.DARKO_HEALTH_REQUIRE_STATIC ?? 'off').trim().toLowerCase())
     };
 }
