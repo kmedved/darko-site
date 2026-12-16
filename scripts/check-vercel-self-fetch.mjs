@@ -4,8 +4,10 @@
 // and never take that path. This runs the built adapter-vercel functions (.vercel/output) behind a
 // small stand-in for a protected deployment: static files and pages are served only to requests with
 // the SSO cookie (`_vercel_jwt=ok`) or the bypass header (`x-vercel-protection-bypass: bypass-ok`);
-// anything else gets a 302 to a login URL or an HTML login page. Every /data/ request the functions
-// make is recorded, with the credentials it carried.
+// anything else gets a 302 to a login URL or an HTML login page. Like Skew Protection, it sends a
+// /data/ request pinned to another deployment (the `x-deployment-id` header, else a `__vdpl` cookie)
+// there, where none of this release's files exist: a 404. Every /data/ request the functions make
+// is recorded, with the credentials and deployment pin it carried.
 //
 // Usage, after a build with a release (DARKO_STATIC_RELEASE_DIR=... npm run build):
 //   node scripts/check-vercel-self-fetch.mjs [.vercel/output]
@@ -17,6 +19,8 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CREDENTIAL = { cookie: '_vercel_jwt=ok', bypass: 'bypass-ok' };
+// A visitor whose tab was opened on the previous deployment carries Skew Protection's cookie for it.
+const OLD_DEPLOYMENT_COOKIE = '__vdpl=dpl_old';
 const LOGIN = '/__vercel-login';
 // The stand-in listens on loopback only.
 const HOST = '127.0.0.1';
@@ -52,11 +56,13 @@ async function serve(out, gate, answer, vercelEnv, log) {
         const file = resolve(staticRoot, `.${decoded}`);
         return file.startsWith(staticRoot + sep) && existsSync(file) && statSync(file).isFile() ? file : null;
     };
+    // The deployment a request is pinned to: the header first, else Skew Protection's cookie.
+    const pinnedTo = (headers) => headers['x-deployment-id'] || /(?:^|;\s*)(?:__Host-|__Secure-)?__vdpl=([^;]*)/i.exec(headers.cookie ?? '')?.[1] || null;
     const authorized = (headers) => (headers.cookie ?? '').split(/;\s*/).includes(CREDENTIAL.cookie) || headers['x-vercel-protection-bypass'] === CREDENTIAL.bypass;
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, `http://${HOST}:${server.address().port}`);
         if (url.pathname.startsWith('/data/') || url.pathname === LOGIN) {
-            appendFileSync(log, `${JSON.stringify({ path: url.pathname, cookie: req.headers.cookie ?? null, bypass: req.headers['x-vercel-protection-bypass'] ?? null, setBypassCookie: req.headers['x-vercel-set-bypass-cookie'] ?? null, accept: req.headers.accept ?? null })}\n`);
+            appendFileSync(log, `${JSON.stringify({ path: url.pathname, cookie: req.headers.cookie ?? null, bypass: req.headers['x-vercel-protection-bypass'] ?? null, setBypassCookie: req.headers['x-vercel-set-bypass-cookie'] ?? null, accept: req.headers.accept ?? null, deploymentId: req.headers['x-deployment-id'] ?? null })}\n`);
         }
         const gated = gate === 'all' || (gate === 'data' && url.pathname.startsWith('/data/'));
         if (gated && !authorized(req.headers)) {
@@ -66,6 +72,12 @@ async function serve(out, gate, answer, vercelEnv, log) {
             }
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
             return res.end('<!DOCTYPE html><html><head><title>Login</title></head><body>Log in to continue</body></html>');
+        }
+        const pinned = url.pathname.startsWith('/data/') ? pinnedTo(req.headers) : null;
+        if (pinned && pinned !== (process.env.VERCEL_DEPLOYMENT_ID || null)) {
+            // Routed to the other deployment, which has none of this release's hashed files.
+            res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+            return res.end(`The page could not be found (deployment ${pinned})`);
         }
         const file = url.pathname.endsWith('/') ? null : staticFile(url.pathname);
         if (file) {
@@ -104,7 +116,7 @@ async function main(out) {
 
     async function scenario(name, { gate, answer = 'redirect', vercelEnv, env = {} }, run) {
         const log = join(work, `${name}.jsonl`);
-        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--serve', out, gate, answer, vercelEnv, log], { env: { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--serve', out, gate, answer, vercelEnv, log], { env: { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: '', VERCEL_DEPLOYMENT_ID: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
         let stderr = '';
         child.stderr.on('data', (chunk) => { stderr += chunk; });
         const port = await new Promise((done, fail) => {
@@ -128,8 +140,8 @@ async function main(out) {
 
     const statusOk = (status) => status.status === 200 && status.body?.data_source === 'static' && Boolean(status.body?.release_id) && status.body?.static_read === 'ok';
 
-    await scenario('preview, SSO cookie', { gate: 'all', vercelEnv: 'preview' }, async ({ get, requests, check }) => {
-        const visitor = { cookie: `${CREDENTIAL.cookie}; theme=dark` };
+    await scenario('preview, SSO cookie, tab from the previous deployment', { gate: 'all', vercelEnv: 'preview', env: { VERCEL_DEPLOYMENT_ID: 'dpl_new' } }, async ({ get, requests, check }) => {
+        const visitor = { cookie: `${CREDENTIAL.cookie}; ${OLD_DEPLOYMENT_COOKIE}; theme=dark` };
         check('a page without credentials is sent to log in', (await get('/')).status === 302);
         const status = await get('/api/status', visitor);
         check('/api/status reads the release', statusOk(status), JSON.stringify(status.body));
@@ -146,6 +158,8 @@ async function main(out) {
         check('the functions read release files over the network', reads.length >= 4, `${reads.length} reads`);
         check('every read carried the SSO cookie and asked for JSON', reads.every((r) => (r.cookie ?? '').includes(CREDENTIAL.cookie) && r.accept === 'application/json'));
         check('no read asked Vercel for a bypass cookie', reads.every((r) => !r.setBypassCookie));
+        check("no read carried the visitor's __vdpl cookie", reads.every((r) => !/__vdpl/i.test(r.cookie ?? '')));
+        check('every read was pinned to this deployment (x-deployment-id = VERCEL_DEPLOYMENT_ID)', reads.every((r) => r.deploymentId === 'dpl_new'));
     });
 
     await scenario('preview, bypass header', { gate: 'all', vercelEnv: 'preview' }, async ({ get, requests, check }) => {
@@ -153,13 +167,14 @@ async function main(out) {
         check('/api/status reads the release', statusOk(status), JSON.stringify(status.body));
         const reads = requests().filter((r) => r.path.startsWith('/data/'));
         check("every read carried the visitor's bypass header", reads.length > 0 && reads.every((r) => r.bypass === CREDENTIAL.bypass && !r.setBypassCookie));
+        check('no x-deployment-id without VERCEL_DEPLOYMENT_ID', reads.every((r) => r.deploymentId === null));
     });
 
-    await scenario('production, automation secret', { gate: 'data', vercelEnv: 'production', env: { VERCEL_AUTOMATION_BYPASS_SECRET: CREDENTIAL.bypass } }, async ({ get, requests, check }) => {
-        const status = await get('/api/status', { cookie: 'theme=dark; sb-access-token=user-token; _vercel_jwt=x' });
+    await scenario('production, automation secret', { gate: 'data', vercelEnv: 'production', env: { VERCEL_AUTOMATION_BYPASS_SECRET: CREDENTIAL.bypass, VERCEL_DEPLOYMENT_ID: 'dpl_prod' } }, async ({ get, requests, check }) => {
+        const status = await get('/api/status', { cookie: `theme=dark; ${OLD_DEPLOYMENT_COOKIE}; sb-access-token=user-token; _vercel_jwt=x` });
         check('/api/status reads the release with the automation secret', statusOk(status), JSON.stringify(status.body));
         const reads = requests().filter((r) => r.path.startsWith('/data/'));
-        check("reads carry only Vercel's cookies, never the visitor's others", reads.length > 0 && reads.every((r) => r.cookie === '_vercel_jwt=x' && r.bypass === CREDENTIAL.bypass), JSON.stringify(reads[0]));
+        check("reads carry only Vercel's auth cookies (no __vdpl), pinned to this deployment", reads.length > 0 && reads.every((r) => r.cookie === '_vercel_jwt=x' && r.bypass === CREDENTIAL.bypass && r.deploymentId === 'dpl_prod'), JSON.stringify(reads[0]));
     });
 
     for (const [answer, category, httpStatus] of [['redirect', 'redirect', 302], ['html', 'non_json', 200]]) {

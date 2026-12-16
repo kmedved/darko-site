@@ -18,10 +18,11 @@ const MAX_CAREERS = 48;
 const permanent = new Map();
 const careers = new Map();
 
-// Through SvelteKit's fetch, with this request's deployment-protection credentials (fetchFile.js).
+// Through SvelteKit's fetch, with this request's deployment-protection credentials, pinned to this
+// deployment (fetchFile.js).
 function readOptions() {
     const event = getRequestEvent();
-    return [event.fetch, { incoming: event.request.headers, bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET || null, vercelEnv: env.VERCEL_ENV || null }];
+    return [event.fetch, { incoming: event.request.headers, bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET || null, vercelEnv: env.VERCEL_ENV || null, deploymentId: env.VERCEL_DEPLOYMENT_ID || null }];
 }
 
 function fetchJson(name) {
