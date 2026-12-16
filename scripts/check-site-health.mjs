@@ -61,7 +61,8 @@ await check('Data freshness', async () => {
     const problems = freshnessProblems(status, limits);
     warnings.push(...freshnessWarnings(status, limits));
     if (problems.length > 0) throw new Error(problems.join(' '));
-    return `ratings through ${status.ratings_through}, built ${status.built_at}${limits.freshness ? '' : ' (age limits off)'}`;
+    const source = status.data_source === 'static' ? `static release ${status.release_id}` : `${status.data_source ?? 'unknown'} data`;
+    return `ratings through ${status.ratings_through}, built ${status.built_at}, ${source}${limits.freshness ? '' : ' (age limits off)'}${limits.requireStatic ? ' (static required)' : ''}`;
 });
 
 const lines = [`DARKO site health: ${origin}`, '', '| Check | Result | Time | Detail |', '| --- | --- | --- | --- |'];

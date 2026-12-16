@@ -6,7 +6,10 @@ name: Site health
 # old (every nightly publish redeploys). A build over 36 hours old only adds a warning to the run,
 # so a day without games doesn't email anyone. A failed run emails the repo owner. Between seasons,
 # set the repository variable DARKO_HEALTH_FRESHNESS to off; DARKO_HEALTH_MAX_BUILD_HOURS and
-# DARKO_HEALTH_MAX_DATA_DAYS adjust the limits. This stands in for Vercel Observability's alerts.
+# DARKO_HEALTH_MAX_DATA_DAYS adjust the limits. A site serving a static release must name it and
+# read it (/api/status static_read); once Production is cut over to static releases (#975), set
+# DARKO_HEALTH_REQUIRE_STATIC to on so a deploy that fell back to Supabase fails too (default off).
+# This stands in for Vercel Observability's alerts.
 on:
   schedule:
     - cron: '23 * * * *'
@@ -33,4 +36,5 @@ jobs:
           DARKO_HEALTH_FRESHNESS: ${{ vars.DARKO_HEALTH_FRESHNESS }}
           DARKO_HEALTH_MAX_BUILD_HOURS: ${{ vars.DARKO_HEALTH_MAX_BUILD_HOURS }}
           DARKO_HEALTH_MAX_DATA_DAYS: ${{ vars.DARKO_HEALTH_MAX_DATA_DAYS }}
+          DARKO_HEALTH_REQUIRE_STATIC: ${{ vars.DARKO_HEALTH_REQUIRE_STATIC }}
         run: node scripts/check-site-health.mjs https://www.darko.app
