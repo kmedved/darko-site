@@ -62,6 +62,11 @@ async function rpc(method, params) {
 test('stateless MCP lists nine read-only tools with status text and its image resource', async () => {
   const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.equal(initialized.serverInfo.name, 'DARKO');
+  assert.deepEqual(initialized.capabilities, {
+    tools: { listChanged: false },
+    resources: { listChanged: false },
+    prompts: { listChanged: false }
+  });
   const result = await rpc('tools/list', {});
   assert.deepEqual(result.tools.map((tool) => tool.name), ['search_players', 'get_player_histories', 'create_career_chart', 'import_career_chart',
     'get_comparison_cohort', 'get_players', 'get_rankings', 'get_draft_class', 'get_rating_movers']);
