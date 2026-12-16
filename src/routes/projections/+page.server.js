@@ -1,11 +1,11 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { getActivePlayers } from '$lib/server/supabase.js';
 import { getLatestGameDate } from '$lib/server/daily.js';
 import { AS_OF_EDGE_CACHE, getFantasyPlayersOnDate } from '$lib/server/history.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { projectPlayers } from '$lib/server/playerViews.js';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
-import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
+import { AS_OF_PARAM, parseAsOfDate, relativeHref, withAsOf } from '$lib/utils/timeMachine.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -22,6 +22,9 @@ export async function load({ url, setHeaders }) {
         // An expected error, which handleError never sees, so no cache header is set before it.
         if (!result) {
             throw error(503, "Fantasy Lab can't show past dates right now: DARKO's season calendar is unavailable.");
+        }
+        if (result.invalidDate) {
+            throw redirect(301, relativeHref(withAsOf(url, null)));
         }
         setEdgeCache(setHeaders, AS_OF_EDGE_CACHE);
         return {

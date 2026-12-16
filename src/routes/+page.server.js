@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import {
     getActivePlayers,
     getLeaderboardSeasons,
@@ -8,7 +9,7 @@ import { getLatestGameDate, getSeasonGames } from '$lib/server/daily.js';
 import { projectPlayers } from '$lib/server/playerViews.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
-import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
+import { AS_OF_PARAM, parseAsOfDate, relativeHref, withAsOf } from '$lib/utils/timeMachine.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { withChangeSince } from '$lib/utils/leaderboardViews.js';
 
@@ -36,6 +37,9 @@ export async function load({ url, setHeaders }) {
             getPlayersOnDate(asOfDate),
             getActivePlayers()
         ]);
+        if (result.invalidDate) {
+            throw redirect(301, relativeHref(withAsOf(url, null)));
+        }
         seasons = allSeasons;
         snapshot = result.rows;
         today = current;

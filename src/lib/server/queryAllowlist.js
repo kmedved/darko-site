@@ -132,6 +132,16 @@ function decodeKey(segment) {
 }
 
 /**
+ * Canonicalize only `?asof=` on a URL (leaving every other query parameter untouched), or null
+ * when nothing would change. Used for SvelteKit client-navigation data requests so out-of-range
+ * and offseason dates redirect identically to direct document requests (#1175).
+ */
+export function canonicalizeAsOfUrl(url, options = {}) {
+    if (!url.search || !url.searchParams.has(AS_OF_PARAM)) return null;
+    return canonicalizeSegments(url, { [AS_OF_PARAM]: PAGE_PARAMS[AS_OF_PARAM] }, options, { keepUnknown: true });
+}
+
+/**
  * The URL with only its route's allowed parameters (and any out-of-range or offseason ?asof=
  * dropped or canonicalized, #1175), or null when nothing would change. Kept parameters stay
  * byte-for-byte as sent unless canonicalized; the first of a repeated parameter is the one the

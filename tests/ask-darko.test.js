@@ -103,6 +103,18 @@ test('dates come from days, months, seasons and "today"', () => {
     assert.equal(parseAskDate('2030-01-01', options), null);
     assert.equal(parseAskDate('1990', options), null);
     assert.equal(parseAskDate('standings', options), null);
+    // A date after the calendar's latest published game (e.g. today before tonight's games)
+    // maps to today rather than emitting an out-of-range /rewind?asof= link (#1175).
+    const cutoffCalendar = [
+        ...CALENDAR,
+        { season: 2027, first_game: '2026-10-20', regular_season_end: '2026-12-15', last_game: '2026-12-15' }
+    ];
+    assert.deepEqual(parseAskDate('2026-12-16', { calendar: cutoffCalendar, today: '2026-12-16' }), { today: true });
+    assert.deepEqual(parseAskDate('2016-08-15', { calendar: cutoffCalendar, today: '2026-12-16' }), { date: '2016-06-19', season: 2016 });
+    assert.equal(parseAskDate('2015-10-26', { calendar: cutoffCalendar, today: '2026-12-16' }), null);
+    const askToday = interpretAsk('2026-12-16', { ...CONTEXT, calendar: cutoffCalendar, today: '2026-12-16' }).answers[0];
+    assert.equal(askToday.clearDate, true);
+    assert.equal(askToday.href, undefined);
 });
 
 test('a trade opens the Roster Lab with the move made', () => {

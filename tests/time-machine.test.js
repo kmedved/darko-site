@@ -142,7 +142,17 @@ test('Fantasy Lab reads the Time Machine date with its own projection columns', 
     assert.match(loader, /getFantasyPlayersOnDate\(asOfDate\)/);
     // Without the calendar a playoff date can't be held to the regular season, so the page fails clearly.
     assert.match(loader, /if \(!result\) \{\s*throw error\(503,/);
-    assert.match(history, /if \(!calendar\?\.length\) return null;[\s\S]*return getFantasyPlayersAsOf\(validDate, calendar\);/);
+    // Out-of-range dates redirect instead of misreporting an unavailable calendar or returning empty rosters (#1175).
+    assert.match(loader, /if \(result\.invalidDate\) \{\s*throw redirect\(301, relativeHref\(withAsOf\(url, null\)\)\);/);
+    assert.match(history, /if \(!calendar\?\.length\) return null;[\s\S]*if \(!validDate\) return \{ \.\.\.INVALID_AS_OF_RESULT \};[\s\S]*return getFantasyPlayersAsOf\(validDate, calendar\);/);
+    const [homeLoader, labLoader, dailyLoader] = await Promise.all([
+        fs.readFile('src/routes/+page.server.js', 'utf8'),
+        fs.readFile('src/routes/lab/+page.server.js', 'utf8'),
+        fs.readFile('src/routes/daily/+page.server.js', 'utf8')
+    ]);
+    for (const [name, src] of [['/', homeLoader], ['/lab', labLoader], ['/daily', dailyLoader]]) {
+        assert.match(src, /invalidDate\)\s*\{\s*throw redirect\(301, relativeHref\(withAsOf\(url, null\)\)\);/, name);
+    }
     assert.match(loader, /AS_OF_EDGE_CACHE/);
     assert.match(supabase, /const FANTASY_AS_OF_COLUMNS = \[[^\]]*'x_fta_100'/);
     assert.match(supabase, /columns: FANTASY_AS_OF_COLUMNS,\s*regularSeasonOnly: true/);

@@ -306,6 +306,36 @@ test('?asof= and ?season= are bounded to valid Time Machine dates before hitting
         const valid = await handle({ event: hookEvent('/?asof=2016-06-19'), resolve });
         assert.equal(valid.status, 200);
         assert.equal(rendered, 1);
+
+        // Client-side navigation (__data.json / isDataRequest) carrying an out-of-range or
+        // offseason ?asof= redirects identically instead of reaching loaders (#1175).
+        const dataFutureLab = await handle({
+            event: hookEvent('/lab?trade=abc&asof=2026-12-16', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataFutureLab.status, 301);
+        assert.equal(dataFutureLab.headers.get('location'), '/lab?trade=abc');
+
+        const dataFutureFantasy = await handle({
+            event: hookEvent('/projections?asof=2026-12-16', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataFutureFantasy.status, 301);
+        assert.equal(dataFutureFantasy.headers.get('location'), '/projections');
+
+        const dataOffseasonFantasy = await handle({
+            event: hookEvent('/projections?asof=2016-08-15&scoring=categories', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataOffseasonFantasy.status, 301);
+        assert.equal(dataOffseasonFantasy.headers.get('location'), '/projections?asof=2016-06-19&scoring=categories');
+
+        const dataValid = await handle({
+            event: hookEvent('/lab?asof=2016-06-19', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataValid.status, 200);
+        assert.equal(rendered, 2);
     } finally {
         setStaticRelease(null);
     }

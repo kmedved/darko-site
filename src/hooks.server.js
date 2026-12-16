@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
-import { allowlistRedirect, allowlistedUrl } from './lib/server/queryAllowlist.js';
+import { allowlistRedirect, allowlistedUrl, canonicalizeAsOfUrl } from './lib/server/queryAllowlist.js';
 import { finalizeCacheHeaders, skipEdgeCache, withEdgeCacheScope } from './lib/server/edgeCacheGuard.js';
 import { setStaticRelease, staticRelease } from './lib/server/release/source.js';
 import { AS_OF_PARAM } from './lib/utils/timeMachine.js';
@@ -88,17 +88,22 @@ export async function handle({ event, resolve }) {
 		const canonical = canonicalizeUrl(event.url);
 		const original = event.url;
 		// Unknown parameters on the heaviest routes would each be a fresh render (#945).
-		// SvelteKit's own data and server-internal requests are left alone.
+		// SvelteKit's own server-internal fetches are left alone; client-navigation data requests
+		// still bound ?asof= so out-of-range dates redirect consistently instead of hitting loaders (#1175).
 		let allowed = null;
-		if (!event.isDataRequest && !event.isSubRequest) {
-			const needsCalendar =
-				canonical.searchParams.has(AS_OF_PARAM) || canonical.searchParams.has('season');
-			const maxAsOfDate = release?.index?.cutoffGameDate ?? null;
-			const calendar =
-				needsCalendar && release
-					? ((await release.shared('timeline').catch(() => null))?.calendar ?? null)
-					: null;
-			allowed = allowlistedUrl(canonical, { maxAsOfDate, calendar });
+		if (!event.isSubRequest) {
+			const hasAsOf = canonical.searchParams.has(AS_OF_PARAM);
+			const needsCalendar = hasAsOf || (!event.isDataRequest && canonical.searchParams.has('season'));
+			if (!event.isDataRequest || hasAsOf) {
+				const maxAsOfDate = release?.index?.cutoffGameDate ?? null;
+				const calendar =
+					needsCalendar && release
+						? ((await release.shared('timeline').catch(() => null))?.calendar ?? null)
+						: null;
+				allowed = event.isDataRequest
+					? canonicalizeAsOfUrl(canonical, { maxAsOfDate, calendar })
+					: allowlistedUrl(canonical, { maxAsOfDate, calendar });
+			}
 		}
 		if (allowed) {
 			return allowlistRedirect(allowed);

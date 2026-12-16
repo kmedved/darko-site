@@ -5,7 +5,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { getFantasyPlayersAsOf, getPlayersAsOf, supabase } from './supabase.js';
 import { partialFallback } from './edgeCacheGuard.js';
-import { canonicalAsOfDate } from '../utils/timeMachine.js';
+import { canonicalAsOfDate, parseAsOfDate } from '../utils/timeMachine.js';
 
 /**
  * DARKO's history tables, published by nba_darko's pipeline_scripts/publish/website.py
@@ -101,26 +101,37 @@ export function getRatingFrames() {
     });
 }
 
+const INVALID_AS_OF_RESULT = Object.freeze({
+    invalidDate: true,
+    rows: [],
+    dataDate: null,
+    season: null,
+    pastRegularSeason: false
+});
+
 /** Every player's latest rating on a Time Machine date, using the calendar when it is published. */
 export async function getPlayersOnDate(asOfDate) {
     const maxDate = staticRelease()?.index?.cutoffGameDate ?? null;
+    if (!parseAsOfDate(asOfDate, maxDate ?? undefined)) return { ...INVALID_AS_OF_RESULT };
     const calendar = await getSeasonCalendar().catch(partialFallback(null));
     const validDate = canonicalAsOfDate(asOfDate, { calendar, maxDate });
-    if (!validDate) return { rows: [], dataDate: null, season: null, pastRegularSeason: false };
+    if (!validDate) return { ...INVALID_AS_OF_RESULT };
     return getPlayersAsOf(validDate, calendar);
 }
 
 /**
  * Every player's fantasy projections on a Time Machine date (getFantasyPlayersAsOf), or null without the
  * season calendar: only the calendar holds a playoff date to the regular season, so without it the board
- * would pair playoff minutes with frozen per-100 projections.
+ * would pair playoff minutes with frozen per-100 projections. Out-of-range dates return `invalidDate: true`
+ * so callers can redirect instead of misreporting an unavailable calendar (#1175).
  */
 export async function getFantasyPlayersOnDate(asOfDate) {
     const maxDate = staticRelease()?.index?.cutoffGameDate ?? null;
+    if (!parseAsOfDate(asOfDate, maxDate ?? undefined)) return { ...INVALID_AS_OF_RESULT };
     const calendar = await getSeasonCalendar().catch(partialFallback(null));
     if (!calendar?.length) return null;
     const validDate = canonicalAsOfDate(asOfDate, { calendar, maxDate });
-    if (!validDate) return null;
+    if (!validDate) return { ...INVALID_AS_OF_RESULT };
     return getFantasyPlayersAsOf(validDate, calendar);
 }
 

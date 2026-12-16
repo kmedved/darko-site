@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
 import {
     getAgeRecords,
@@ -26,7 +27,7 @@ import {
     watchCards,
     withWindowMinutes
 } from '$lib/utils/daily.js';
-import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
+import { AS_OF_PARAM, parseAsOfDate, relativeHref, withAsOf } from '$lib/utils/timeMachine.js';
 
 /** @type {import('@sveltejs/adapter-vercel').Config} */
 export const config = {
@@ -39,12 +40,15 @@ const SUGGESTED_ROOKIES = 4;
 export async function load({ url, setHeaders }) {
     const asOfDate = parseAsOfDate(url.searchParams.get(AS_OF_PARAM));
     setEdgeCache(setHeaders, asOfDate ? AS_OF_EDGE_CACHE : DAILY_EDGE_CACHE);
-    return asOfDate ? rewound(asOfDate) : latest();
+    return asOfDate ? rewound(asOfDate, url) : latest();
 }
 
 /** A Time Machine date: that day's board and that season's best, from the history tables. */
-async function rewound(date) {
+async function rewound(date, url) {
     const onDate = await getPlayersOnDate(date);
+    if (onDate.invalidDate) {
+        throw redirect(301, relativeHref(withAsOf(url, null)));
+    }
     const leaders = onDate.season ? await getSeasonLeaders(onDate.season) : null;
     return {
         mode: 'rewound',
