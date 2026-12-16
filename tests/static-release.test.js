@@ -362,6 +362,8 @@ test('Home, Daily, About and player-season readers use the static release first 
         assert.match(supabase, new RegExp(`export async function ${fn}\\([\\s\\S]*?const release = staticRelease\\(\\);`), fn);
     }
     assert.match(supabase, /const SEASON_ROW_KEYS = SEASON_ROW_COLUMNS\.split/);
+    // Static career profiles carry the 1996-97 WOWY blend; raw 1997 season rows must stay unblended (#1173).
+    assert.match(supabase, /if \(release && year !== 1997\) \{[\s\S]*?if \(!rows\.some\(isBurnInRow\)\)/);
 
     const releaseIndex = read('src/lib/server/release/index.js');
     assert.match(releaseIndex, /seasonGames:\s*raw\.seasonGames/);

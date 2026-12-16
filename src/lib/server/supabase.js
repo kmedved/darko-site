@@ -17,6 +17,7 @@ import { createActivePlayersAccessor } from './activePlayersCache.js';
 import { createBoundedFetch } from './boundedFetch.js';
 import { createPlayerNameLookup } from './playerNameCache.js';
 import { loadPlayersIndex } from './playersIndex.js';
+import { isBurnInRow } from '$lib/utils/historyBurnIn.js';
 import { addDays, asOfAnchorDate, asOfWindowStart, isPastRegularSeason, locateDate } from '$lib/utils/timeMachine.js';
 import { medianRecentMinutes } from '$lib/utils/fantasyScoring.js';
 import { heightOptionsFromRows, teamOptionsFromRows } from '$lib/utils/wowyFilterOptions.js';
@@ -1980,14 +1981,16 @@ export async function getPlayerSeasonRows(nbaId, season) {
     const id = Number(nbaId);
     const year = Number(season);
     if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(year)) return [];
+    // Static career profiles apply the 1996-97 WOWY burn-in blend, while the Seismograph
+    // shows raw unblended player_ratings, so 1997 stays on the raw table (#1173).
     const release = staticRelease();
-    if (release) {
+    if (release && year !== 1997) {
         const career = await release.career(id);
         if (!career) return [];
-        return career.profile
-            .filter((row) => Number(row.season) === year)
-            .slice(0, 400)
-            .map((row) => Object.fromEntries(SEASON_ROW_KEYS.map((key) => [key, row[key] ?? null])));
+        const rows = career.profile.filter((row) => Number(row.season) === year).slice(0, 400);
+        if (!rows.some(isBurnInRow)) {
+            return rows.map((row) => Object.fromEntries(SEASON_ROW_KEYS.map((key) => [key, row[key] ?? null])));
+        }
     }
     return runCached(cacheKey('seasonRows', `${id}:${year}`), CACHE_MS.seasonRows, async () => {
         const read = (columns) =>
