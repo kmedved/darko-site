@@ -1,4 +1,5 @@
 import { isMissingTable, readLocalTable } from './history.js';
+import { staticRelease } from './release/source.js';
 import { supabase } from './supabase.js';
 import { careerGamesById } from '../utils/playerProfile.js';
 
@@ -65,6 +66,8 @@ async function readPagesInParallel(makeQuery) {
  * for their next game, dated that day.
  */
 export async function getLatestGameDate() {
+    const release = staticRelease();
+    if (release) return (await release.shared('daily')).ratingsThrough ?? null;
     const local = await readLocalTable('game_updates');
     if (local) {
         const dates = local.map((row) => String(row?.date ?? '').slice(0, 10)).filter(Boolean).sort();
@@ -79,6 +82,8 @@ export async function getLatestGameDate() {
 
 /** Every rating_moves row: about 550 players in each of three periods. */
 export async function getRatingMoves() {
+    const release = staticRelease();
+    if (release) return (await release.shared('daily')).ratingMoves;
     const local = await readLocalTable('rating_moves');
     if (local) return local;
     return missingAsNull(() =>
@@ -115,6 +120,18 @@ export async function getGameMinutes(start, end) {
  * games of at least `minMinutes`; with `ids`, only those players' games.
  */
 export async function getBiggestUpdates(start, end, limit, { minMinutes = 0, ids = null } = {}) {
+    const release = staticRelease();
+    if (release) {
+        if (ids && !ids.length) return [];
+        const only = ids ? new Set(ids.map(Number)) : null;
+        const columns = UPDATE_COLUMNS.split(',').map((column) => column.trim());
+        return (await release.shared('daily')).gameUpdates
+            .filter((row) => row.dpm_update !== null && row.date > start && row.date <= end && row.minutes >= minMinutes)
+            .filter((row) => !only || only.has(Number(row.nba_id)))
+            .sort((a, b) => b.abs_update - a.abs_update)
+            .slice(0, limit)
+            .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null])));
+    }
     if (ids && !ids.length) return [];
     const local = await readLocalTable('game_updates');
     if (local) {
@@ -331,6 +348,11 @@ export async function getModelTotals(now = Date.now()) {
 
 /** A player's seasons since 1996-97, each at its last game day, oldest first. */
 export async function getPlayerSeasons(nbaId) {
+    const release = staticRelease();
+    if (release) {
+        const panel = await release.panel(nbaId);
+        if (panel) return panel.seasons;
+    }
     const local = await readLocalTable('player_seasons');
     if (local) {
         return local.filter((row) => Number(row.nba_id) === nbaId).sort((a, b) => a.season - b.season);

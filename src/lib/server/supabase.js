@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { markPartialRender, partialFallback } from './edgeCacheGuard.js';
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
+import { env } from '$env/dynamic/private';
+import { staticRelease } from './release/source.js';
+import { createReleaseSearch } from '$lib/utils/staticReleaseSearch.js';
 import { resolveSupabaseConfig } from '$lib/utils/supabaseConfig.js';
 import { teamId as nbaTeamId } from '$lib/utils/teamAbbreviations.js';
 import {
@@ -24,9 +27,12 @@ import { mergeTrajectoryPlayers } from '$lib/utils/playerSearch.js';
 import { mergeWowyPages, namesMatching, wowySearchWord } from '$lib/utils/wowySearch.js';
 import { withGameNumbers } from '$lib/utils/seismograph.js';
 
+// The server reads with its own key when one is set (SUPABASE_SERVER_KEY), so the public anon role's
+// read access can be revoked once the static release serves every public page (#975 Phase 2.3).
+// Until then it falls back to the anon key, as before.
 const { supabaseUrl, supabaseAnonKey } = resolveSupabaseConfig({
     url: PUBLIC_SUPABASE_URL,
-    key: PUBLIC_SUPABASE_ANON_KEY
+    key: env.SUPABASE_SERVER_KEY || PUBLIC_SUPABASE_ANON_KEY
 });
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -645,8 +651,28 @@ async function getPlayersMapByIds(ids = [], columns = PLAYERS_DIM_COLUMNS) {
 }
 
 // Cached per player, not per combination of IDs (see playerNameCache.js, #945).
+// A static release's search (staticReleaseSearch.js), built once per release.
+let releaseSearchFor = null;
+let releaseSearchPromise = null;
+function releaseSearch(release) {
+    if (releaseSearchFor !== release) {
+        releaseSearchFor = release;
+        releaseSearchPromise = release.shared('search-index').then(({ players, snapshots, wowyPlayers }) =>
+            createReleaseSearch(players, snapshots, wowyPlayers)
+        );
+        releaseSearchPromise.catch(() => (releaseSearchFor = null));
+    }
+    return releaseSearchPromise;
+}
+
 const lookupPlayerNames = createPlayerNameLookup({
     fetchNames: async (ids) => {
+        const release = staticRelease();
+        if (release) {
+            const { players } = await release.shared('search-index');
+            const names = new Map(players.map((row) => [row.nba_id, row.player_name ?? null]));
+            return new Map(ids.filter((id) => names.has(id)).map((id) => [id, names.get(id)]));
+        }
         const rows = await getPlayersMapByIds(ids, 'nba_id, player_name');
         return new Map([...rows].map(([id, row]) => [id, row.player_name ?? null]));
     },
@@ -696,6 +722,8 @@ async function getLatestTeamMapByIds(ids = [], latestDate) {
  * the next season's schedule has put forecast rows for it in player_ratings.
  */
 export async function getLatestPlayedSeason() {
+    const release = staticRelease();
+    if (release) return (await release.shared('standings')).playedSeason;
     return runCached(cacheKey('latestPlayedSeason'), CACHE_MS.leaderboardSeasons, async () => {
         const { data, error } = await supabase
             .from('player_ratings')
@@ -766,6 +794,8 @@ async function getLatestCurrentSeasonRatingRows(season) {
  * future projection rows.
  */
 async function loadAllActivePlayers() {
+    const release = staticRelease();
+    if (release) return release.shared('active-players');
     const latestSeason = await getLatestActiveSeason();
     if (!latestSeason) {
         return [];
@@ -1151,6 +1181,12 @@ export async function getWowyAdjustedSeasonPlayers(season) {
  * The database stores NBA season end years, so 2013 represents 2012-13.
  */
 export async function getLeaderboardSeasons() {
+    const release = staticRelease();
+    if (release) {
+        // The seasons with ratings: the season calendar's, which match get_leaderboard_seasons.
+        const { calendar } = await release.shared('timeline');
+        return [...new Set((calendar ?? []).map((row) => Number.parseInt(row.season, 10)).filter(Number.isInteger))].sort((a, b) => b - a);
+    }
     const key = cacheKey('leaderboardSeasons', 'all');
     return runCached(key, CACHE_MS.leaderboardSeasons, async () => {
         const { data, error } = await supabase.rpc('get_leaderboard_seasons');
@@ -1550,6 +1586,8 @@ export async function getPlayerHistory(nbaId, limit = 500) {
  * Returns up to 15 unique matches with most recent data.
  */
 export async function searchAllPlayers(searchTerm, { trajectories = false } = {}) {
+    const release = staticRelease();
+    if (release) return (await releaseSearch(release))(searchTerm, { trajectories });
     const normalizedTerm = (searchTerm || '').trim().toLowerCase();
     if (normalizedTerm.length < 2) {
         return [];
@@ -1976,6 +2014,8 @@ export async function getWowyPlayersIndex() {
 }
 
 export async function getPlayersIndex() {
+    const release = staticRelease();
+    if (release) return (await release.shared('search-index')).players;
     const key = cacheKey('playersIndex', 'all');
     return runCached(key, CACHE_MS.playersIndex, () =>
         loadPlayersIndex({
@@ -2005,6 +2045,21 @@ async function readRatedPlayers() {
 }
 
 export async function getLongevityRows(options = {}) {
+    const release = staticRelease();
+    if (release && options.activeOnly !== false) {
+        // Releases from nba_darko#1123 on carry the active-player rows this returns, games included;
+        // an earlier release's file covers every player without projections, so it is computed below
+        // from the release's active players instead.
+        // A failed read falls back below, and that page is kept at the edge only briefly.
+        const [rows, active] = await Promise.all([
+            release.shared('longevity').catch(() => {
+                markPartialRender();
+                return null;
+            }),
+            getActivePlayers()
+        ]);
+        if (rows?.length && rows.length === active.length) return rows;
+    }
     const activeOnly = options.activeOnly !== false;
     // Games played come from the season table (daily.js getCareerGames, which the route passes in):
     // player_ratings' career_game_num counts model rows, not games.
@@ -2069,6 +2124,11 @@ export async function getLongevityRows(options = {}) {
 }
 
 export async function getLongevityTrajectory(nbaId) {
+    const release = staticRelease();
+    if (release) {
+        const panel = await release.panel(nbaId);
+        if (panel) return panel.longevity;
+    }
     const key = cacheKey('longevityTrajectory', nbaId);
     return runCached(key, CACHE_MS.longevityTrajectory, async () => {
         const { data, error } = await supabase
@@ -2107,6 +2167,12 @@ export async function getLongevityTrajectory(nbaId) {
 }
 
 export async function getConferenceStandings(conference) {
+    const release = staticRelease();
+    if (release) {
+        const standings = await release.shared('standings');
+        const name = (conference || '').trim();
+        return name === 'East' ? standings.east : name === 'West' ? standings.west : [];
+    }
     const normalizedConference = (conference || '').trim();
     if (!normalizedConference) {
         return [];
@@ -2150,6 +2216,8 @@ async function fetchLineupRatingsRows({ lineupSize = 5, minPoss = LINEUP_MIN_POS
  * no stage has rebuilt them since 2026-03-26), or null before the pipeline publishes the column.
  */
 export async function getLineupsComputedOn() {
+    const release = staticRelease();
+    if (release) return (await release.shared('lineups')).computedOn ?? null;
     return runCached(cacheKey('lineupsComputedOn'), CACHE_MS.lineupRatings, async () => {
         const { data, error } = await supabase.from('lineup_ratings').select('computed_on').limit(1);
         if (error) {
@@ -2161,6 +2229,12 @@ export async function getLineupsComputedOn() {
 }
 
 export async function getLineupRatings({ lineupSize = 5, minPoss = LINEUP_MIN_POSSESSIONS } = {}) {
+    const release = staticRelease();
+    // The release holds each size's rows above its configured floor, the board's own query.
+    if (release && LINEUP_SIZE_CONFIG[lineupSize]?.minPoss === minPoss) {
+        const rows = (await release.shared('lineups')).sizes[String(lineupSize)];
+        if (rows) return groupLineupRows(rows, { minPoss, playerCount: lineupSize });
+    }
     const key = cacheKey('lineupRatings', `size-${lineupSize}:min-${minPoss}`);
     return runCached(key, CACHE_MS.lineupRatings, async () => {
         const rows = await fetchLineupRatingsRows({ lineupSize, minPoss });
@@ -2179,6 +2253,18 @@ const LINEUP_COUNT_BUCKETS = ['pi', 'npi'].map((bucket) => [
  * per variant, as the published table does.
  */
 export async function getLineupSizeCounts() {
+    const release = staticRelease();
+    if (release) {
+        const { sizes } = await release.shared('lineups');
+        const counts = {};
+        for (const size of Object.keys(LINEUP_SIZE_CONFIG)) {
+            counts[size] = { pi: 0, npi: 0 };
+            for (const [bucket, variants] of LINEUP_COUNT_BUCKETS) {
+                counts[size][bucket] = (sizes[size] ?? []).filter((row) => variants.includes(row.variant)).length;
+            }
+        }
+        return counts;
+    }
     return runCached(cacheKey('lineupSizeCounts', 'all'), CACHE_MS.lineupSizeCounts, async () => {
         const queries = Object.entries(LINEUP_SIZE_CONFIG).flatMap(([size, { minPoss }]) =>
             LINEUP_COUNT_BUCKETS.map(([bucket, variants]) => ({ size: Number(size), minPoss, bucket, variants }))
@@ -2226,6 +2312,12 @@ export async function getTeamLineups(teamName, { variant = 'pi', topN = 5, roste
 }
 
 export async function getTeamSimulation(teamName) {
+    const release = staticRelease();
+    if (release) {
+        const { east, west } = await release.shared('standings');
+        const name = (teamName || '').trim();
+        return name ? ([...east, ...west].find((row) => row.team_name === name) ?? null) : null;
+    }
     const normalizedTeam = (teamName || '').trim();
     if (!normalizedTeam) {
         return null;
@@ -2252,6 +2344,8 @@ const WIN_DISTRIBUTION_PAGE = 1_000;
  * that each team's shares add up before anything is drawn.
  */
 export async function getLeagueWinDistribution() {
+    const release = staticRelease();
+    if (release) return (await release.shared('standings')).winDistribution;
     return runCached(cacheKey('leagueWinDistribution'), CACHE_MS.teamWinDistribution, async () => {
         const page = (index, count = false) =>
             supabase
@@ -2270,6 +2364,13 @@ export async function getLeagueWinDistribution() {
 }
 
 export async function getTeamWinDistribution(teamName) {
+    const release = staticRelease();
+    if (release) {
+        // team_name, wins and prob: what the team page draws.
+        const name = (teamName || '').trim();
+        const rows = (await release.shared('standings')).winDistribution;
+        return name ? rows.filter((row) => row.team_name === name).sort((a, b) => a.wins - b.wins) : [];
+    }
     const normalizedTeam = (teamName || '').trim();
     if (!normalizedTeam) {
         return [];
@@ -2290,6 +2391,8 @@ export async function getTeamWinDistribution(teamName) {
 
 /** The Teams overview's inputs: every team's DARKO rating and its season simulation row. */
 export async function getTeamsOverviewData() {
+    const release = staticRelease();
+    if (release) return release.shared('teams');
     const [players, east, west, playedSeason] = await Promise.all([
         getActivePlayers(),
         getConferenceStandings('East'),

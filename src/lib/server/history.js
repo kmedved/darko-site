@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { staticRelease } from './release/source.js';
 import path from 'node:path';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
@@ -67,6 +68,8 @@ export function isMissingTable(error) {
 }
 
 export function getSeasonCalendar() {
+    const release = staticRelease();
+    if (release) return release.shared('timeline').then((timeline) => timeline.calendar ?? null);
     return cached('season_calendar', async () => {
         try {
             const rows = await readTable(
@@ -118,6 +121,8 @@ export async function getFantasyPlayersOnDate(asOfDate) {
  * plus a name for every player who appears, for compact transfer to the browser.
  */
 export async function getCompactFrames() {
+    const release = staticRelease();
+    if (release) return (await release.shared('timeline')).frames ?? null;
     const rows = await getRatingFrames();
     if (!rows) return null;
     const frames = [];

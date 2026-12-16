@@ -1,4 +1,5 @@
 import { isMissingTable, readLocalTable } from './history.js';
+import { staticRelease } from './release/source.js';
 import { supabase } from './supabase.js';
 
 /**
@@ -29,6 +30,11 @@ const COMP_COLUMNS = [
 ].join(', ');
 
 export async function getPlayerComps(nbaId) {
+    const release = staticRelease();
+    if (release) {
+        const panel = await release.panel(nbaId);
+        if (panel) return panel.comps;
+    }
     const local = await readLocalTable('player_comps');
     if (local) {
         return local
