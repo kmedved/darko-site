@@ -13,11 +13,13 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CREDENTIAL = { cookie: '_vercel_jwt=ok', bypass: 'bypass-ok' };
 const LOGIN = '/__vercel-login';
+// The stand-in listens on loopback only.
+const HOST = '127.0.0.1';
 
 if (process.argv[2] === '--serve') serve(...process.argv.slice(3));
 else await main(resolve(process.argv[2] || '.vercel/output'));
@@ -38,9 +40,21 @@ async function serve(out, gate, answer, vercelEnv, log) {
         return functions.get(dest);
     };
     const TYPES = { '.json': 'application/json; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
+    const staticRoot = resolve(out, 'static');
+    // A path under static/, or null: never a file outside it, whatever the URL says.
+    const staticFile = (pathname) => {
+        let decoded;
+        try {
+            decoded = decodeURIComponent(pathname);
+        } catch {
+            return null;
+        }
+        const file = resolve(staticRoot, `.${decoded}`);
+        return file.startsWith(staticRoot + sep) && existsSync(file) && statSync(file).isFile() ? file : null;
+    };
     const authorized = (headers) => (headers.cookie ?? '').split(/;\s*/).includes(CREDENTIAL.cookie) || headers['x-vercel-protection-bypass'] === CREDENTIAL.bypass;
     const server = http.createServer(async (req, res) => {
-        const url = new URL(req.url, `http://localhost:${server.address().port}`);
+        const url = new URL(req.url, `http://${HOST}:${server.address().port}`);
         if (url.pathname.startsWith('/data/') || url.pathname === LOGIN) {
             appendFileSync(log, `${JSON.stringify({ path: url.pathname, cookie: req.headers.cookie ?? null, bypass: req.headers['x-vercel-protection-bypass'] ?? null, setBypassCookie: req.headers['x-vercel-set-bypass-cookie'] ?? null, accept: req.headers.accept ?? null })}\n`);
         }
@@ -53,8 +67,8 @@ async function serve(out, gate, answer, vercelEnv, log) {
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
             return res.end('<!DOCTYPE html><html><head><title>Login</title></head><body>Log in to continue</body></html>');
         }
-        const file = join(out, 'static', decodeURIComponent(url.pathname));
-        if (!url.pathname.endsWith('/') && existsSync(file) && statSync(file).isFile()) {
+        const file = url.pathname.endsWith('/') ? null : staticFile(url.pathname);
+        if (file) {
             res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
             return res.end(readFileSync(file));
         }
@@ -73,7 +87,7 @@ async function serve(out, gate, answer, vercelEnv, log) {
             res.end(`stand-in error: ${error?.message ?? error}`);
         }
     });
-    server.listen(0, () => console.log(`listening ${server.address().port}`));
+    server.listen(0, HOST, () => console.log(`listening ${server.address().port}`));
 }
 
 async function main(out) {
@@ -98,7 +112,7 @@ async function main(out) {
             child.on('exit', () => fail(new Error(`stand-in exited: ${stderr.slice(-500)}`)));
         });
         const get = async (path, headers = {}) => {
-            const response = await fetch(`http://localhost:${port}${path}`, { headers, redirect: 'manual' });
+            const response = await fetch(`http://${HOST}:${port}${path}`, { headers, redirect: 'manual' });
             const text = await response.text();
             let body = null;
             try { body = JSON.parse(text); } catch { /* a page */ }
@@ -126,6 +140,8 @@ async function main(out) {
             const page = await get(path, visitor);
             check(path, page.status === 200, `HTTP ${page.status}`);
         }
+        const escape = await get('/%2e%2e/config.json', visitor);
+        check('the stand-in serves nothing outside static/', !escape.text.includes('"routes"'), `HTTP ${escape.status}`);
         const reads = requests().filter((r) => r.path.startsWith('/data/'));
         check('the functions read release files over the network', reads.length >= 4, `${reads.length} reads`);
         check('every read carried the SSO cookie and asked for JSON', reads.every((r) => (r.cookie ?? '').includes(CREDENTIAL.cookie) && r.accept === 'application/json'));

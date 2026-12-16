@@ -53,7 +53,9 @@ test('a static release must be named and readable; once required, a site back on
     for (const requireStatic of [false, true]) {
         assert.deepEqual(freshnessProblems(serving, { now, requireStatic }), [], `a readable release, requireStatic ${requireStatic}`);
         // Static, whether required or not: it must say which release and read it.
-        assert.match(freshnessProblems({ ...serving, release_id: null }, { now, requireStatic }).join(' '), /not which one \(no release_id\)/);
+        for (const release_id of [null, undefined, '', '   ', 42]) {
+            assert.match(freshnessProblems({ ...serving, release_id }, { now, requireStatic }).join(' '), /not which one \(no release_id\)/, JSON.stringify(release_id));
+        }
         const [unread] = freshnessProblems({ ...serving, static_read: 'failed', static_read_error: 'redirect', static_read_status: 302 }, { now, requireStatic });
         assert.match(unread, /could not read its own static release files \(its self-fetch of \/data\/ failed: redirect, HTTP 302\)/);
         assert.equal(freshnessProblems({ ...serving, static_read: undefined }, { now, requireStatic }).length, 1, 'no probe result is a failure');

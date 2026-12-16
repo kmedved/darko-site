@@ -30,7 +30,8 @@ export function freshnessProblems(status, { now = Date.now(), maxBuildHours = DE
     if (status?.data_source === 'static') {
         // With a static release built in, the site must say which and be able to read it (the
         // /api/status probe), whether or not static releases are required yet.
-        if (!status.release_id) problems.push('The site reports a static release but not which one (no release_id).');
+        const named = typeof status.release_id === 'string' && status.release_id.trim().length > 0;
+        if (!named) problems.push('The site reports a static release but not which one (no release_id).');
         if (status.static_read !== 'ok') {
             const why = [status.static_read_error, status.static_read_status && `HTTP ${status.static_read_status}`].filter(Boolean).join(', ');
             problems.push(`The site could not read its own static release files (its self-fetch of /data/ failed${why ? `: ${why}` : ''}).`);
