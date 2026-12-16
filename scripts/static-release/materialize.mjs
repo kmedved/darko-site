@@ -168,11 +168,12 @@ export function validateSchema({ manifest, files }) {
         if (!Object.hasOwn(parse(manifest.panelShards[entry.panelShard]), id)) throw incompatible(`player ${id} is missing from panel shard ${entry.panelShard}`);
     }
 
+    const isSeasonedPacked = (v) => v == null || (Number.isInteger(v?.season) && isPacked(v.rows));
     const shared = Object.fromEntries(REQUIRED_SHARED.map((key) => [key, parse(manifest.shared[key])]));
     const checks = {
         'active-players': (v) => isPacked(v),
         'search-index': (v) => isPacked(v.players) && isPacked(v.snapshots) && isPacked(v.wowyPlayers),
-        daily: (v) => v.ratingsThrough === manifest.cutoffGameDate && isPacked(v.gameUpdates) && isPacked(v.ratingMoves),
+        daily: (v) => v.ratingsThrough === manifest.cutoffGameDate && isPacked(v.gameUpdates) && isPacked(v.ratingMoves) && isSeasonedPacked(v.seasonGames) && isSeasonedPacked(v.ageRecords),
         standings: (v) => isPacked(v.east) && isPacked(v.west) && isPacked(v.winDistribution),
         teams: (v) => Array.isArray(v?.sim) && Array.isArray(v?.ratings),
         lineups: (v) => v && typeof v.sizes === 'object' && Object.values(v.sizes).every(isPacked),
@@ -181,6 +182,14 @@ export function validateSchema({ manifest, files }) {
     };
     for (const [key, ok] of Object.entries(checks)) {
         if (!ok(shared[key] ?? {})) throw incompatible(`the ${key} dataset doesn't have the shape this site reads`);
+    }
+    if (manifest.shared.about) {
+        const about = parse(manifest.shared.about);
+        const rookiesOk = about?.rookies == null || (Number.isInteger(about.rookies.year) && isPacked(about.rookies.players));
+        const totalsOk = about?.totals == null || (typeof about.totals === 'object' && Number.isInteger(about.totals.players));
+        if (!about || typeof about !== 'object' || !rookiesOk || !totalsOk) {
+            throw incompatible("the about dataset doesn't have the shape this site reads");
+        }
     }
 }
 

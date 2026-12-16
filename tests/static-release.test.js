@@ -104,7 +104,7 @@ test('release search ranks the published index, then fills a retired match’s l
 });
 
 // A small release with every part this site reads, written the way the publisher names files.
-function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = null, legacyCareer = false } = {}) {
+function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = null, legacyCareer = false, dailyExtra = null, about = null } = {}) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const packed = (rows) => packRows(rows);
@@ -116,12 +116,13 @@ function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = nu
     const bodies = {
         'active-players': packed([{ nba_id: 2544 }]),
         'search-index': { players: packed([{ nba_id: 2544 }]), snapshots: packed([]), wowyPlayers: packed([]) },
-        daily: { ratingsThrough: '2026-12-13', gameUpdates: packed([]), ratingMoves: packed([]) },
+        daily: { ratingsThrough: '2026-12-13', gameUpdates: packed([]), ratingMoves: packed([]), ...(dailyExtra ?? {}) },
         standings: { playedSeason: 2027, east: packed([]), west: packed([]), winDistribution: packed([]) },
         teams: { ratings: [], sim: [], playedSeason: 2027 },
         lineups: { computedOn: '2026-12-13', sizes: { 5: packed([]) } },
         timeline: { calendar: [], trace: [], frames: { frames: [], names: {} } },
-        longevity: packed([])
+        longevity: packed([]),
+        ...(about !== null ? { about } : {})
     };
     const files = {};
     const name = (stem, value) => {
@@ -313,4 +314,59 @@ test('with a release built in, /api/status reports that release, never the datab
 test('longevity comes from the release when its file holds the active players (nba_darko#1123 on)', () => {
     const supabase = read('src/lib/server/supabase.js');
     assert.match(supabase, /if \(release && options\.activeOnly !== false\) \{[\s\S]*?if \(rows\?\.length && rows\.length === active\.length\) return rows;/);
+});
+
+test('the build validates optional Home/Daily/About static summaries while staying backward-compatible (#1173)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-release-1173-'));
+    try {
+        // Releases from #1173 onward carry daily.seasonGames, daily.ageRecords and shared.about.
+        const manifest = writeRelease(dir, {
+            dailyExtra: {
+                seasonGames: { season: 2027, rows: packRows([{ nba_id: 2544, games: 24 }]) },
+                ageRecords: { season: 2027, rows: packRows([{ nba_id: 2544, player_name: 'LeBron James', age: 41, dpm: 2.1, age_rank: 1, age_count: 30 }]) }
+            },
+            about: {
+                totals: { players: 3006, playerSeasons: 15000, games: 700000, seasons: 31, firstSeason: 1997, lastSeason: 2027 },
+                rookies: { year: 2026, players: packRows([{ nba_id: 1, player_name: 'Rookie One', draft_slot: 1, draft_year: 2026, dpm: 0.4 }]) }
+            }
+        });
+        const release = await loadRelease(dirReader(dir));
+        assert.equal(serverIndex(release).shared.about, manifest.shared.about);
+
+        // Malformed optional summaries fail at build time, not at request time.
+        writeRelease(dir, { dailyExtra: { seasonGames: { season: '2027', rows: [] } } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the daily dataset doesn't have the shape/);
+
+        writeRelease(dir, { dailyExtra: { ageRecords: { season: 2027, rows: 'bad' } } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the daily dataset doesn't have the shape/);
+
+        writeRelease(dir, { about: { totals: { players: 'bad' }, rookies: null } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the about dataset doesn't have the shape/);
+
+        writeRelease(dir, { about: { totals: null, rookies: { year: '2026', players: [] } } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the about dataset doesn't have the shape/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('Home, Daily, About and player-season readers use the static release first (#1173)', () => {
+    const daily = read('src/lib/server/daily.js');
+    for (const fn of ['getGameMinutes', 'getRatingSeries', 'getAgeRecords', 'getSeasonGames', 'getModelTotals', 'getPlayerSeasons']) {
+        assert.match(daily, new RegExp(`export async function ${fn}\\([\\s\\S]*?const release = staticRelease\\(\\);`), fn);
+    }
+    assert.match(daily, /const panel = await release\.panel\(nbaId\);\s*return panel \? panel\.seasons : \[\];/);
+
+    const supabase = read('src/lib/server/supabase.js');
+    for (const fn of ['getRookieStarts', 'getPlayerSeasonRows']) {
+        assert.match(supabase, new RegExp(`export async function ${fn}\\([\\s\\S]*?const release = staticRelease\\(\\);`), fn);
+    }
+    assert.match(supabase, /const SEASON_ROW_KEYS = SEASON_ROW_COLUMNS\.split/);
+    // Static career profiles carry the 1996-97 WOWY blend; raw 1997 season rows must stay unblended (#1173).
+    assert.match(supabase, /if \(release && year !== 1997\) \{[\s\S]*?if \(!rows\.some\(isBurnInRow\)\)/);
+
+    const releaseIndex = read('src/lib/server/release/index.js');
+    assert.match(releaseIndex, /seasonGames:\s*raw\.seasonGames/);
+    assert.match(releaseIndex, /ageRecords:\s*raw\.ageRecords/);
+    assert.match(releaseIndex, /about:\s*\(raw\)\s*=>/);
 });

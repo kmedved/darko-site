@@ -96,6 +96,12 @@ export async function getRatingMoves() {
  * the movers' minutes a game. About 25,000 rows by a season's end, read in parallel pages.
  */
 export async function getGameMinutes(start, end) {
+    const release = staticRelease();
+    if (release) {
+        return (await release.shared('daily')).gameUpdates
+            .filter((row) => row.date > start && row.date <= end)
+            .map(({ nba_id, date, minutes }) => ({ nba_id, date, minutes }));
+    }
     const local = await readLocalTable('game_updates');
     if (local) {
         return local
@@ -164,20 +170,24 @@ export async function getBiggestUpdates(start, end, limit, { minMinutes = 0, ids
 export async function getRatingSeries(ids, from) {
     const wanted = [...new Set(ids.map(Number).filter(Number.isInteger))];
     if (!wanted.length) return {};
-    const local = await readLocalTable('game_updates');
-    const rows = local
-        ? local.filter((row) => wanted.includes(Number(row.nba_id)) && row.date >= from)
-        : await missingAsNull(() =>
-              readPages(() =>
-                  supabase
-                      .from('game_updates')
-                      .select('nba_id, date, dpm_before, dpm_after')
-                      .in('nba_id', wanted)
-                      .gte('date', from)
-                      .order('nba_id')
-                      .order('date')
-              )
-          );
+    const wantedSet = new Set(wanted);
+    const release = staticRelease();
+    const local = release ? null : await readLocalTable('game_updates');
+    const rows = release
+        ? (await release.shared('daily')).gameUpdates.filter((row) => wantedSet.has(Number(row.nba_id)) && row.date >= from)
+        : local
+          ? local.filter((row) => wantedSet.has(Number(row.nba_id)) && row.date >= from)
+          : await missingAsNull(() =>
+                readPages(() =>
+                    supabase
+                        .from('game_updates')
+                        .select('nba_id, date, dpm_before, dpm_after')
+                        .in('nba_id', wanted)
+                        .gte('date', from)
+                        .order('nba_id')
+                        .order('date')
+                )
+            );
     const series = {};
     const latest = new Map();
     for (const row of [...(rows ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -193,6 +203,13 @@ export async function getRatingSeries(ids, from) {
 
 /** Seasons in `season` that rank among the best `maxRank` for their age, rarest first. */
 export async function getAgeRecords(season, { maxRank = 5, minCount = 25, limit = 5 } = {}) {
+    const release = staticRelease();
+    if (release && maxRank === 5 && minCount === 25 && limit === 5) {
+        const ageRecords = (await release.shared('daily')).ageRecords;
+        if (ageRecords && Number(ageRecords.season) === Number(season)) {
+            return ageRecords.rows;
+        }
+    }
     const local = await readLocalTable('player_seasons');
     if (local) {
         return local
@@ -274,8 +291,15 @@ export async function getCareerGames(nbaIds) {
  */
 export async function getSeasonGames(season) {
     const wanted = Number(season);
-    const local = await readLocalTable('player_seasons');
     const byId = (rows) => new Map(rows.map((row) => [Number(row.nba_id), Number(row.games) || 0]));
+    const release = staticRelease();
+    if (release) {
+        const seasonGames = (await release.shared('daily')).seasonGames;
+        if (seasonGames && Number(seasonGames.season) === wanted) {
+            return byId(seasonGames.rows);
+        }
+    }
+    const local = await readLocalTable('player_seasons');
     if (local) return byId(local.filter((row) => Number(row.season) === wanted));
     return missingAsNull(async () =>
         byId(
@@ -299,6 +323,10 @@ let totalsMemo = null;
  * kept for a few hours; null until the table is published.
  */
 export async function getModelTotals(now = Date.now()) {
+    const release = staticRelease();
+    if (release && Object.hasOwn(release.index.shared ?? {}, 'about')) {
+        return (await release.shared('about')).totals;
+    }
     if (totalsMemo && now - totalsMemo.at < TOTALS_MS) return totalsMemo.value;
     const local = await readLocalTable('player_seasons');
     const totalsOf = (rows) => {
@@ -351,7 +379,7 @@ export async function getPlayerSeasons(nbaId) {
     const release = staticRelease();
     if (release) {
         const panel = await release.panel(nbaId);
-        if (panel) return panel.seasons;
+        return panel ? panel.seasons : [];
     }
     const local = await readLocalTable('player_seasons');
     if (local) {
