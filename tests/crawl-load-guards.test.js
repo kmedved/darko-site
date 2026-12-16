@@ -9,6 +9,7 @@ import { LEADERBOARD_STATE_PARAMS, leaderboardSearchParams } from '../src/lib/ut
 import { MCP_CACHED_SOURCES, withCachedReads } from '../src/lib/server/mcp/cachedSources.js';
 import { createPlayerNameLookup } from '../src/lib/server/playerNameCache.js';
 import { handle, handleError } from '../src/hooks.server.js';
+import { setStaticRelease } from '../src/lib/server/release/source.js';
 import { PARTIAL_EDGE_CACHE, partialFallback } from '../src/lib/server/edgeCacheGuard.js';
 import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '../src/lib/utils/settleWithConcurrency.js';
 import { readdirSync } from 'node:fs';
@@ -251,6 +252,93 @@ test('tracking parameters keep their existing temporary redirect, combined with 
     const both = await handle({ event: hookEvent('/player/2544?utm_source=x&junk=1'), resolve });
     assert.equal(both.status, 301);
     assert.equal(both.headers.get('location'), '/player/2544');
+});
+
+test('?asof= and ?season= are bounded to valid Time Machine dates before hitting route loads (#1175)', async () => {
+    const calendar = [
+        { season: 2016, first_game: '2015-10-27', regular_season_end: '2016-04-13', last_game: '2016-06-19' },
+        { season: 2017, first_game: '2016-10-25', regular_season_end: '2017-04-12', last_game: '2017-06-12' },
+        { season: 2027, first_game: '2026-10-20', regular_season_end: '2026-12-15', last_game: '2026-12-15' }
+    ];
+    const opts = { calendar, maxAsOfDate: '2026-12-15' };
+    // Valid in-season dates pass through unchanged.
+    assert.equal(allowlistedUrl(site('/?asof=2016-06-19'), opts), null);
+    assert.equal(allowlistedUrl(site('/daily?asof=2026-12-15'), opts), null);
+    assert.equal(allowlistedUrl(site('/lab?trade=abc&to=BOS&asof=2016-06-19'), opts), null);
+    assert.equal(allowlistedUrl(site('/?season=2016'), opts), null);
+    // Out-of-range, ancient, future, and post-cutoff ?asof= drop cleanly.
+    for (const [from, to] of [
+        ['/?asof=1990-01-01', '/'],
+        ['/?asof=2030-01-01', '/'],
+        ['/?asof=2026-12-16', '/'],
+        ['/daily?asof=2015-10-26', '/daily'],
+        ['/lab?trade=abc&asof=2099-05-01', '/lab?trade=abc'],
+        ['/?season=1850', '/'],
+        ['/?season=2099', '/'],
+        // Offseason gap canonicalizes onto the previous season's last_game.
+        ['/?asof=2016-08-15', '/?asof=2016-06-19'],
+        ['/projections?asof=2016-10-10&scoring=categories', '/projections?asof=2016-06-19&scoring=categories'],
+        ['/lab?trade=abc&asof=2016-08-15', '/lab?trade=abc&asof=2016-06-19']
+    ]) {
+        const next = allowlistedUrl(site(from), opts);
+        assert.ok(next, from);
+        assert.equal(`${next.pathname}${next.search}`, to, from);
+    }
+
+    // Through handle() with a static release installed, out-of-range and offseason ?asof= redirect
+    // with 301 before resolve() ever runs.
+    let rendered = 0;
+    const resolve = async () => {
+        rendered += 1;
+        return new Response('ok');
+    };
+    setStaticRelease({
+        index: { releaseId: 'r1', cutoffGameDate: '2026-12-15', client: 'client.12345678.json', shared: { timeline: 'timeline.12345678.json' } },
+        shared: async (name) => (name === 'timeline' ? { calendar } : null)
+    });
+    try {
+        const future = await handle({ event: hookEvent('/?asof=2026-12-16'), resolve });
+        assert.equal(future.status, 301);
+        assert.equal(future.headers.get('location'), '/');
+        const offseason = await handle({ event: hookEvent('/?asof=2016-08-15'), resolve });
+        assert.equal(offseason.status, 301);
+        assert.equal(offseason.headers.get('location'), '/?asof=2016-06-19');
+        const valid = await handle({ event: hookEvent('/?asof=2016-06-19'), resolve });
+        assert.equal(valid.status, 200);
+        assert.equal(rendered, 1);
+
+        // Client-side navigation (__data.json / isDataRequest) carrying an out-of-range or
+        // offseason ?asof= redirects identically instead of reaching loaders (#1175).
+        const dataFutureLab = await handle({
+            event: hookEvent('/lab?trade=abc&asof=2026-12-16', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataFutureLab.status, 301);
+        assert.equal(dataFutureLab.headers.get('location'), '/lab?trade=abc');
+
+        const dataFutureFantasy = await handle({
+            event: hookEvent('/projections?asof=2026-12-16', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataFutureFantasy.status, 301);
+        assert.equal(dataFutureFantasy.headers.get('location'), '/projections');
+
+        const dataOffseasonFantasy = await handle({
+            event: hookEvent('/projections?asof=2016-08-15&scoring=categories', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataOffseasonFantasy.status, 301);
+        assert.equal(dataOffseasonFantasy.headers.get('location'), '/projections?asof=2016-06-19&scoring=categories');
+
+        const dataValid = await handle({
+            event: hookEvent('/lab?asof=2016-06-19', { isDataRequest: true }),
+            resolve
+        });
+        assert.equal(dataValid.status, 200);
+        assert.equal(rendered, 2);
+    } finally {
+        setStaticRelease(null);
+    }
 });
 
 test('the leaderboard keeps its season, Time Machine date and every filter it writes', () => {

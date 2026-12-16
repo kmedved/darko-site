@@ -1,6 +1,6 @@
 import { CHART_QUERY_KEYS } from '../utils/careerChartSpec.js';
 import { DISPLAY_VIEW_QUERY_KEY, LEGACY_DISPLAY_VIEW_QUERY_KEY, isDisplayView } from '../displayMode.js';
-import { AS_OF_PARAM } from '../utils/timeMachine.js';
+import { AS_OF_PARAM, canonicalAsOfDate, isDateAwarePath } from '../utils/timeMachine.js';
 import { COLUMN_SETS } from '../utils/leaderboardColumns.js';
 import { LEADERBOARD_RANGE_PARAMS, LEADERBOARD_STATE_PARAMS, MAX_QUERY_LENGTH } from '../utils/leaderboardState.js';
 import { AGE_GROUPS, POSITION_GROUPS } from '../utils/leaderboardViews.js';
@@ -12,20 +12,24 @@ import { VALID_LINEUP_SIZES } from './lineupRatings.js';
 // set of database reads. On these routes anything not listed is dropped with one cached
 // redirect. A feature that adds a parameter to one of these routes must add it here.
 
-const isCalendarDate = (value) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const parsed = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-};
+const FIRST_SEASON = 1997;
 const anyValue = () => true;
 const oneOf = (values) => (value) => values.includes(value);
-const seasonYear = (value) => /^\d{4}$/.test(value);
+const seasonYear = (value, options = {}) => {
+    if (!/^\d{4}$/.test(value)) return false;
+    const year = Number(value);
+    const seasons = options.calendar?.map((row) => Number(row?.season)).filter(Number.isInteger);
+    if (seasons?.length) return seasons.includes(year);
+    const upper = options.maxAsOfDate ? Number(options.maxAsOfDate.slice(0, 4)) + 1 : new Date().getUTCFullYear() + 1;
+    return year >= FIRST_SEASON && year <= upper;
+};
 const finiteNumber = (value) => value.trim() !== '' && Number.isFinite(Number(value));
 
 // Every page keeps the Time Machine date (carried across navigation by +layout.svelte) and the
-// display-view preview (?display=, legacy ?view=).
+// display-view preview (?display=, legacy ?view=). Valid ?asof= dates are bounded to DARKO's
+// history and canonicalized against the season calendar when available (#1175).
 const PAGE_PARAMS = {
-    [AS_OF_PARAM]: isCalendarDate,
+    [AS_OF_PARAM]: (value, options) => canonicalAsOfDate(value, { calendar: options.calendar, maxDate: options.maxAsOfDate }),
     [DISPLAY_VIEW_QUERY_KEY]: isDisplayView,
     [LEGACY_DISPLAY_VIEW_QUERY_KEY]: isDisplayView
 };
@@ -76,7 +80,7 @@ const RULES = [
         pattern: /^\/wowy\/?$/,
         params: {
             ...PAGE_PARAMS,
-            season: (value) => seasonYear(value.trim()) || value.trim() === 'current',
+            season: (value) => /^\d{4}$/.test(value.trim()) || value.trim() === 'current',
             [LEGACY_DISPLAY_VIEW_QUERY_KEY]: (value) => value === 'current' || isDisplayView(value),
             team: (value) => value.trim().length > 0 && value.trim().length <= 60,
             rating: oneOf(['adjusted', 'average'])
@@ -128,29 +132,67 @@ function decodeKey(segment) {
 }
 
 /**
- * The URL with only its route's allowed parameters, or null when nothing would change (or the
- * route has no rule). Kept parameters stay byte-for-byte as sent; the first of a repeated
- * parameter is the one the page reads, so later copies are dropped.
+ * Canonicalize only `?asof=` on a URL (leaving every other query parameter untouched), or null
+ * when nothing would change. Used for SvelteKit client-navigation data requests so out-of-range
+ * and offseason dates redirect identically to direct document requests (#1175).
  */
-export function allowlistedUrl(url) {
-    const rule = RULES.find(({ pattern }) => pattern.test(url.pathname));
-    if (!rule || !url.search) return null;
+export function canonicalizeAsOfUrl(url, options = {}) {
+    if (!url.search || !url.searchParams.has(AS_OF_PARAM)) return null;
+    return canonicalizeSegments(url, { [AS_OF_PARAM]: PAGE_PARAMS[AS_OF_PARAM] }, options, { keepUnknown: true });
+}
 
+/**
+ * The URL with only its route's allowed parameters (and any out-of-range or offseason ?asof=
+ * dropped or canonicalized, #1175), or null when nothing would change. Kept parameters stay
+ * byte-for-byte as sent unless canonicalized; the first of a repeated parameter is the one the
+ * page reads, so later copies are dropped.
+ */
+export function allowlistedUrl(url, options = {}) {
+    const rule = RULES.find(({ pattern }) => pattern.test(url.pathname));
+    if (!url.search) return null;
+    if (!rule) {
+        // Date-aware routes without a full parameter rule (/lab, /rewind) still bound ?asof= so
+        // arbitrary dates cannot reach getPlayersAsOf on Supabase (#1175).
+        if (!isDateAwarePath(url.pathname) || !url.searchParams.has(AS_OF_PARAM)) return null;
+        return canonicalizeSegments(url, { [AS_OF_PARAM]: PAGE_PARAMS[AS_OF_PARAM] }, options, { keepUnknown: true });
+    }
+    return canonicalizeSegments(url, rule.params, options, { keepUnknown: false });
+}
+
+function canonicalizeSegments(url, params, options, { keepUnknown }) {
     const kept = [];
     const seen = new Set();
-    let dropped = false;
+    let changed = false;
     for (const segment of url.search.slice(1).split('&')) {
         const key = segment ? decodeKey(segment) : '';
-        const accepts = Object.hasOwn(rule.params, key) ? rule.params[key] : null;
-        const value = accepts ? new URLSearchParams(segment).get(key) : null;
-        if (!accepts || seen.has(key) || !accepts(value ?? '')) {
-            dropped = true;
+        const accepts = Object.hasOwn(params, key) ? params[key] : null;
+        if (!accepts) {
+            if (keepUnknown) {
+                kept.push(segment);
+            } else {
+                changed = true;
+            }
+            continue;
+        }
+        if (seen.has(key)) {
+            changed = true;
+            continue;
+        }
+        const value = new URLSearchParams(segment).get(key) ?? '';
+        const verdict = accepts(value, options);
+        if (!verdict) {
+            changed = true;
             continue;
         }
         seen.add(key);
-        kept.push(segment);
+        if (typeof verdict === 'string' && verdict !== value) {
+            changed = true;
+            kept.push(`${encodeURIComponent(key)}=${encodeURIComponent(verdict)}`);
+        } else {
+            kept.push(segment);
+        }
     }
-    if (!dropped) return null;
+    if (!changed) return null;
 
     const next = new URL(url.href);
     next.search = kept.length > 0 ? `?${kept.join('&')}` : '';

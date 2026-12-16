@@ -210,7 +210,7 @@ test('the page, the menu, Ask DARKO and the Time Machine all lead to The Daily',
     assert.ok(isDateAwarePath('/daily'));
 
     const load = await read('src/routes/daily/+page.server.js');
-    assert.match(load, /return asOfDate \? rewound\(asOfDate\) : latest\(\);/);
+    assert.match(load, /return asOfDate \? rewound\(asOfDate, url\) : latest\(\);/);
     // Single-game updates come from games of 10+ minutes.
     assert.equal(UPDATE_MIN_MINUTES, 10);
     assert.match(load, /getBiggestUpdates\(starts\[key\], end, UPDATES_SHOWN, \{ minMinutes: UPDATE_MIN_MINUTES \}\)/);

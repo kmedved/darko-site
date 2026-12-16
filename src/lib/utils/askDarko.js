@@ -9,7 +9,7 @@
 
 import { getPositionCategory } from './positionCategories.js';
 import { NBA_TEAMS } from './teamAbbreviations.js';
-import { formatAsOfDate, HISTORY_START, parseAsOfDate, seasonLabelFromEndYear } from './timeMachine.js';
+import { canonicalAsOfDate, formatAsOfDate, HISTORY_START, parseAsOfDate, seasonLabelFromEndYear } from './timeMachine.js';
 import { formatSigned } from './seismograph.js';
 import { dailyListed } from './daily.js';
 import { isRotationPlayer } from './leaderboardViews.js';
@@ -316,21 +316,35 @@ export function parseAskDate(text, { calendar = [], today = new Date().toISOStri
 	if (/^(today|now|latest|present)$/.test(value)) return { today: true };
 	let match;
 	if ((match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/))) {
-		const date = parseAsOfDate(value);
-		return date && date <= today ? { date, season: seasonOf(date, calendar) } : null;
+		const date = parseAsOfDate(value, today);
+		return resolveAskCalendarDate(date, calendar);
 	}
 	if ((match = value.match(/^(\d{4})-(\d{2})$/))) {
 		const start = Number(match[1]);
 		const tail = Number(match[2]);
 		if (tail === (start + 1) % 100) return seasonDate(start + 1, calendar, today);
 		if (tail >= 1 && tail <= 12) {
-			const date = parseAsOfDate(`${match[1]}-${match[2]}-01`) ?? (value >= HISTORY_START.slice(0, 7) ? HISTORY_START : null);
-			return date && date <= today ? { date, season: seasonOf(date, calendar) } : null;
+			const date = parseAsOfDate(`${match[1]}-${match[2]}-01`, today) ?? (value >= HISTORY_START.slice(0, 7) ? HISTORY_START : null);
+			return resolveAskCalendarDate(date, calendar);
 		}
 		return null;
 	}
 	if ((match = value.match(/^(\d{4})$/))) return seasonDate(Number(match[1]), calendar, today);
 	return null;
+}
+
+function resolveAskCalendarDate(date, calendar) {
+	if (!date) return null;
+	const seasons = (calendar ?? []).filter((entry) => typeof entry?.first_game === 'string' && typeof entry?.last_game === 'string');
+	if (!seasons.length) return { date, season: null };
+	let latestLastGame = '';
+	for (const entry of seasons) {
+		if (entry.last_game > latestLastGame) latestLastGame = entry.last_game;
+	}
+	// A date past the latest published game (e.g. today before tonight's games finish) means today.
+	if (latestLastGame && date > latestLastGame) return { today: true };
+	const canonical = canonicalAsOfDate(date, { calendar: seasons });
+	return canonical ? { date: canonical, season: seasonOf(canonical, seasons) } : null;
 }
 
 function seasonDate(season, calendar, today) {
