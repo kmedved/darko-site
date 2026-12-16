@@ -33,7 +33,17 @@ function fetchJson(name) {
 const DECODERS = {
     'active-players': (raw) => unpackRows(raw),
     'search-index': (raw) => ({ players: unpackRows(raw.players), snapshots: unpackRows(raw.snapshots), wowyPlayers: unpackRows(raw.wowyPlayers) }),
-    daily: (raw) => ({ ratingsThrough: raw.ratingsThrough, gameUpdates: unpackRows(raw.gameUpdates), ratingMoves: unpackRows(raw.ratingMoves) }),
+    daily: (raw) => ({
+        ratingsThrough: raw.ratingsThrough,
+        gameUpdates: unpackRows(raw.gameUpdates),
+        ratingMoves: unpackRows(raw.ratingMoves),
+        seasonGames: raw.seasonGames ? { season: raw.seasonGames.season, rows: unpackRows(raw.seasonGames.rows) } : null,
+        ageRecords: raw.ageRecords ? { season: raw.ageRecords.season, rows: unpackRows(raw.ageRecords.rows) } : null
+    }),
+    about: (raw) => ({
+        totals: raw.totals ?? null,
+        rookies: raw.rookies ? { year: raw.rookies.year, players: unpackRows(raw.rookies.players) } : null
+    }),
     standings: (raw) => ({ playedSeason: raw.playedSeason, east: unpackRows(raw.east), west: unpackRows(raw.west), winDistribution: unpackRows(raw.winDistribution) }),
     teams: (raw) => raw,
     lineups: (raw) => ({ computedOn: raw.computedOn, sizes: Object.fromEntries(Object.entries(raw.sizes).map(([size, packed]) => [size, unpackRows(packed)])) }),

@@ -109,8 +109,8 @@ async function latest() {
         }
     }
     const season = seasonFromStart(seasonStart);
-    // Sparklines and age records still come from the database (they aren't in the static release),
-    // so the page renders without them, briefly cached, when it can't answer.
+    // Sparklines and age records read the static release when present, falling back to the database
+    // on older releases; if either fails, the page renders without them, briefly cached.
     const [series, records] = await Promise.all([
         getRatingSeries([...shown], seasonStart).catch(partialFallback({})),
         getAgeRecords(season).catch(partialFallback(null))

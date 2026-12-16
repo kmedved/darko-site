@@ -1895,6 +1895,11 @@ export async function getWowySeasonAdjustedPublication() {
 export async function getRookieStarts(draftYear) {
     const year = Number(draftYear);
     if (!Number.isInteger(year) || year < 1996 || year > 2100) return [];
+    const release = staticRelease();
+    if (release && Object.hasOwn(release.index.shared ?? {}, 'about')) {
+        const rookies = (await release.shared('about')).rookies;
+        if (rookies && Number(rookies.year) === year) return rookies.players;
+    }
     return runCached(cacheKey('rookieStarts', year), CACHE_MS.rookieStarts, async () => {
         const columns = 'nba_id, player_name, draft_slot, draft_year, height, rookie_season';
         const [drafted, undrafted] = await Promise.all([
@@ -1965,6 +1970,7 @@ export async function getRookieDebuts(draftYear) {
 }
 
 const SEASON_ROW_COLUMNS = 'nba_id, date, season, team_name, tm_id, opp_id, dpm, o_dpm, d_dpm, seconds_played, future_game';
+const SEASON_ROW_KEYS = SEASON_ROW_COLUMNS.split(',').map((column) => column.trim());
 
 /**
  * One season of a player's rows, oldest first, with what the Seismograph needs (the About
@@ -1974,6 +1980,15 @@ export async function getPlayerSeasonRows(nbaId, season) {
     const id = Number(nbaId);
     const year = Number(season);
     if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(year)) return [];
+    const release = staticRelease();
+    if (release) {
+        const career = await release.career(id);
+        if (!career) return [];
+        return career.profile
+            .filter((row) => Number(row.season) === year)
+            .slice(0, 400)
+            .map((row) => Object.fromEntries(SEASON_ROW_KEYS.map((key) => [key, row[key] ?? null])));
+    }
     return runCached(cacheKey('seasonRows', `${id}:${year}`), CACHE_MS.seasonRows, async () => {
         const read = (columns) =>
             supabase
