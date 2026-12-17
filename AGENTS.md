@@ -105,3 +105,8 @@ You have access to:
 - **Svelte MCP**: Use to look up Svelte 5 runes, SvelteKit APIs, routing, load functions
 - **Supabase MCP**: Use to inspect the database schema, list tables, check migrations
 - **Vercel MCP**: Use to check deployment logs and look up Vercel docs
+
+## CI and Reviews
+
+- **Skip CI (owner, 2026-12-17).** Never request, rerun, watch or wait for CI or Vercel checks, and never treat a check result as a merge gate. `site-health.yml` is production monitoring and stays.
+- **At most one independent review,** and only for production data writes, money, credentials or deployment-config changes (a routine auto-deploy alone doesn't count), or when the owner asks. Findings are advisory; only a demonstrated material defect gets a recheck.
