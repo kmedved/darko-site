@@ -478,13 +478,13 @@
 						{#if state.salary.known > 0}
 							<span>
 								{#if state.salary.known === state.salary.players}
-									Salary <b>{money(state.salary.payroll)}</b>
+									Rotation salary <b>{money(state.salary.payroll)}</b>
 									{#if state.baseSalary.known === state.baseSalary.players && Math.abs(state.salary.payroll - state.baseSalary.payroll) >= 50_000}
 										<span class="lab-muted">({money(state.salary.payroll - state.baseSalary.payroll, true)})</span>
 									{/if}
 								{:else}
-									Known salary <b>{money(state.salary.payroll)}</b>
-									<span class="lab-muted">({state.salary.known} of {state.salary.players} players)</span>
+									Known rotation salary <b>{money(state.salary.payroll)}</b>
+									<span class="lab-muted">({state.salary.known} of {state.salary.players} rotation players)</span>
 								{/if}
 							</span>
 						{/if}
