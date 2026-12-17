@@ -3,6 +3,7 @@ import { env } from '$env/dynamic/private';
 
 import { unpackRows } from '$lib/utils/columnar.js';
 import { unpackCareer } from '$lib/utils/staticReleaseFormat.js';
+import { prepareStaticWowyAdjustedLeaderboard } from '../wowyStatic.js';
 import { probeRelease, readReleaseJson } from './fetchFile.js';
 import { remember } from './remember.js';
 
@@ -15,8 +16,10 @@ export const RELEASE_INDEX = Object.values(generated)[0] ?? null;
 // Everything is immutable (content-hashed names), so shared files and panels stay cached for the
 // life of the instance; careers, the large ones, are kept for the most recent few.
 const MAX_CAREERS = 48;
+const MAX_WOWY_HISTORIES = 64;
 const permanent = new Map();
 const careers = new Map();
+const wowyHistories = new Map();
 
 // Through SvelteKit's fetch, with this request's deployment-protection credentials, pinned to this
 // deployment (fetchFile.js).
@@ -51,6 +54,14 @@ const DECODERS = {
     longevity: (raw) => unpackRows(raw)
 };
 
+const WOWY_DECODERS = {
+    'search-index': (raw) => raw,
+    publication: (raw) => raw,
+    'latest-players': (raw) => unpackRows(raw),
+    'player-dim': (raw) => new Map(unpackRows(raw).map((row) => [Number(row.nba_id), row])),
+    leaderboard: (raw) => prepareStaticWowyAdjustedLeaderboard(unpackRows(raw.adjusted), raw.heights)
+};
+
 function createProvider(index) {
     return {
         index,
@@ -59,6 +70,24 @@ function createProvider(index) {
             const file = index.shared[name];
             if (!file) return Promise.reject(new Error(`The static release has no ${name} dataset`));
             return remember(permanent, file, () => fetchJson(file).then(DECODERS[name] ?? ((raw) => raw)));
+        },
+        /** Whether this deployment carries a static WOWY slice (and optionally a named shared file). */
+        wowyHas(name = null) {
+            if (!index.wowy) return false;
+            return name === null ? true : Object.hasOwn(index.wowy.shared ?? {}, name);
+        },
+        /** A shared WOWY dataset, decoded: 'search-index', 'publication', 'latest-players', 'player-dim', 'leaderboard'. */
+        wowyShared(name) {
+            const file = index.wowy?.shared?.[name];
+            if (!file) return Promise.reject(new Error(`The static WOWY release has no ${name} dataset`));
+            return remember(permanent, file, () => fetchJson(file).then(WOWY_DECODERS[name] ?? ((raw) => raw)));
+        },
+        /** One player's unpacked WOWY career rows (chronological), or [] when absent from the release. */
+        async wowyHistory(nbaId) {
+            if (!index.wowy) return null;
+            const file = index.wowy.players?.[String(nbaId)];
+            if (!file) return [];
+            return remember(wowyHistories, file, () => fetchJson(file).then(unpackRows), MAX_WOWY_HISTORIES);
         },
         /** A player's panel (profile snapshot, comps, seasons, rank, percentiles, Compare snapshot), or null. */
         async panel(nbaId) {

@@ -9,7 +9,7 @@ import { packRows } from '../src/lib/utils/columnar.js';
 import { compactValue, unpackCareer, unpackHistory, unpackView } from '../src/lib/utils/staticReleaseFormat.js';
 import { createReleaseSearch } from '../src/lib/utils/staticReleaseSearch.js';
 import { signGet } from '../scripts/static-release/sigv4.mjs';
-import { loadRelease, releaseSource, serverIndex } from '../scripts/static-release/materialize.mjs';
+import { loadRelease, loadWowyRelease, releaseSource, serverIndex, wowyReleaseSource } from '../scripts/static-release/materialize.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
@@ -369,4 +369,152 @@ test('Home, Daily, About and player-season readers use the static release first 
     assert.match(releaseIndex, /seasonGames:\s*raw\.seasonGames/);
     assert.match(releaseIndex, /ageRecords:\s*raw\.ageRecords/);
     assert.match(releaseIndex, /about:\s*\(raw\)\s*=>/);
+});
+
+function writeWowyRelease(dir, { corrupt = false, mutate = null, summaries = false, badSummary = null } = {}) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const files = {};
+    const emit = (stem, value) => {
+        const body = JSON.stringify(value);
+        const file = `${stem}.${sha256(body).slice(0, 8)}.json`;
+        files[file] = body;
+        return file;
+    };
+    const h2544 = emit('wowy/h/2544', packRows([{
+        nba_id: 2544, player_name: 'LeBron James', date: '2026-12-16', season: 2027,
+        career_game_num: 1, age: 41.9, wowy_rapm: 3.1, wowy_orapm: 2.2, wowy_drapm: 0.9,
+        league: 'NBA', cross_league_level_identified: true
+    }]));
+    const hNeg = emit('wowy/h/-77', packRows([{
+        nba_id: -77, player_name: 'Old Timer', date: '1969-10-20', season: 1970,
+        career_game_num: 1, age: 25.0, wowy_rapm: 1.5, wowy_orapm: 1.0, wowy_drapm: 0.5,
+        league: 'ABA', cross_league_level_identified: false
+    }]));
+    const shared = {
+        'search-index': emit('wowy/search-index', [
+            { nba_id: -77, player_name: 'Old Timer' },
+            { nba_id: 2544, player_name: 'LeBron James' }
+        ])
+    };
+    if (summaries) {
+        shared.publication = emit('wowy/publication', badSummary === 'publication'
+            ? { publication: null, adjustedPublication: null, seasons: 'bad' }
+            : {
+                publication: { publication_id: 'rolling_20261217', data_through: '2026-12-16', season_from: 1957, season_through: 2027, season_adjusted_from: 1978 },
+                adjustedPublication: { publication_id: 'adj_20261217', season_from: 1978, season_through: 2026, data_through: '2026-06-20' },
+                seasons: [2027, 2026, 2025]
+            });
+        shared['latest-players'] = emit('wowy/latest-players', badSummary === 'latest-players'
+            ? { keys: ['nba_id'], values: [] }
+            : packRows([{ nba_id: 2544, player_name: 'LeBron James', date: '2026-12-16', career_game_num: 1, wowy_rapm: 3.1, wowy_orapm: 2.2, wowy_drapm: 0.9, exposure: 1000 }]));
+        shared['player-dim'] = emit('wowy/player-dim', badSummary === 'player-dim'
+            ? { keys: ['nba_id'], values: [[]] }
+            : packRows([{ nba_id: 2544, player_name: 'LeBron James', current_team: 'Los Angeles Lakers', position: 'F', height: 81, rookie_season: 2004 }]));
+        shared.leaderboard = emit('wowy/leaderboard', badSummary === 'leaderboard'
+            ? { adjusted: packRows([]), heights: 'bad' }
+            : {
+                adjusted: packRows([{
+                    leaderboard_rank: 1, season: 2026, nba_id: 2544, player_name: 'LeBron James',
+                    team_code: 'LAL', team_name: 'Los Angeles Lakers', team_codes: ['LAL'], team_names: ['Los Angeles Lakers'],
+                    filter_position: 'F', height_inches: 81, wowy_rapm: 4.5, wowy_orapm: 3.1, wowy_drapm: 1.4,
+                    exposure: 4000, first_date: '2025-10-21', last_date: '2026-04-12', season_games: 70,
+                    playoff_games: 5, playoff_possessions: 300, minutes: 2450, bpm: 6.2,
+                    method_version: 'v1', application_model: 'm1'
+                }]),
+                heights: [75, 81]
+            });
+    }
+    const manifest = {
+        formatVersion: 1, releaseId: 'rolling_20261217-20261217T135800000000Z', cutoffGameDate: '2026-12-16',
+        generation: '2026-12-17T13:58:00.000000+00:00',
+        manifest: 'wowy/releases/rolling_20261217-20261217T135800000000Z/manifest.json',
+        counts: { players: 2, rows: 2, bytes: 0 },
+        shared,
+        files: {}
+    };
+    for (const [file, body] of Object.entries(files)) {
+        mkdirSync(join(dir, file, '..'), { recursive: true });
+        writeFileSync(join(dir, file), corrupt && file === h2544 ? body + ' ' : body);
+        manifest.files[file] = { sha256: sha256(body), bytes: Buffer.byteLength(body), rows: 1 };
+    }
+    mutate?.(manifest, { h2544, hNeg });
+    const manifestBody = JSON.stringify(manifest);
+    mkdirSync(join(dir, 'wowy'), { recursive: true });
+    writeFileSync(join(dir, 'wowy/manifest.json'), manifestBody);
+    writeFileSync(join(dir, 'wowy/latest.json'), JSON.stringify({
+        formatVersion: 1, releaseId: manifest.releaseId, cutoffGameDate: manifest.cutoffGameDate,
+        generation: manifest.generation, manifest: manifest.manifest,
+        manifestSha256: sha256(manifestBody), ...(mutate?.pointer ?? {})
+    }));
+    return manifest;
+}
+
+const wowyDirReader = (dir) => ({
+    read: async (key, { manifest = false, optional = false } = {}) => {
+        const target = join(dir, manifest ? 'wowy/manifest.json' : key);
+        try {
+            return readFileSync(target);
+        } catch (error) {
+            if (optional && error?.code === 'ENOENT') return null;
+            throw error;
+        }
+    }
+});
+
+test('the build verifies optional WOWY releases (both pre-#1177 and full #1177 summaries)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-wowy-release-'));
+    try {
+        // Missing wowy/latest.json returns null when optional.
+        assert.equal(await loadWowyRelease(wowyDirReader(dir), { optional: true }), null);
+
+        // Pre-#1177 WOWY release (wowy/h + wowy/search-index only).
+        writeWowyRelease(dir, { summaries: false });
+        const minimal = await loadWowyRelease(wowyDirReader(dir), { optional: false });
+        assert.equal(Object.keys(minimal.players).length, 2);
+        assert.ok(minimal.players['-77'].startsWith('wowy/h/-77.'));
+
+        // Full #1177 WOWY release with all four summary files.
+        writeWowyRelease(dir, { summaries: true });
+        const full = await loadWowyRelease(wowyDirReader(dir), { optional: false });
+        assert.ok(full.manifest.shared.publication);
+        assert.ok(full.manifest.shared['latest-players']);
+        assert.ok(full.manifest.shared['player-dim']);
+        assert.ok(full.manifest.shared.leaderboard);
+
+        // Corrupt checksum fails build.
+        writeWowyRelease(dir, { corrupt: true });
+        await assert.rejects(loadWowyRelease(wowyDirReader(dir), { optional: false }), /failed its checksum: wowy\/h\/2544/);
+
+        // Unsafe manifest key traversal fails build.
+        const badPointer = () => {};
+        badPointer.pointer = { manifest: 'wowy/releases/../secret/manifest.json' };
+        writeWowyRelease(dir, { mutate: badPointer });
+        await assert.rejects(loadWowyRelease(wowyDirReader(dir), { optional: false }), /Unsafe WOWY release manifest key/);
+
+        // Malformed optional summaries fail at build time.
+        for (const badSummary of ['publication', 'latest-players', 'player-dim', 'leaderboard']) {
+            writeWowyRelease(dir, { summaries: true, badSummary });
+            await assert.rejects(loadWowyRelease(wowyDirReader(dir), { optional: false }), /doesn't have the shape/, badSummary);
+        }
+
+        // wowyReleaseSource respects explicit dir vs optional inheritance.
+        assert.equal(wowyReleaseSource({}, null), null);
+        assert.deepEqual(wowyReleaseSource({ DARKO_STATIC_WOWY_RELEASE_DIR: '/tmp/w' }, null), { kind: 'dir', dir: '/tmp/w', optional: false });
+        assert.deepEqual(wowyReleaseSource({}, { kind: 'dir', dir: '/tmp/d' }), { kind: 'dir', dir: '/tmp/d', optional: true });
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('WOWY readers use the static WOWY release first (#1177)', () => {
+    const supabase = read('src/lib/server/supabase.js');
+    for (const fn of ['getActiveWowyPlayers', 'getWowyAllTimeFilterOptions', 'getWowyLeaderboardSeasons', 'getWowyAdjustedSeasonPlayers', 'getWowyPlayerHistory', 'getWowyPublication', 'getWowySeasonAdjustedPublication', 'getWowyPlayersIndex']) {
+        assert.match(supabase, new RegExp(`export async function ${fn}\\([\\s\\S]*?const release = staticRelease\\(\\);`), fn);
+    }
+    assert.match(supabase, /async function fetchWowyAllTimePage\([\s\S]*?const release = staticRelease\(\);/);
+    const releaseIndex = read('src/lib/server/release/index.js');
+    assert.match(releaseIndex, /wowyHas\(/);
+    assert.match(releaseIndex, /wowyShared\(/);
+    assert.match(releaseIndex, /wowyHistory\(/);
 });

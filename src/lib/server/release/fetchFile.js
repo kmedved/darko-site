@@ -6,8 +6,8 @@
 // and accepts only a 200 JSON response that parses to a non-empty dataset. Plain module (no $app
 // imports), so it is tested directly.
 
-/** Release file names: content-addressed, relative, one optional directory; nothing else is read. */
-export const SAFE_RELEASE_FILE = /^[a-z0-9-]+(\/[a-z0-9-]+)?\.[0-9a-f]{8}\.json$/;
+/** Release file names: content-addressed, relative, DPM or WOWY slice; nothing else is read. */
+export const SAFE_RELEASE_FILE = /^(?:[a-z0-9-]+(?:\/[a-z0-9-]+)?|wowy\/(?:[a-z0-9-]+|h\/-?\d+))\.[0-9a-f]{8}\.json$/;
 const VERCEL_COOKIE = /^(?:__Host-|__Secure-)?_vercel/i;
 // Skew Protection's cookie: the deployment the visitor's tab was opened on. Forwarded, it would send
 // this deployment's read to that one, where its content-hashed files need not exist (a 404).

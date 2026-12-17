@@ -3,6 +3,11 @@ import { markPartialRender, partialFallback } from './edgeCacheGuard.js';
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
 import { env } from '$env/dynamic/private';
 import { staticRelease } from './release/source.js';
+import {
+    buildStaticActiveWowyRows,
+    filterStaticWowyAdjustedSeasonPlayers,
+    queryStaticWowyAdjustedAllTimePage
+} from './wowyStatic.js';
 import { createReleaseSearch } from '$lib/utils/staticReleaseSearch.js';
 import { resolveSupabaseConfig } from '$lib/utils/supabaseConfig.js';
 import { teamId as nbaTeamId } from '$lib/utils/teamAbbreviations.js';
@@ -846,6 +851,18 @@ export function getActivePlayers(options = {}) {
  * snapshot; players without a played-game WOWY observation are not returned.
  */
 export async function getActiveWowyPlayers() {
+    const release = staticRelease();
+    if (release?.wowyHas?.('latest-players')) {
+        const [activePlayers, latestWowyRows, playerDimMap] = await Promise.all([
+            loadAllActivePlayers(),
+            release.wowyShared('latest-players'),
+            release.wowyHas('player-dim') ? release.wowyShared('player-dim') : Promise.resolve(null)
+        ]);
+        const rows = normalizeWowyLeaderboardRows(
+            buildStaticActiveWowyRows({ activePlayers, latestWowyRows, playerDimMap })
+        ).map((row) => mergeWithActiveWowyTeamFallback(row, null));
+        return sortByWowyRapmDesc(rows);
+    }
     const key = cacheKey('activeWowyPlayers', 'current');
     return runCached(key, CACHE_MS.activeWowyPlayers, async () => {
         const { data, error } = await supabase.rpc('get_active_wowy_player_ratings');
@@ -981,6 +998,11 @@ async function getWowyAllTimePageForMode(ratingMode, options = {}) {
 }
 
 async function fetchWowyAllTimePage(ratingMode, normalized) {
+    const release = staticRelease();
+    if (ratingMode === 'adjusted' && release?.wowyHas?.('leaderboard')) {
+        const prepared = await release.wowyShared('leaderboard');
+        return queryStaticWowyAdjustedAllTimePage(prepared, normalized);
+    }
     const cachePrefix =
         ratingMode === 'adjusted' ? 'wowyAdjustedAllTimePlayers' : 'wowyAllTimePlayers';
     const key = cacheKey(cachePrefix, JSON.stringify(normalized));
@@ -1090,6 +1112,11 @@ export function getWowyAdjustedAllTimePage(options = {}) {
  * team columns of each published player-season, once an hour.
  */
 export async function getWowyAllTimeFilterOptions(ratingMode = 'average') {
+    const release = staticRelease();
+    if (ratingMode === 'adjusted' && release?.wowyHas?.('leaderboard')) {
+        const prepared = await release.wowyShared('leaderboard');
+        return { teams: prepared.teams, heights: prepared.heights };
+    }
     const table = ratingMode === 'adjusted' ? 'wowy_season_adjusted_ratings' : 'wowy_season_player_averages';
     const key = cacheKey('wowyAllTimeFilterOptions', table);
     return runCached(key, CACHE_MS.wowyAllTimePlayers, async () => {
@@ -1121,6 +1148,13 @@ export async function getWowyAllTimeFilterOptions(ratingMode = 'average') {
  * so 2013 represents 2012-13.
  */
 export async function getWowyLeaderboardSeasons() {
+    const release = staticRelease();
+    if (release?.wowyHas?.('publication')) {
+        const pub = await release.wowyShared('publication');
+        if (Array.isArray(pub?.seasons) && pub.seasons.length > 0) {
+            return pub.seasons;
+        }
+    }
     const key = cacheKey('wowyLeaderboardSeasons', 'all');
     return runCached(key, CACHE_MS.wowyLeaderboardSeasons, async () => {
         const { data, error } = await supabase.rpc('get_wowy_leaderboard_seasons');
@@ -1141,6 +1175,11 @@ export async function getWowyAdjustedSeasonPlayers(season) {
     const seasonEndYear = Number.parseInt(season, 10);
     if (!Number.isInteger(seasonEndYear)) {
         throw new TypeError(`Invalid adjusted WOWY season end year: ${season}`);
+    }
+    const release = staticRelease();
+    if (release?.wowyHas?.('leaderboard')) {
+        const prepared = await release.wowyShared('leaderboard');
+        return filterStaticWowyAdjustedSeasonPlayers(prepared, seasonEndYear);
     }
 
     const key = cacheKey('wowyAdjustedSeasonPlayers', seasonEndYear);
@@ -1789,6 +1828,37 @@ export async function getWowyPlayerHistory(nbaId, options = {}) {
     const maxRows = Number.isInteger(options.maxRows) && options.maxRows > 0
         ? options.maxRows
         : MAX_WOWY_HISTORY_ROWS;
+    const release = staticRelease();
+    if (release?.wowyHas?.()) {
+        const allRows = await release.wowyHistory(nbaId);
+        const truncated = allRows.length > maxRows;
+        const sliced = truncated ? allRows.slice(0, maxRows) : allRows;
+        let playerDim = null;
+        if (sliced.length > 0) {
+            const numericId = Number(nbaId);
+            if (release.wowyHas('player-dim')) {
+                playerDim = (await release.wowyShared('player-dim')).get(numericId) ?? null;
+            } else {
+                const panel = await release.panel(nbaId);
+                if (panel?.playerInfo) {
+                    playerDim = {
+                        player_name: panel.playerInfo.player_name ?? null,
+                        current_team: panel.playerInfo.team_name ?? null,
+                        position: panel.playerInfo.position ?? null,
+                        rookie_season: panel.playerInfo.rookie_season ?? null
+                    };
+                } else if (Number.isInteger(numericId) && numericId > 0) {
+                    const playersMap = await getPlayersMapByIds([numericId]);
+                    playerDim = playersMap.get(numericId) ?? null;
+                }
+            }
+        }
+        return {
+            rows: sliced.map((row) => mergeWithPlayerDim(row, playerDim)),
+            truncated,
+            maxRows
+        };
+    }
     const key = cacheKey('wowyPlayerHistory', `${nbaId}:${maxRows}`);
     return runCached(key, CACHE_MS.wowyPlayerHistory, async () => {
         let allData = [];
@@ -1844,6 +1914,10 @@ export async function getWowyPlayerHistory(nbaId, options = {}) {
 
 /** Get the metadata row describing the currently published WOWY artifact. */
 export async function getWowyPublication() {
+    const release = staticRelease();
+    if (release?.wowyHas?.('publication')) {
+        return (await release.wowyShared('publication')).publication ?? null;
+    }
     return runCached('wowyPublication:current', CACHE_MS.wowyPublication, async () => {
         const { data, error } = await supabase
             .from('wowy_publication')
@@ -1860,6 +1934,19 @@ export async function getWowyPublication() {
 
 /** Get the metadata row describing the currently published Season-Adjusted WOWY table. */
 export async function getWowySeasonAdjustedPublication() {
+    const release = staticRelease();
+    if (release?.wowyHas?.('publication')) {
+        try {
+            return (await release.wowyShared('publication')).adjustedPublication ?? null;
+        } catch (error) {
+            console.warn(
+                'wowy_season_adjusted_publication static lookup failed; falling back to uncapped seasons:',
+                error?.message || error
+            );
+            markPartialRender();
+            return null;
+        }
+    }
     try {
         return await runCached(
             'wowySeasonAdjustedPublication:current',
@@ -2013,6 +2100,10 @@ export async function getPlayerSeasonRows(nbaId, season) {
 
 /** One identity per player with a published WOWY career, including historical project IDs. */
 export async function getWowyPlayersIndex() {
+    const release = staticRelease();
+    if (release?.wowyHas?.('search-index')) {
+        return release.wowyShared('search-index');
+    }
     return runCached('wowyPlayersIndex:all', CACHE_MS.wowyPlayersIndex, async () => {
         const players = [];
         const pageSize = 1_000;
