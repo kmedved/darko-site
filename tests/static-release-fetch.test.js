@@ -214,14 +214,23 @@ test('Production sends only Vercel auth cookies with an asset read, never a visi
 
 test('only content-addressed relative release names are read', async () => {
     const { calls, fetchImpl } = mockFetch(() => jsonResponse('{"a":1}'));
-    for (const name of ['/teams.0123abcd.json', '../teams.0123abcd.json', 'h/../teams.0123abcd.json', 'https://evil.example/teams.0123abcd.json', '//evil.example/teams.0123abcd.json', 'h/a/b.0123abcd.json', 'teams.json', 'teams.0123ABCD.json', '', null, undefined]) {
+    for (const name of ['/teams.0123abcd.json', '../teams.0123abcd.json', 'h/../teams.0123abcd.json', 'wowy/../teams.0123abcd.json', 'wowy/h/foo.0123abcd.json', 'wowy/h/1/2.0123abcd.json', 'https://evil.example/teams.0123abcd.json', '//evil.example/teams.0123abcd.json', 'h/a/b.0123abcd.json', 'teams.json', 'teams.0123ABCD.json', '', null, undefined]) {
         await assert.rejects(readReleaseJson(fetchImpl, name), failsWith('unsafe_path'), String(name));
         assert.equal((await probeRelease(fetchImpl, name)).category, 'unsafe_path', String(name));
     }
     assert.equal(calls.length, 0, 'nothing unsafe is fetched');
     await readReleaseJson(fetchImpl, 'h/2544.0123abcd.json');
     await readReleaseJson(fetchImpl, 'panels/p-07.0123abcd.json');
-    assert.deepEqual(calls.map((call) => call.url), ['/data/h/2544.0123abcd.json', '/data/panels/p-07.0123abcd.json']);
+    await readReleaseJson(fetchImpl, 'wowy/leaderboard.0123abcd.json');
+    await readReleaseJson(fetchImpl, 'wowy/h/2544.0123abcd.json');
+    await readReleaseJson(fetchImpl, 'wowy/h/-282057143518991.0123abcd.json');
+    assert.deepEqual(calls.map((call) => call.url), [
+        '/data/h/2544.0123abcd.json',
+        '/data/panels/p-07.0123abcd.json',
+        '/data/wowy/leaderboard.0123abcd.json',
+        '/data/wowy/h/2544.0123abcd.json',
+        '/data/wowy/h/-282057143518991.0123abcd.json'
+    ]);
 });
 
 test('the release provider reads every file and its probe through the hardened reader; /api/status shows only a category', () => {

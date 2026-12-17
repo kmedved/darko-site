@@ -20,6 +20,9 @@ export const POINTER = join(ROOT, 'static/release.json');
 const sha256 = (body) => createHash('sha256').update(body).digest('hex');
 const SAFE_FILE = /^[a-z0-9-]+(\/[a-z0-9-]+)?\.([0-9a-f]{8})\.json$/;
 const SAFE_MANIFEST_KEY = /^releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
+const SAFE_WOWY_FILE = /^wowy\/(?:[a-z0-9-]+|h\/-?\d+)\.([0-9a-f]{8})\.json$/;
+const SAFE_WOWY_MANIFEST_KEY = /^wowy\/releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
+const WOWY_PLAYER_FILE = /^wowy\/h\/(-?\d+)\.[0-9a-f]{8}\.json$/;
 const REQUIRED_SHARED = ['active-players', 'search-index', 'daily', 'standings', 'teams', 'lineups', 'timeline', 'longevity'];
 const PANEL_FIELDS = ['playerInfo', 'comps', 'seasons', 'compareSnapshot', 'currentComps', 'dpmRank', 'percentiles', 'longevity'];
 
@@ -40,11 +43,53 @@ export function releaseSource(env = process.env) {
     return null;
 }
 
+export function wowyReleaseSource(env = process.env, mainSource = releaseSource(env)) {
+    if (env.DARKO_STATIC_WOWY_RELEASE_DIR) {
+        return { kind: 'dir', dir: resolve(env.DARKO_STATIC_WOWY_RELEASE_DIR), optional: false };
+    }
+    if (!mainSource) return null;
+    return { ...mainSource, optional: true };
+}
+
 function dirReader({ dir }) {
+    const readPath = (path, optional) => {
+        try {
+            return readFileSync(path);
+        } catch (error) {
+            if (optional && error?.code === 'ENOENT') return null;
+            throw error;
+        }
+    };
     return {
         describe: dir,
         // A local release keeps its manifest beside the data rather than under releases/<id>/.
-        read: async (key, { manifest = false } = {}) => readFileSync(join(dir, manifest ? 'manifest.json' : key))
+        read: async (key, { manifest = false, optional = false } = {}) => {
+            if (manifest) {
+                const candidates = key.startsWith('wowy/')
+                    ? [key, 'wowy/manifest.json', 'manifest.json']
+                    : ['manifest.json', key];
+                for (const candidate of candidates) {
+                    const body = readPath(join(dir, candidate), true);
+                    if (body !== null) return body;
+                }
+                if (optional) return null;
+                return readFileSync(join(dir, key.startsWith('wowy/') ? 'wowy/manifest.json' : 'manifest.json'));
+            }
+            if (key === 'wowy/latest.json') {
+                for (const candidate of ['wowy/latest.json', 'latest.json']) {
+                    const body = readPath(join(dir, candidate), true);
+                    if (body === null) continue;
+                    if (candidate === 'latest.json') {
+                        const parsed = JSON.parse(body.toString('utf8'));
+                        if (!String(parsed?.manifest ?? '').startsWith('wowy/')) continue;
+                    }
+                    return body;
+                }
+                if (optional) return null;
+                return readFileSync(join(dir, 'wowy/latest.json'));
+            }
+            return readPath(join(dir, key), optional);
+        }
     };
 }
 
@@ -52,11 +97,12 @@ function r2Reader(source, { fetchImpl = fetch, attempts = 3 } = {}) {
     const base = `https://${source.account}.r2.cloudflarestorage.com/${source.bucket}/${source.prefix}`;
     return {
         describe: `r2://${source.bucket}/${source.prefix}`,
-        read: async (key) => {
+        read: async (key, { optional = false } = {}) => {
             const url = `${base}/${key}`;
             for (let attempt = 1; ; attempt += 1) {
                 try {
                     const response = await fetchImpl(url, { headers: signGet({ url, accessKeyId: source.accessKeyId, secretAccessKey: source.secretAccessKey }) });
+                    if (optional && response.status === 404) return null;
                     if (!response.ok) throw new Error(`R2 answered HTTP ${response.status} for ${key}`);
                     return Buffer.from(await response.arrayBuffer());
                 } catch (error) {
@@ -69,7 +115,7 @@ function r2Reader(source, { fetchImpl = fetch, attempts = 3 } = {}) {
 }
 
 /** Read, verify and return { pointer, manifest, files: Map<name, Buffer> }. */
-export async function loadRelease(reader, { concurrency = 16 } = {}) {
+export async function loadRelease(reader, { concurrency = 32 } = {}) {
     const pointer = JSON.parse((await reader.read('latest.json')).toString('utf8'));
     if (pointer.formatVersion !== 1) throw new Error(`Unsupported static release format ${pointer.formatVersion}`);
     const releaseDir = typeof pointer.manifest === 'string' ? pointer.manifest.split('/')[1] : null;
@@ -100,6 +146,135 @@ export async function loadRelease(reader, { concurrency = 16 } = {}) {
     validateReferences(release);
     validateSchema(release);
     return release;
+}
+
+/**
+ * Read, verify and return the independent WOWY slice (`wowy/latest.json`, `wowy/manifest.json`,
+ * `wowy/h/<id>.<hash8>.json`, and `wowy/*` shared datasets), or null when `optional` is true and
+ * `wowy/latest.json` does not exist yet. Any checksum, reference or schema error fails the build.
+ */
+export async function loadWowyRelease(reader, { concurrency = 32, optional = true } = {}) {
+    const pointerBody = await reader.read('wowy/latest.json', { optional });
+    if (pointerBody === null) return null;
+    const pointer = JSON.parse(pointerBody.toString('utf8'));
+    if (pointer.formatVersion !== 1) throw new Error(`Unsupported static WOWY release format ${pointer.formatVersion}`);
+    const releaseDir = typeof pointer.manifest === 'string' ? pointer.manifest.split('/')[2] : null;
+    if (!SAFE_WOWY_MANIFEST_KEY.test(pointer.manifest ?? '') || releaseDir === '.' || releaseDir === '..') {
+        throw new Error(`Unsafe WOWY release manifest key: ${pointer.manifest}`);
+    }
+    const manifestBody = await reader.read(pointer.manifest, { manifest: true });
+    if (sha256(manifestBody) !== pointer.manifestSha256) throw new Error('The WOWY release manifest does not match wowy/latest.json');
+    const manifest = JSON.parse(manifestBody.toString('utf8'));
+    if (manifest.releaseId !== pointer.releaseId || manifest.cutoffGameDate !== pointer.cutoffGameDate) {
+        throw new Error('The WOWY release manifest and wowy/latest.json name different releases');
+    }
+    const names = Object.keys(manifest.files ?? {});
+    const files = new Map();
+    let next = 0;
+    const worker = async () => {
+        while (next < names.length) {
+            const name = names[next++];
+            const expected = manifest.files[name];
+            const match = SAFE_WOWY_FILE.exec(name);
+            if (!match) throw new Error(`Unexpected WOWY release file name: ${name}`);
+            if (match[1] !== String(expected?.sha256).slice(0, 8)) throw new Error(`WOWY release file name does not match its checksum: ${name}`);
+            const body = await reader.read(name);
+            if (body.length !== expected.bytes || sha256(body) !== expected.sha256) throw new Error(`WOWY release file failed its checksum: ${name}`);
+            files.set(name, body);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, names.length) }, worker));
+    const wowy = { pointer, manifest, files, players: {} };
+    wowy.players = validateWowyReferences(wowy);
+    validateWowySchema(wowy);
+    return wowy;
+}
+
+export function validateWowyReferences({ manifest, files }) {
+    const need = (name, what) => {
+        if (typeof name !== 'string' || !files.has(name)) {
+            throw new Error(`The WOWY release manifest names a file it doesn't carry for ${what}: ${name}`);
+        }
+    };
+    const named = (name, stem, what) => {
+        need(name, what);
+        if (!new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.[0-9a-f]{8}\\.json$`).test(name)) {
+            throw new Error(`The WOWY release manifest names the wrong file for ${what}: ${name}`);
+        }
+    };
+    need(manifest.shared?.['search-index'], 'the WOWY search-index dataset');
+    const sharedValues = new Set();
+    for (const [key, name] of Object.entries(manifest.shared ?? {})) {
+        named(name, `wowy/${key}`, `the WOWY ${key} dataset`);
+        sharedValues.add(name);
+    }
+    const players = {};
+    for (const name of files.keys()) {
+        if (sharedValues.has(name)) continue;
+        const match = WOWY_PLAYER_FILE.exec(name);
+        if (!match || match[1] === '0') throw new Error(`Unexpected unreferenced WOWY release file: ${name}`);
+        const id = match[1];
+        if (Object.hasOwn(players, id)) throw new Error(`Duplicate WOWY history file for player ${id}: ${name}`);
+        players[id] = name;
+    }
+    const playerCount = Object.keys(players).length;
+    if (playerCount === 0) throw new Error('The WOWY release manifest lists no player histories');
+    if (Number.isInteger(manifest.counts?.players) && playerCount !== manifest.counts.players) {
+        throw new Error(`WOWY release player history count (${playerCount}) differs from manifest.counts.players (${manifest.counts.players})`);
+    }
+    return players;
+}
+
+const hasKeys = (packed, required) => isPacked(packed) && required.every((key) => packed.keys.includes(key));
+
+export function validateWowySchema({ manifest, files, players }) {
+    const parse = (name) => JSON.parse(files.get(name).toString('utf8'));
+    const searchIndex = parse(manifest.shared['search-index']);
+    if (!Array.isArray(searchIndex) || searchIndex.length === 0) {
+        throw incompatible('the WOWY search-index dataset must be a non-empty array');
+    }
+    for (const entry of [searchIndex[0], searchIndex.at(-1)]) {
+        if (!Number.isInteger(entry?.nba_id) || typeof entry?.player_name !== 'string' || !entry.player_name) {
+            throw incompatible('the WOWY search-index entries must carry integer nba_id and player_name');
+        }
+    }
+    const playerEntries = Object.entries(players);
+    for (const index of new Set([0, Math.floor(playerEntries.length / 2), playerEntries.length - 1])) {
+        const [id, file] = playerEntries[index];
+        const history = parse(file);
+        if (!hasKeys(history, ['nba_id', 'date', 'career_game_num', 'wowy_rapm']) || !Array.isArray(history.values[0]) || history.values[0].length === 0) {
+            throw incompatible(`WOWY player ${id}'s history doesn't have the shape this site reads`);
+        }
+    }
+    if (manifest.shared.publication) {
+        const pub = parse(manifest.shared.publication);
+        const pubOk = pub?.publication && typeof pub.publication === 'object' && typeof pub.publication.publication_id === 'string' && typeof pub.publication.data_through === 'string';
+        const adjOk = pub?.adjustedPublication == null || (typeof pub.adjustedPublication === 'object' && typeof pub.adjustedPublication.publication_id === 'string' && Number.isInteger(pub.adjustedPublication.season_through));
+        const seasonsOk = Array.isArray(pub?.seasons) && pub.seasons.every((season) => Number.isInteger(season));
+        if (!pubOk || !adjOk || !seasonsOk) {
+            throw incompatible("the WOWY publication dataset doesn't have the shape this site reads");
+        }
+    }
+    if (manifest.shared['latest-players']) {
+        const latest = parse(manifest.shared['latest-players']);
+        if (!hasKeys(latest, ['nba_id', 'wowy_rapm', 'date'])) {
+            throw incompatible("the WOWY latest-players dataset doesn't have the shape this site reads");
+        }
+    }
+    if (manifest.shared['player-dim']) {
+        const dim = parse(manifest.shared['player-dim']);
+        if (!hasKeys(dim, ['nba_id', 'player_name'])) {
+            throw incompatible("the WOWY player-dim dataset doesn't have the shape this site reads");
+        }
+    }
+    if (manifest.shared.leaderboard) {
+        const board = parse(manifest.shared.leaderboard);
+        const adjustedOk = hasKeys(board?.adjusted, ['leaderboard_rank', 'season', 'nba_id', 'wowy_rapm']);
+        const heightsOk = Array.isArray(board?.heights) && board.heights.every((height) => Number.isFinite(Number(height)));
+        if (!adjustedOk || !heightsOk) {
+            throw incompatible("the WOWY leaderboard dataset doesn't have the shape this site reads");
+        }
+    }
 }
 
 /**
@@ -235,7 +410,7 @@ export function clientFiles({ manifest, files }) {
 }
 
 /** What the server needs to find any file: kept small, since it ships in the function. */
-export function serverIndex({ pointer, manifest }, client = null) {
+export function serverIndex({ pointer, manifest }, client = null, wowy = null) {
     return {
         client,
         releaseId: manifest.releaseId,
@@ -247,11 +422,20 @@ export function serverIndex({ pointer, manifest }, client = null) {
         counts: manifest.counts,
         shared: manifest.shared,
         panelShards: manifest.panelShards,
-        players: Object.fromEntries(Object.entries(manifest.players).map(([id, { history, panelShard }]) => [id, [history, panelShard]]))
+        players: Object.fromEntries(Object.entries(manifest.players).map(([id, { history, panelShard }]) => [id, [history, panelShard]])),
+        wowy: wowy ? {
+            releaseId: wowy.manifest.releaseId,
+            cutoffGameDate: wowy.manifest.cutoffGameDate,
+            generation: wowy.manifest.generation,
+            manifestSha256: wowy.pointer.manifestSha256,
+            counts: wowy.manifest.counts,
+            shared: wowy.manifest.shared,
+            players: wowy.players
+        } : null
     };
 }
 
-export function writeOutputs(release) {
+export function writeOutputs(release, wowy = null) {
     rmSync(STATIC_DIR, { recursive: true, force: true });
     rmSync(POINTER, { force: true });
     mkdirSync(dirname(GENERATED), { recursive: true });
@@ -260,18 +444,19 @@ export function writeOutputs(release) {
         return { files: 0, bytes: 0 };
     }
     const derived = clientFiles(release);
+    const allFiles = [...release.files, ...derived.files, ...(wowy ? wowy.files : [])];
     let bytes = 0;
-    for (const [name, body] of [...release.files, ...derived.files]) {
+    for (const [name, body] of allFiles) {
         const path = join(STATIC_DIR, name);
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, body);
         bytes += body.length;
     }
-    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived.client))};\n`);
+    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived.client, wowy))};\n`);
     // Not content-addressed and never cached long: a tab whose release files have gone (a newer
     // deploy) reads it to learn whether to reload (src/lib/release/client.js).
     writeFileSync(POINTER, JSON.stringify({ releaseId: release.manifest.releaseId, cutoffGameDate: release.manifest.cutoffGameDate, client: derived.client }));
-    return { files: release.files.size + derived.files.size, bytes };
+    return { files: allFiles.length, bytes };
 }
 
 async function main() {
@@ -284,8 +469,19 @@ async function main() {
     }
     const reader = source.kind === 'dir' ? dirReader(source) : r2Reader(source);
     const release = await loadRelease(reader);
-    const { files, bytes } = writeOutputs(release);
-    console.log(`static release ${release.manifest.releaseId} (games through ${release.manifest.cutoffGameDate}) from ${reader.describe}: ` +
+    const wowySource = wowyReleaseSource(process.env, source);
+    let wowy = null;
+    if (wowySource) {
+        const wowyReader = wowySource.kind === source.kind && wowySource.dir === source.dir
+            ? reader
+            : (wowySource.kind === 'dir' ? dirReader(wowySource) : r2Reader(wowySource));
+        wowy = await loadWowyRelease(wowyReader, { optional: wowySource.optional });
+    }
+    const { files, bytes } = writeOutputs(release, wowy);
+    const wowySummary = wowy
+        ? ` + WOWY ${wowy.manifest.releaseId} (through ${wowy.manifest.cutoffGameDate}, ${wowy.files.size} files)`
+        : '';
+    console.log(`static release ${release.manifest.releaseId} (games through ${release.manifest.cutoffGameDate})${wowySummary} from ${reader.describe}: ` +
         `${files} files, ${(bytes / 1048576).toFixed(1)} MiB, verified in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 

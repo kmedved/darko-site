@@ -40,6 +40,7 @@ export async function GET({ setHeaders }) {
         // Where pages read their data: the static release built into this deployment, or Supabase.
         data_source: release ? 'static' : 'supabase',
         release_id: release?.releaseId ?? null,
+        ...(release?.wowy ? { wowy_release_id: release.wowy.releaseId, wowy_through: release.wowy.cutoffGameDate } : {}),
         ...(probe ? { static_read: probe.ok ? 'ok' : 'failed', static_read_ms: probe.ms } : {}),
         // Publicly, only why, as a fixed word (fetchFile.js READ_FAILURES: redirect, non_json, ...),
         // and the HTTP status; never the message, the file or where a redirect pointed.
