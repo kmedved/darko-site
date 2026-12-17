@@ -52,7 +52,9 @@
 				<dt>Salary <code>actual_salary</code></dt>
 				<dd>
 					Reported salary expressed in 2026&ndash;27 cap dollars by preserving the player's
-					salary as a share of that season's cap.
+					salary as a share of that season's cap. Blank when no contract was reported, never
+					filled in with the league minimum. A team's payroll then covers only its reported
+					contracts, and the team page says how many.
 				</dd>
 			</div>
 			<div>
@@ -60,6 +62,7 @@
 				<dd>
 					<code>sal_market_fixed - actual_salary</code>. A positive number means DARKO's
 					fair-salary estimate is above the player's Salary; a negative number means it is below.
+					Blank when Salary is.
 				</dd>
 			</div>
 		</dl>

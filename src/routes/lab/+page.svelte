@@ -32,7 +32,7 @@
 		seriesWinProbability,
 		winsFor
 	} from '$lib/utils/rosterLab.js';
-	import { foldDeepBench, minutesProfile, rosterContributions } from '$lib/utils/teamDna.js';
+	import { foldDeepBench, knownPayroll, minutesProfile, rosterContributions } from '$lib/utils/teamDna.js';
 
 	let { data } = $props();
 
@@ -111,8 +111,9 @@
 		new Map(NBA_TEAMS.map((team) => [team.abbr, rateRoster(rosterFor(team.abbr), playersById)]))
 	);
 
+	// The reported salary and how many of the roster have one; a blank salary is unknown, never zero.
 	function salaryOf(roster) {
-		return roster.reduce((total, row) => total + (Number.parseFloat(playersById.get(row.id)?.actual_salary) || 0), 0);
+		return knownPayroll(roster.map((row) => playersById.get(row.id)));
 	}
 
 	const view = $derived.by(() => {
@@ -474,11 +475,16 @@
 					</p>
 					<div class="lab-minutes-row">
 						<span>Minutes <b class:off={Math.abs(state.minutes - TEAM_MINUTES) > 1}>{Math.round(state.minutes)}</b> of {TEAM_MINUTES}</span>
-						{#if state.salary > 0}
+						{#if state.salary.known > 0}
 							<span>
-								Salary <b>{money(state.salary)}</b>
-								{#if Math.abs(state.salary - state.baseSalary) >= 50_000}
-									<span class="lab-muted">({money(state.salary - state.baseSalary, true)})</span>
+								{#if state.salary.known === state.salary.players}
+									Salary <b>{money(state.salary.payroll)}</b>
+									{#if state.baseSalary.known === state.baseSalary.players && Math.abs(state.salary.payroll - state.baseSalary.payroll) >= 50_000}
+										<span class="lab-muted">({money(state.salary.payroll - state.baseSalary.payroll, true)})</span>
+									{/if}
+								{:else}
+									Known salary <b>{money(state.salary.payroll)}</b>
+									<span class="lab-muted">({state.salary.known} of {state.salary.players} players)</span>
 								{/if}
 							</span>
 						{/if}
