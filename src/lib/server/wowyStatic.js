@@ -26,19 +26,40 @@ function normalizeHeightInches(value) {
     return Number.isFinite(height) && height >= 60 && height <= 96 ? height : null;
 }
 
+/** Linear-time SQL `LIKE '%' || pattern || '%'` matcher (`%` = any chars, `_` = any 1 char). */
+function matchSqlLikeSubstring(text, pattern) {
+    const p = `%${pattern.replace(/%+/g, '%')}%`;
+    let ti = 0;
+    let pi = 0;
+    let starIdx = -1;
+    let matchIdx = 0;
+    while (ti < text.length) {
+        if (pi < p.length && (p[pi] === '_' || p[pi] === text[ti])) {
+            ti += 1;
+            pi += 1;
+        } else if (pi < p.length && p[pi] === '%') {
+            starIdx = pi;
+            matchIdx = ti;
+            pi += 1;
+        } else if (starIdx !== -1) {
+            pi = starIdx + 1;
+            matchIdx += 1;
+            ti = matchIdx;
+        } else {
+            return false;
+        }
+    }
+    while (pi < p.length && p[pi] === '%') pi += 1;
+    return pi === p.length;
+}
+
 function buildSearchMatcher(search) {
     if (!search) return null;
     const needle = search.toLowerCase();
     if (!needle.includes('%') && !needle.includes('_')) {
         return (haystack) => haystack.includes(needle);
     }
-    // Match Postgres `like '%' || lower(search) || '%'` semantics when a query includes wildcards.
-    const pattern = needle
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/%/g, '.*')
-        .replace(/_/g, '.');
-    const regex = new RegExp(pattern);
-    return (haystack) => regex.test(haystack);
+    return (haystack) => matchSqlLikeSubstring(haystack, needle);
 }
 
 /**

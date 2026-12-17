@@ -1838,19 +1838,11 @@ export async function getWowyPlayerHistory(nbaId, options = {}) {
             const numericId = Number(nbaId);
             if (release.wowyHas('player-dim')) {
                 playerDim = (await release.wowyShared('player-dim')).get(numericId) ?? null;
-            } else {
-                const panel = await release.panel(nbaId);
-                if (panel?.playerInfo) {
-                    playerDim = {
-                        player_name: panel.playerInfo.player_name ?? null,
-                        current_team: panel.playerInfo.team_name ?? null,
-                        position: panel.playerInfo.position ?? null,
-                        rookie_season: panel.playerInfo.rookie_season ?? null
-                    };
-                } else if (Number.isInteger(numericId) && numericId > 0) {
-                    const playersMap = await getPlayersMapByIds([numericId]);
-                    playerDim = playersMap.get(numericId) ?? null;
-                }
+            } else if (Number.isInteger(numericId) && numericId > 0) {
+                // Pre-#1177 history-only WOWY releases lack player-dim; keep exact public.players
+                // bio metadata rather than substituting active-season panel metadata.
+                const playersMap = await getPlayersMapByIds([numericId]);
+                playerDim = playersMap.get(numericId) ?? null;
             }
         }
         return {

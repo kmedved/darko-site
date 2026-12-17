@@ -130,6 +130,15 @@ test('queryStaticWowyAdjustedAllTimePage matches Postgres filtering, search, sor
         queryStaticWowyAdjustedAllTimePage(prepared, { ...DEFAULT_OPTS, search: 'michael%1991' }).players.map((p) => p.nba_id),
         [893]
     );
+    assert.deepEqual(
+        queryStaticWowyAdjustedAllTimePage(prepared, { ...DEFAULT_OPTS, search: 'jok_c' }).players.map((p) => p.nba_id),
+        [203999]
+    );
+    // Repeated wildcards must finish linearly with no regex backtracking.
+    assert.deepEqual(
+        queryStaticWowyAdjustedAllTimePage(prepared, { ...DEFAULT_OPTS, search: '%a%a%a%a%a%a%a%a%a%a%a%a%z' }).players,
+        []
+    );
 
     // Nulls always sort last for both asc and desc.
     const nameAsc = queryStaticWowyAdjustedAllTimePage(prepared, { ...DEFAULT_OPTS, sortColumn: 'player_name', sortDirection: 'asc' });

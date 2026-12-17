@@ -513,6 +513,14 @@ test('WOWY readers use the static WOWY release first (#1177)', () => {
         assert.match(supabase, new RegExp(`export async function ${fn}\\([\\s\\S]*?const release = staticRelease\\(\\);`), fn);
     }
     assert.match(supabase, /async function fetchWowyAllTimePage\([\s\S]*?const release = staticRelease\(\);/);
+    // Pre-#1177 history-only WOWY releases must preserve public.players bio metadata rather than
+    // substituting active-season panel metadata.
+    const wowyHistoryFn = supabase.slice(
+        supabase.indexOf('export async function getWowyPlayerHistory'),
+        supabase.indexOf('export async function getWowyPublication')
+    );
+    assert.doesNotMatch(wowyHistoryFn, /release\.panel\(/);
+    assert.match(wowyHistoryFn, /getPlayersMapByIds\(\[numericId\]\)/);
     const releaseIndex = read('src/lib/server/release/index.js');
     assert.match(releaseIndex, /wowyHas\(/);
     assert.match(releaseIndex, /wowyShared\(/);
