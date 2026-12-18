@@ -10,6 +10,7 @@ import {
     foldDeepBench,
     leagueTeamRatings,
     minutesProfile,
+    knownPayroll,
     niceTicks,
     payrollRows,
     ratingContributions,
@@ -119,6 +120,17 @@ test('payroll pairs salary with fair value and totals the roster', () => {
     assert.equal(payroll, 90e6);
     // A negative fair value counts as nothing toward the team's value.
     assert.equal(value, 90e6);
+});
+
+test('payroll is a subtotal of the reported contracts, never a partial payroll shown as complete', () => {
+    // Seven of the ten Knicks have no reported contract: unknown, not $0 (nba_darko #1299).
+    assert.deepEqual(knownPayroll(KNICKS), { payroll: 90e6, known: 3, players: 10 });
+    const { payroll, known, players } = payrollRows(KNICKS, 2);
+    assert.deepEqual({ payroll, known, players }, { payroll: 90e6, known: 3, players: 10 });
+    const signed = KNICKS.slice(0, 3);
+    assert.deepEqual(knownPayroll(signed), { payroll: 90e6, known: 3, players: 3 });
+    assert.deepEqual(knownPayroll([...signed, undefined, { ...signed[0], actual_salary: null }]),
+        { payroll: 90e6, known: 3, players: 5 });
 });
 
 test('the core outlook lists the rotation by minutes with years left and survival', () => {

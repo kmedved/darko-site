@@ -534,8 +534,14 @@
                     <section class="dna-section" aria-labelledby="dna-pay-title" data-shiny-surface="plot">
                         <h2 class="section-title" id="dna-pay-title">Payroll against DARKO value</h2>
                         <p class="dna-note">
-                            {formatDollarsMillions(payroll.payroll)} of salary for {formatDollarsMillions(payroll.value)} of DARKO
-                            fair value. The {payroll.rows.length} best-paid players:
+                            {#if payroll.known === payroll.players}
+                                {formatDollarsMillions(payroll.payroll)} of salary for {formatDollarsMillions(payroll.value)} of DARKO
+                                fair value. The {payroll.rows.length} best-paid players:
+                            {:else}
+                                {formatDollarsMillions(payroll.payroll)} of known salary for {payroll.known} of {payroll.players} players
+                                ({payroll.players - payroll.known} without a reported contract), against {formatDollarsMillions(payroll.value)}
+                                of DARKO fair value for all {payroll.players}. The {payroll.rows.length} best-paid with a reported contract:
+                            {/if}
                         </p>
                         <p class="dna-legend" aria-hidden="true">
                             <span class="pay-key"><span class="pay-key-ring"></span> Salary</span>
