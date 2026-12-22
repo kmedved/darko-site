@@ -636,7 +636,9 @@ All Supabase queries go through `src/lib/server/supabase.js`. Key patterns:
 
 ### Public table access and RLS
 
-The Supabase Security Advisor check `rls_disabled_in_public` flagged `public.season_sim`, `public.win_distribution`, and `public.players` on 2026-05-29, then `public.player_ratings` and `public.lineup_ratings` on 2026-06-16. The site intentionally exposes these analytics tables for reads through the anon Supabase client, but public clients should not be able to insert, update, delete, or truncate them.
+**The public roles cannot read the database (nba_darko #975 Phase 2.3).** `anon`, `authenticated` and `PUBLIC` have no `USAGE` on the `public` schema, so the table and function grants to them described in this file, including the `SELECT` the nightly publisher re-applies, have no effect. The site's server reads as `service_role`. The change was `REVOKE USAGE ON SCHEMA public FROM anon, authenticated, PUBLIC;` and `GRANT USAGE ON SCHEMA public TO anon, authenticated, PUBLIC;` undoes it.
+
+The Supabase Security Advisor check `rls_disabled_in_public` flagged `public.season_sim`, `public.win_distribution`, and `public.players` on 2026-05-29, then `public.player_ratings` and `public.lineup_ratings` on 2026-06-16. At the time the site read these analytics tables through the anon Supabase client, so public clients kept reads but could not insert, update, delete, or truncate them.
 
 `supabase/migrations/20260529_001_lock_public_read_tables.sql`, `supabase/migrations/20260616_001_lock_public_fact_tables.sql`, and `supabase/migrations/20260710_001_add_wowy_ratings.sql` enable RLS on those tables, recreate stable public-read `SELECT` policies, revoke all table privileges from `public`, `anon`, and `authenticated`, then grant `SELECT` back only to `anon` and `authenticated`. Data upload/reload jobs should continue to use `service_role` or the direct Postgres maintenance connection.
 
