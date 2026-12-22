@@ -279,7 +279,7 @@ test('the data readers try the static release first and stay loadable by the rel
     for (const fn of ['loadAllActivePlayers', 'getPlayersIndex', 'searchAllPlayers', 'getLeaderboardSeasons', 'getConferenceStandings', 'getLeagueWinDistribution', 'getTeamsOverviewData', 'getLineupRatings', 'getLineupSizeCounts', 'getLineupsComputedOn']) {
         assert.match(supabase, new RegExp(`function ${fn}\\([^)]*\\)[^{]*\\{\\s*const release = staticRelease\\(\\);`), fn);
     }
-    assert.match(supabase, /key: env\.SUPABASE_SERVER_KEY \|\| PUBLIC_SUPABASE_ANON_KEY/);
+    assert.match(supabase, /key: env\.SUPABASE_SERVER_KEY \|\| env\.SUPABASE_SERVICE_ROLE_KEY \|\| PUBLIC_SUPABASE_ANON_KEY/);
 });
 
 test('the build puts the release in static output, cached for a year, and never in a function', () => {

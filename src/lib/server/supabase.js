@@ -33,12 +33,12 @@ import { mergeTrajectoryPlayers } from '$lib/utils/playerSearch.js';
 import { mergeWowyPages, namesMatching, wowySearchWord } from '$lib/utils/wowySearch.js';
 import { withGameNumbers } from '$lib/utils/seismograph.js';
 
-// The server reads with its own key when one is set (SUPABASE_SERVER_KEY), so the public anon role's
-// read access can be revoked once the static release serves every public page (#975 Phase 2.3).
-// Until then it falls back to the anon key, as before.
+// The server reads with a private key, because the public roles (anon, authenticated) have no access
+// to the public schema (#975 Phase 2.3): SUPABASE_SERVER_KEY when set, else the service-role key that
+// Production already has. The anon key is only a last resort where neither is set; its reads fail.
 const { supabaseUrl, supabaseAnonKey } = resolveSupabaseConfig({
     url: PUBLIC_SUPABASE_URL,
-    key: env.SUPABASE_SERVER_KEY || PUBLIC_SUPABASE_ANON_KEY
+    key: env.SUPABASE_SERVER_KEY || env.SUPABASE_SERVICE_ROLE_KEY || PUBLIC_SUPABASE_ANON_KEY
 });
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
