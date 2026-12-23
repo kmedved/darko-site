@@ -384,9 +384,9 @@
 						is on every player page and in <a href="/compare">Compare</a>.
 					</p>
 					<p>
-						Player props and the sheet's pace-impact ratings are no longer published. The Pace shown on
-						this site is something else: how fast DARKO expects the game to be played while he is on the
-						floor, not how much he speeds it up or slows it down.
+						Player props and the sheet's pace-impact ratings aren't here yet, but they are planned. The
+						Pace on the site today is something else: how fast DARKO expects the game to be played while
+						a player is on the floor, not how much he speeds it up or slows it down.
 					</p>
 				</details>
 			</section>
