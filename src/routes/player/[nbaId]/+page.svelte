@@ -23,7 +23,8 @@
 	import { normalizeComps } from '$lib/utils/comps.js';
 	import { AS_OF_PARAM, formatAsOfDate, parseAsOfDate } from '$lib/utils/timeMachine.js';
 	import { describeMarket, marketRating } from '$lib/utils/marketRating.js';
-	import { seasonRows, seasonUnderWay } from '$lib/utils/playerSeasons.js';
+	import { isPastPlayer, seasonRows, seasonUnderWay } from '$lib/utils/playerSeasons.js';
+	import { wowyChartHref } from '$lib/utils/earlierPlayers.js';
 	import { projectedBoxScore } from '$lib/utils/boxScore.js';
 	import {
 		careerGames,
@@ -156,6 +157,8 @@
 	// Only current players have a projection worth showing: a retired player's last row still
 	// carries the projections from his final season.
 	const isCurrentPlayer = $derived(Boolean(playerInfo) && Number(playerInfo.active_roster) === 1);
+	// A past player's last rating is his final one, so it carries that name and its date.
+	const finalDate = $derived(!asOfDate && isPastPlayer(playerInfo) ? String(playerInfo.date).slice(0, 10) : null);
 	// Ruled out of his next game by the official NBA injury report (the next-game availability flag).
 	const outNextGame = $derived(
 		Boolean(playerInfo) && !asOfDate && Number(playerInfo.future_game) === 1 && Number(playerInfo.available) === 0 &&
@@ -469,7 +472,7 @@
 					{#if playerRating}
 						<div class="profile-score">
 							<p class="profile-score-label">
-								DPM{#if asOfDate && asOfRow}<span class="profile-asof">{' · '}{formatAsOfDate(asOfRow.date.slice(0, 10), { short: true })}</span>{:else if rankLabel}<span class="profile-rank">{' · '}{rankLabel}</span>{/if}
+								{finalDate ? 'Final DPM' : 'DPM'}{#if finalDate}<span class="profile-rank">{' · '}{formatAsOfDate(finalDate, { short: true })}</span>{:else if asOfDate && asOfRow}<span class="profile-asof">{' · '}{formatAsOfDate(asOfRow.date.slice(0, 10), { short: true })}</span>{:else if rankLabel}<span class="profile-rank">{' · '}{rankLabel}</span>{/if}
 							</p>
 							<span class="profile-score-value">{formatSigned(playerRating.dpm, 1)}</span>
 							<div class="profile-score-split">
@@ -485,7 +488,7 @@
 										<MetricTooltip text={describeMarket(market.asOf)} label="About the market rating"><span class="info-dot" aria-hidden="true">i</span></MetricTooltip>
 									</span>
 								{/if}
-								{#if !asOfDate && lastPlayed}
+								{#if !asOfDate && lastPlayed && lastPlayed !== finalDate}
 									<span class="profile-score-date">Last played {formatAsOfDate(lastPlayed, { short: true })}</span>
 								{/if}
 							</div>
@@ -494,6 +497,9 @@
 					<div class="profile-actions">
 						<a href="/compare?ids={nbaId}" class="btn compare-link" rel="nofollow">Compare this player</a>
 						<a href="/assistant?chart={encodeURIComponent(`https://www.darko.app/trajectories?ids=${nbaId}`)}" class="btn">Explore in an assistant</a>
+						{#if finalDate && data.hasWowy}
+							<a href={wowyChartHref(nbaId)} class="btn">See his WOWY chart</a>
+						{/if}
 						{#if labTeam}
 							<a href="/lab?a={labTeam}" class="btn compare-link">Open {labTeam} in the Roster Lab</a>
 						{/if}
