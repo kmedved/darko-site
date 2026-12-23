@@ -1096,7 +1096,7 @@
                     </p>
                     {#if ratingsVersion}
                         <p class="wowy-version">
-                            {ratingsVersion.name}{#if ratingsVersion.through}{' · '}Data through {ratingsVersion.through}{/if}{' · '}Version <span title={ratingsVersion.id}>{ratingsVersion.short}</span>
+                            {ratingsVersion.name}{#if ratingsVersion.through}{' · '}Data through {ratingsVersion.through}{/if}{' · '}<span class="wowy-version-id" title={ratingsVersion.id}>Version {ratingsVersion.short}</span>
                         </p>
                     {/if}
                 </div>
@@ -1345,11 +1345,11 @@
                                             {#if historicalLeagueLabel(player)}
                                                 <small>{historicalLeagueLabel(player)}</small>
                                             {:else if player.position}
-                                                <small>{player.position}</small>
+                                                <small class="wowy-position">{player.position}</small>
                                             {/if}
                                         </a>
                                         <span class="wowy-phone-line">
-                                            {#if isAllTimeView && playerSeasonHref(player)}<a class="wowy-filter-link" href={playerSeasonHref(player)}>{formatPlayerSeason(player)}</a>{' · '}{/if}{teamDisplayLabel(player)}
+                                            {#if isAllTimeView && playerSeasonHref(player)}<a class="wowy-filter-link" href={playerSeasonHref(player)}>{formatPlayerSeason(player)}</a>{' · '}{/if}{#if isCurrentView && player.position}{player.position}{' · '}{/if}{teamDisplayLabel(player)}
                                         </span>
                                     </td>
                                     {#if isAllTimeView}
@@ -2054,6 +2054,10 @@
         font-weight: var(--figure-weight-strong);
     }
 
+    .wowy-version-id {
+        white-space: nowrap;
+    }
+
     /* The phone's line for the columns folded under the name. */
     .wowy-phone-line {
         display: none;
@@ -2297,6 +2301,11 @@
         }
 
         .wowy-under-name {
+            display: none;
+        }
+
+        /* Current's position moves to the line under the name with the team. */
+        .wowy-table .wowy-position {
             display: none;
         }
 
