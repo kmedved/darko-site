@@ -39,7 +39,7 @@ test('contract tiles: money, WARP in season only, and the main longevity figures
         ['Surplus', '+$46.2M'],
         ['WARP', '15.8'],
         ['Seasons left', '8.1'],
-        ['Retires at', '39.9']
+        ['Age by then', '39.9']
     ]);
     assert.equal(tiles.find((tile) => tile.key === 'surplus').tone, 'up');
     assert.equal(contractTiles({ surplus_value: -2_300_000 })[0].tone, 'down');

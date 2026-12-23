@@ -28,8 +28,8 @@
         { key: 'rookie_season', label: 'Rookie Season', align: 'right' },
         { key: 'career_games', label: 'Regular-Season Games', align: 'right' },
         { key: 'age', label: 'Age', align: 'right' },
-        { key: 'est_retirement_age', label: 'Est. Retirement Age', align: 'right' },
-        { key: 'years_remaining', label: 'Years Remaining', align: 'right' },
+        { key: 'years_remaining', label: 'Exp. Seasons Left', align: 'right' },
+        { key: 'est_retirement_age', label: 'Age After Those', align: 'right' },
         { key: 'p1', label: '+1', align: 'right' },
         { key: 'p2', label: '+2', align: 'right' },
         { key: 'p3', label: '+3', align: 'right' },
@@ -296,14 +296,14 @@
     function buildSummaryCards(player) {
         return [
             {
-                label: 'Estimated Retirement Age',
-                value: formatFixedValue(player?.est_retirement_age, 1),
-                detail: 'Years Old'
+                label: 'Expected Seasons Left',
+                value: formatFixedValue(player?.years_remaining, 1),
+                detail: 'Of the next 15'
             },
             {
-                label: 'Years Remaining',
-                value: formatFixedValue(player?.years_remaining, 1),
-                detail: 'Seasons, within the next 15'
+                label: 'Age After Those Seasons',
+                value: formatFixedValue(player?.est_retirement_age, 1),
+                detail: 'A minimum for young players'
             },
             {
                 label: 'Prob. Active in +5 Seasons',
@@ -444,7 +444,7 @@
         <PageHeader
             id="longevity-title"
             title="Longevity Projections"
-            lede="Active-player career-length outlooks and roster retention probabilities."
+            lede="How many more seasons each active player can expect, and his odds of still playing in each. The model stops 15 seasons ahead, so young players' figures are minimums."
         />
 
         {#if !loading && !error}
@@ -474,7 +474,7 @@
                     <div class="chart-card-header">
                         <div>
                             <h2>{activePlayer?.player_name || 'No Player Selected'}</h2>
-                            <p>Projected Retirement Age by Season Start Point</p>
+                            <p>Age After His Expected Seasons, as Projected at Each Season Start</p>
                         </div>
                     </div>
                     <LongevityRosterChart player={activePlayer} />

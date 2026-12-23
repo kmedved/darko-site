@@ -383,7 +383,8 @@
 <div class="container lab-page" data-shiny-page>
 	<PageHeader eyebrow={asOf ? `Rosters as of ${formatAsOfDate(asOf.date)}` : 'Trade machine'} title="Roster Lab">
 		<p class="page-lede">
-			Start from each team's rotation in DARKO's projected minutes, then trade, sign and re-slot
+			Start from each team's rotation in DARKO's projected minutes, scaled to {TEAM_MINUTES} per
+			team, so most players show fewer here than on the leaderboard. Then trade, sign and re-slot
 			minutes. A team's rating is its players' DPM weighted by minutes; wins are 41 plus {WINS_PER_POINT}
 			for every point above the league's average team.
 			{#if asOf}The Time Machine is set to {formatAsOfDate(asOf.date)}{asOf.season ? `, in the ${seasonLabelFromEndYear(asOf.season)} season` : ''}.{/if}

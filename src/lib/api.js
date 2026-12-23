@@ -1,4 +1,5 @@
 import { COMPARE_CHART_COLUMNS, decodeComparePayload } from './utils/compareTransport.js';
+import { besideEarlier, isEarlierPlayer } from './utils/earlierPlayers.js';
 import { pinnedRelease, releaseCareer, releaseSearch, releaseSnapshot } from './release/client.js';
 
 async function fetchJson(path) {
@@ -232,6 +233,16 @@ export async function apiSearchPlayers(query, { trajectories = false } = {}) {
     const qs = new URLSearchParams({ q });
     if (trajectories) qs.set('view', 'trajectories');
     return fetchJson(`/api/search-players?${qs}`);
+}
+
+/**
+ * Every player a name can mean, as { players, earlier }: DARKO's matches as apiSearchPlayers ranks
+ * them, and players from before 1996-97, who have only WOWY ratings (utils/earlierPlayers.js). The
+ * lists stay apart so earlier players never push out a player DARKO rates.
+ */
+export async function apiSearchEveryPlayer(query) {
+    const [players, wide] = await Promise.all([apiSearchPlayers(query), apiSearchPlayers(query, { trajectories: true })]);
+    return besideEarlier(query, players ?? [], (wide ?? []).filter(isEarlierPlayer));
 }
 
 export async function apiRateVote(winnerId, loserId) {

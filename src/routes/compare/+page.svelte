@@ -6,6 +6,7 @@
 	import { apiPlayerCompare } from '$lib/api.js';
 	import { compareFailureNotice, parseCompareIds } from '$lib/utils/comparePage.js';
 	import { MAX_COMPARE_PLAYERS } from '$lib/utils/compareTransport.js';
+	import { wowyChartHref } from '$lib/utils/earlierPlayers.js';
 	import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '$lib/utils/settleWithConcurrency.js';
 	import AllPlayerSearch from '$lib/components/AllPlayerSearch.svelte';
 	import PlayerCard from '$lib/components/PlayerCard.svelte';
@@ -160,7 +161,12 @@
 
 	<div class="compare-search-panel" data-shiny-surface="well">
 		<!-- Anyone DARKO has rated, current or retired, as profiles and links allow. -->
-		<AllPlayerSearch onSelect={addPlayer} exclude={excludeIds} />
+		<!-- A player from before 1996-97 has no DPM to compare, so he opens beside these on a WOWY chart. -->
+		<AllPlayerSearch
+			onSelect={addPlayer}
+			onSelectEarlier={(player) => goto(wowyChartHref([...shownIds, player.nba_id]))}
+			exclude={excludeIds}
+		/>
 		{#if selectedPlayers.length > 0}
 			<!-- The players, each removable here, above the tables and cards however long they run. -->
 			<ul class="compare-chips" aria-label="Players compared">

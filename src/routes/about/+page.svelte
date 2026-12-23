@@ -429,6 +429,13 @@
 						<dt>Projected minutes</dt>
 						<dd>DARKO's forecast of a player's minutes a game when he plays.</dd>
 					</div>
+					<div id="glossary-pace">
+						<dt>Pace</dt>
+						<dd>
+							Possessions per team per 48 minutes while the player is on the floor, forecast for the
+							rest of the season against an average opponent.
+						</dd>
+					</div>
 					<div id="glossary-fair-salary">
 						<dt>Fair salary ($ Value)</dt>
 						<dd>

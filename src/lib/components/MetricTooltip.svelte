@@ -12,6 +12,7 @@
     let isOpen = $state(false);
     let bubbleStyle = $state('');
     let lastPointerType = $state('');
+    let wasOpenAtPress = false;
 
     function clamp(value, min, max) {
         return Math.min(Math.max(value, min), max);
@@ -50,6 +51,7 @@
 
     function handleTriggerPointerDown(event) {
         lastPointerType = typeof event.pointerType === 'string' ? event.pointerType : '';
+        wasOpenAtPress = isOpen;
     }
 
     function handleTriggerClick(event) {
@@ -58,8 +60,10 @@
         const pointerType = lastPointerType;
         lastPointerType = '';
 
+        // A tap also fires mouseenter and focus, which open the bubble before this click arrives, so
+        // toggle from how it stood when the finger went down.
         if (pointerType === 'touch' || pointerType === 'pen') {
-            isOpen = !isOpen;
+            isOpen = !wasOpenAtPress;
             return;
         }
 

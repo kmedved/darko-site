@@ -664,6 +664,12 @@
 		}
 	}
 
+	// He has no DPM to chart, so the chart moves to WOWY RAPM with him on it.
+	function addEarlierPlayer(player) {
+		talentType = 'wowy_rapm';
+		return addPlayer(player);
+	}
+
 	async function addPlayer(player) {
 		const kind = isWowyMetric ? 'wowy' : 'darko';
 		if (!addPlayerShell(player, kind)) return;
@@ -723,6 +729,7 @@
 						<AllPlayerSearch
 							trajectories={isWowyMetric}
 							onSelect={addPlayer}
+							onSelectEarlier={addEarlierPlayer}
 							exclude={excludeIds}
 						/>
 					{/key}

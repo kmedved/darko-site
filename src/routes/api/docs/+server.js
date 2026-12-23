@@ -118,7 +118,7 @@ export async function GET({ setHeaders }) {
                 path: '/api/player/:id/longevity',
                 method: 'GET',
                 description:
-                    "Longevity trajectory for a single player - how the model's retirement age estimate has changed over their career.",
+                    "Longevity trajectory for a single player: his age after his expected remaining seasons, as the model projected it at each season start. The model looks 15 seasons ahead, so a young player's figure is a minimum.",
                 params: {
                     path: {
                         id: {
@@ -136,7 +136,7 @@ export async function GET({ setHeaders }) {
                 path: '/api/longevity',
                 method: 'GET',
                 description:
-                    'Longevity projections for all current-season players. Includes estimated retirement age, years remaining, and survival probabilities for the next 1-15 seasons.',
+                    'Longevity projections for all current-season players. Includes expected seasons left out of the next 15 (years_remaining), age after those seasons (est_retirement_age, a minimum for young players because the model stops at 15 seasons), and survival probabilities for the next 1-15 seasons.',
                 params: {},
                 response:
                     'Array of current-season player longevity objects. Each includes: nba_id, player_name, rookie_season, career_games, age, est_retirement_age, years_remaining, p1-p15 (survival probabilities as percentages 0-100).',
