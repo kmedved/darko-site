@@ -149,6 +149,7 @@ const COLUMN_DEFINITIONS = Object.freeze({
         metricKey: 'x_pace'
     },
     // Named by their group's heading, so `name` is the full name where that isn't read.
+    // Untinted: the green and red would call faster good and slower bad.
     pace_impact: {
         key: 'pace_impact',
         label: 'Total',
@@ -158,7 +159,8 @@ const COLUMN_DEFINITIONS = Object.freeze({
         alignClass: 'num',
         dataType: 'number',
         format: 'signed',
-        metricKey: 'pace_impact'
+        metricKey: 'pace_impact',
+        tinted: false
     },
     off_pace_impact: {
         key: 'off_pace_impact',
@@ -169,7 +171,8 @@ const COLUMN_DEFINITIONS = Object.freeze({
         alignClass: 'num',
         dataType: 'number',
         format: 'signed',
-        metricKey: 'off_pace_impact'
+        metricKey: 'off_pace_impact',
+        tinted: false
     },
     def_pace_impact: {
         key: 'def_pace_impact',
@@ -180,7 +183,8 @@ const COLUMN_DEFINITIONS = Object.freeze({
         alignClass: 'num',
         dataType: 'number',
         format: 'signed',
-        metricKey: 'def_pace_impact'
+        metricKey: 'def_pace_impact',
+        tinted: false
     },
     x_pts_100: {
         key: 'x_pts_100',

@@ -98,6 +98,7 @@
     let filtersOpen = $state(false);
     let filtersAnchor = $state(null);
     let picking = $state(false);
+    let viewBar = $state(null);
     let picked = $state([]);
     let linkCopied = $state(false);
     let standardTableRoot = $state(null);
@@ -126,6 +127,15 @@
             set: isShinyView ? 'all' : activeColumnSet
         })
     );
+    // On a phone the tabs scroll under the Insights button; the chosen one is brought clear of it.
+    $effect(() => {
+        void activeColumnSet;
+        const tab = viewBar?.querySelector('.column-tabs button.active');
+        const jump = viewBar?.querySelector('.insights-jump');
+        if (!tab || !jump || viewBar.scrollWidth <= viewBar.clientWidth) return;
+        const covered = tab.getBoundingClientRect().right - (jump.getBoundingClientRect().left - 16);
+        if (covered > 0) viewBar.scrollLeft += covered;
+    });
     // A heading row names the column groups (Impact, Role, Per 100, Shooting, Value), Modern only.
     const columnGroups = $derived(isShinyView ? [] : columnGroupCells(playerColumns));
     // The note on $ Value, only while that column is on the board.
@@ -331,6 +341,7 @@
     const SIGNED_TINT_FORMATS = new Set(['signed', 'signedMillions']);
     const tintColumn = $derived.by(() => {
         const sorted = dataColumns.find((column) => column.key === activeSortColumn);
+        if (sorted?.tinted === false) return null;
         return sorted?.alignClass === 'num' && !textSortColumns.has(sorted.key) ? sorted.key : 'dpm';
     });
     const tintScale = $derived.by(() => {
@@ -1104,7 +1115,7 @@
                     {/if}
 
                     <!-- The table's own bar: its column sets as tabs, and the season line. -->
-                    <div class="view-bar modern-only">
+                    <div class="view-bar modern-only" bind:this={viewBar}>
                         <div class="column-tabs" role="group" aria-label="Columns">
                             {#each columnSets as set (set.key)}
                                 <button

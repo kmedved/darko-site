@@ -44,8 +44,8 @@
 					Pace impact
 					<MetricTooltip text={getMetricDefinition('pace_impact')} label="About pace impact"><span class="info-dot" aria-hidden="true">i</span></MetricTooltip>
 				</th>
-				<td colspan="2">
-					<strong>{formatSignedMetric(paceImpact.pace_impact)}</strong> (off {formatSignedMetric(paceImpact.off_pace_impact)}, def {formatSignedMetric(paceImpact.def_pace_impact)})
+				<td colspan="2" class="pace-impact">
+					<strong>{formatSignedMetric(paceImpact.pace_impact)}</strong> per 48 <span class="pace-parts">(off {formatSignedMetric(paceImpact.off_pace_impact)}, def {formatSignedMetric(paceImpact.def_pace_impact)})</span>
 				</td>
 			</tr>
 		{/if}
@@ -96,6 +96,14 @@
 
 	.box-table tr.sub td {
 		color: var(--text-secondary);
+	}
+
+	.box-table .pace-impact {
+		white-space: normal;
+	}
+
+	.pace-parts {
+		white-space: nowrap;
 	}
 
 	.per-game {

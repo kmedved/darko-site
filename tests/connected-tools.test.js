@@ -306,7 +306,7 @@ test('the leaderboard toolbar: one row, Filters in a panel, column sets as tabs,
 	assert.match(board, /<svelte:window onpointerdown=\{closeFiltersFromOutside\} onkeydown=\{closeFiltersOnEscape\} \/>/);
 	assert.match(board, /const filterCount = \$derived\(\s*\(positionFilter !== 'all' \? 1 : 0\) \+ \(ageFilter !== 'all' \? 1 : 0\) \+ rangeCount\s*\);/);
 	// The column sets are tabs on the table, with the season line beside them.
-	assert.match(board, /<div class="view-bar modern-only">\s*<div class="column-tabs" role="group" aria-label="Columns">/);
+	assert.match(board, /<div class="view-bar modern-only" bind:this=\{viewBar\}>\s*<div class="column-tabs" role="group" aria-label="Columns">/);
 	// The Shiny view keeps its position and age menus, trend toggle and CSV button.
 	assert.equal((board.match(/class="control-field shiny-only"/g) ?? []).length, 2);
 	assert.match(board, /class="toggle-chip shiny-only"/);
