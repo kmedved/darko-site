@@ -705,13 +705,14 @@ test('a new combination of players already looked up reads nothing from the data
     assert.deepEqual(calls, [[1, 2], [3]]);
 });
 
+// Negative IDs are WOWY's players without an official one.
 test('unknown and invalid IDs come back null, and an unknown ID is read only once', async () => {
     const { calls, fetchNames } = nameSource({ 1: 'A' });
     const lookup = createPlayerNameLookup({ fetchNames, ttlMs: 60_000 });
     assert.deepEqual(await lookup([1, 999, 0, -4, 1.5, Number.NaN]), ['A', null, null, null, null, null]);
     assert.deepEqual(await lookup([999, 1, 1]), [null, 'A', 'A']);
     assert.deepEqual(await lookup([]), []);
-    assert.deepEqual(calls, [[1, 999]]);
+    assert.deepEqual(calls, [[-4, 1, 999]]);
 });
 
 test('simultaneous requests for the same players share one database read', async () => {

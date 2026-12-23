@@ -57,7 +57,7 @@ test('an unsupported custom title does not prevent an automatic social chart pre
 });
 
 test('unsupported website charts and malformed inputs use the wide branded card without altering their URL', async () => {
-  for (const query of ['ids=1&metric=x_minutes', 'ids=-10&metric=wowy_rapm', 'ids=1,2,3,4,5,6,7',
+  for (const query of ['ids=1&metric=x_minutes', 'ids=0&metric=wowy_rapm', 'ids=1,2,3,4,5,6,7',
     'ids=1,1', 'ids=1&min=bad', 'ids=1&min=25&max=19', 'ids=1&bandwidth=bad', 'ids=1&bandwidth=0', '']) {
     const url = new URL('https://www.darko.app/trajectories' + (query ? '?' + query : ''));
     const social = await careerShareMetadata(url);
@@ -85,4 +85,13 @@ test('social image serves successful PNGs and redirects failures to the wide bra
     const response = await socialChartResponse(event, render);
     assert.equal(response.status, 302); assert.equal(response.headers.get('location'), '/og-default.png');
   }
+});
+
+test('a WOWY career link previews its own card, which the assistant tools do not open', async () => {
+  const wowyNames = async (ids) => ids.map((id) => ({ 1449: 'Larry Bird', '-10': 'Early Star' }[id] ?? null));
+  const social = await careerShareMetadata(new URL('https://www.darko.app/trajectories?ids=1449,-10&metric=wowy_rapm'), { lookupNames: wowyNames });
+  assert.equal(social.chart, true);
+  assert.equal(social.title, 'Larry Bird vs. Early Star · DARKO WOWY RAPM by games played');
+  assert.equal(new URL(social.image).searchParams.get('metric'), 'wowy_rapm');
+  assert.throws(() => chartSpecFromUrl(social.url));
 });

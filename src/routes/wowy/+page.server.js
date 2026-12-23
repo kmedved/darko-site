@@ -7,6 +7,7 @@ import {
     getWowySeasonAdjustedPublication
 } from '$lib/server/supabase.js';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
+import { pageShareMetadata } from '$lib/server/charts/share.js';
 import {
     ADJUSTED_SEASON_FLOOR,
     filterWowyAdjustedSeasons
@@ -66,6 +67,9 @@ export async function load({ url, setHeaders }) {
     return {
         players,
         publication,
+        // The published table this view's ratings come from: Season-Adjusted, or the Daily for Current.
+        ratingsPublication: selectedView === 'current' ? publication : adjustedPublication,
+        social: pageShareMetadata(url),
         seasons,
         selectedSeason,
         selectedView,

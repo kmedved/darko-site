@@ -6,12 +6,13 @@ import { createHash } from 'node:crypto';
 import fontData from './assets/Archivo.ttf?inline';
 import { Resvg } from '@resvg/resvg-js';
 import css from '../../../app.css?raw';
-import { getFullPlayerTrajectoryHistory, getWowyPlayerHistory } from '../supabase.js';
+import { getFullPlayerTrajectoryHistory, getWowyPlayerHistory, getWowyPublication } from '../supabase.js';
 import { getLatestGameDate } from '../daily.js';
 import { staticRelease } from '../release/source.js';
 import { BURN_IN_METRICS, isBurnInRow, seriesShowBurnIn } from '../../utils/historyBurnIn.js';
-import { canonicalChartSpec } from './schema.js';
+import { canonicalCardSpec, canonicalChartSpec } from './schema.js';
 export { chartSpecSchema } from './schema.js';
+import { WOWY_CARD_METRICS } from '../../utils/careerChartSpec.js';
 import { prepareCareerSeries, summarizeCareerSeries } from '../../utils/careerChartData.js';
 import { chartPalette, renderCareerSvg, SOCIAL_CARD_SIZE } from './renderCareerSvg.js';
 
@@ -69,6 +70,21 @@ async function loadCareerChart(spec) {
   return { series, metadata };
 }
 
+// WOWY careers for a link-preview card. Every WOWY row is a game played, numbered from the player's
+// first WOWY game, so none is a partial career.
+async function loadWowyCareerCard(spec) {
+  const [histories, publication] = await Promise.all([
+    Promise.all(spec.ids.map((id) => getWowyPlayerHistory(id))), getWowyPublication()
+  ]);
+  const series = histories.map((history, index) => {
+    if (!history.rows.length) throw new Error(`No WOWY history for player ${spec.ids[index]}.`);
+    const rows = history.rows.map((row) => ({ ...row, game_num: row.career_game_num }));
+    return { ...prepareCareerSeries({ ...history, rows }, spec, index), partial_career: false };
+  });
+  if (!series.some((player) => player.points.length)) throw new Error('No history matches the requested metric and range.');
+  return { series, metadata: { dataset_as_of: publication?.data_through ?? null, history_note: 'WOWY RAPM, smoothed over each career.' } };
+}
+
 function rasterize(svg, width) {
   return Buffer.from(new Resvg(svg, {
     fitTo: { mode: 'width', value: width },
@@ -113,9 +129,9 @@ export async function buildCareerChart(input) {
  * naming the players, whatever the chart's own format, custom title or annotations.
  */
 export async function buildSocialCard(input) {
-  const spec = canonicalChartSpec({ ...input, title: '', format: 'wide', annotations: [], at: null });
+  const spec = canonicalCardSpec({ ...input, title: '', format: 'wide', annotations: [], at: null });
   return cachedRender('social:' + JSON.stringify(spec), async () => {
-    const { series, metadata } = await loadCareerChart(spec);
+    const { series, metadata } = await (WOWY_CARD_METRICS.includes(spec.metric) ? loadWowyCareerCard : loadCareerChart)(spec);
     const svg = renderCareerSvg(spec, series, metadata, chartPalette(css), { layout: 'social' });
     return { metadata, png: rasterize(svg, SOCIAL_CARD_SIZE.width) };
   });

@@ -1,8 +1,9 @@
 import { careerCoverage } from './careerCoverage.js';
-import { computeSeasonX, computeSeasonAgeX, getSeasonStartYear, formatSeasonEndYearLabel } from './seasonUtils.js';
+import { computeSeasonX, computeSeasonAgeX, computeSeasonXFromEndYear, getSeasonStartYear, formatSeasonEndYearLabel } from './seasonUtils.js';
 import { getChartTheme } from './chartTheme.js';
 import { loess } from './loess.js';
 import { ratingDate } from './frozenRatings.js';
+import { WOWY_CARD_METRICS } from './careerChartSpec.js';
 
 function seasonAgeDetails(row) {
   const season = Number.parseInt(row.season, 10) || getSeasonStartYear(row.date) + 1;
@@ -74,7 +75,9 @@ export function prepareCareerSeries(history, spec, index) {
   const played = history.rows.filter(isPlayedGame);
   const positioned = spec.scale === 'season-age' ? computeSeasonAgeX(played) : played;
   const filtered = filterCareerRows(positioned, spec);
-  const rows = spec.scale === 'seasons' ? computeSeasonX(filtered) : filtered;
+  // WOWY rows carry their season; the lockout and Bubble seasons' dates don't give it.
+  const seasonX = WOWY_CARD_METRICS.includes(spec.metric) ? computeSeasonXFromEndYear : computeSeasonX;
+  const rows = spec.scale === 'seasons' ? seasonX(filtered) : filtered;
   const points = rows.flatMap((row) => {
     const x = careerX(row, spec.scale);
     const y = Number.parseFloat(row[spec.metric]);
