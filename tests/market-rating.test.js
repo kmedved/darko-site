@@ -25,11 +25,11 @@ test('a row without a market rating has none; one with it carries the playoff va
 test('the market hint says it is experimental and, when known, which day its fit is from', () => {
     assert.equal(
         describeMarket('2026-10-26'),
-        'Player rating implied by closing betting spreads (points per 100 possessions). Experimental; as of Oct 26, 2026.'
+        'Player rating implied by closing betting spreads (points per 100 possessions). Teammates who play together are hard to tell apart, so it can differ from DPM by a point or two. Experimental; as of Oct 26, 2026.'
     );
     assert.equal(
         describeMarket(null),
-        'Player rating implied by closing betting spreads (points per 100 possessions). Experimental.'
+        'Player rating implied by closing betting spreads (points per 100 possessions). Teammates who play together are hard to tell apart, so it can differ from DPM by a point or two. Experimental.'
     );
     assert.match(describeMarket('2026-10-26', 'market_playoff_rating'), /playoff adjustment .*Experimental; as of Oct 26, 2026\.$/);
 });

@@ -722,6 +722,9 @@
 					{#key isWowyMetric}
 						<AllPlayerSearch
 							trajectories={isWowyMetric}
+							emptyMessage={isWowyMetric
+								? 'No matches'
+								: 'No matches. DARKO ratings start in 1996–97; for earlier players, choose a WOWY talent type.'}
 							onSelect={addPlayer}
 							exclude={excludeIds}
 						/>
