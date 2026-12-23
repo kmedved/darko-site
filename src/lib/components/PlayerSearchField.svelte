@@ -83,7 +83,7 @@
                         <span>
                             {player.player_name}
                             {#if isEarlierPlayer(player)}
-                                <span class="meta">Before 1996-97 · WOWY ratings only</span>
+                                <span class="meta">Before 1996-97 · WOWY only</span>
                             {:else if player.team_name || player.position}
                                 <span class="meta">{[player.team_name, player.position].filter(Boolean).join(' · ')}</span>
                             {/if}
