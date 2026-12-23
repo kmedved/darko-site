@@ -5,7 +5,7 @@ export const metricDefinitions = {
     box_dpm: 'Box-score-only DPM, built from core on-court box-score components.',
     on_off_dpm: 'On/off DPM, incorporating team-level impact when a player is on vs. off the court.',
     bayes_rapm_total: 'RAPM (regularized adjusted plus-minus) total, in points per 100 possessions above league average. Play-by-play only, with no box-score prior; updated daily.',
-    market_rating: 'Player rating implied by closing betting spreads (points per 100 possessions). Experimental.',
+    market_rating: 'Player rating implied by closing betting spreads (points per 100 possessions). Teammates who play together are hard to tell apart, so it can differ from DPM by a point or two. Experimental.',
     market_playoff_rating: 'Playoff rating implied by closing betting spreads: the market rating plus a persistent playoff adjustment (points per 100 possessions). Experimental.',
     wowy_rapm: 'Daily-grain synthetic RAPM estimate built consistently from the 1956-57 season onward. A retrospective, smoothed rating: each game\'s value can use the player\'s games both before and after that date, and the whole history is recomputed by the current model. It is not a before-game forecast.',
     wowy_orapm: 'Daily-grain synthetic offensive RAPM estimate, smoothed the same way as the total. Offensive and defensive attribution is less stable than total impact.',
