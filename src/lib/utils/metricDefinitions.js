@@ -1,7 +1,7 @@
 export const metricDefinitions = {
-    dpm: 'Full Daily Plus Minus, combining offensive and defensive contributions.',
-    o_dpm: 'Offensive DPM, representing projected offensive impact on scoreboard differential.',
-    d_dpm: 'Defensive DPM, representing projected defensive impact on scoreboard differential.',
+    dpm: 'Daily Plus Minus: the points per 100 possessions a player adds to his team\'s margin over an average player, forecast for his next game. Zero is average.',
+    o_dpm: 'The offensive part of DPM, in points per 100 possessions. Higher is better.',
+    d_dpm: 'The defensive part of DPM, in points per 100 possessions. Higher is better.',
     box_dpm: 'Box-score-only DPM, built from core on-court box-score components.',
     on_off_dpm: 'On/off DPM, incorporating team-level impact when a player is on vs. off the court.',
     bayes_rapm_total: 'RAPM (regularized adjusted plus-minus) total, in points per 100 possessions above league average. Play-by-play only, with no box-score prior; updated daily.',

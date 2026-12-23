@@ -85,7 +85,7 @@ test('the player page ranks skills, offers the presets, and names size and games
     assert.doesNotMatch(page, /apiActivePlayers/);
     assert.match(page, /rawValues=\{skillInfo\}\s*labels=\{SKILL_LABELS\}/);
     assert.match(chart, /return labels\[metric\] \?\? getMetricDisplayLabel\(metric\);/);
-    assert.match(page, /const since = Number\(playerInfo\.rookie_season\) < 1997 \? ' since 1996-97' : '';/);
+    assert.match(page, /const since = startsBeforeData \? ' since 1996-97' : '';/);
     // The Shiny view's sidebar scrolls when its controls outgrow the window, and its items keep
     // their height instead of shrinking to fit.
     assert.match(shinyCss, /max-height: calc\(100dvh - var\(--nav-sticky-offset\) - 48px\);\s*overflow-y: auto;/);
