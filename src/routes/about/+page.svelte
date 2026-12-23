@@ -374,6 +374,21 @@
 						Fantasy Lab each have a CSV download.
 					</p>
 				</details>
+				<details>
+					<summary>What happened to the DARKO Google Sheet?</summary>
+					<p>
+						It stopped updating in June 2026, and this site replaces most of it. Current DPM and the
+						projected stats are on the <a href="/">leaderboard</a>, past DPM on
+						<a href="/trajectories">Career Trajectories</a>, five-man lineups on
+						<a href="/lineups">Lineups</a> and projected wins on <a href="/standings">Standings</a>. RAPM
+						is on every player page and in <a href="/compare">Compare</a>.
+					</p>
+					<p>
+						Player props and the sheet's pace-impact ratings are no longer published. The Pace shown on
+						this site is something else: how fast DARKO expects the game to be played while he is on the
+						floor, not how much he speeds it up or slows it down.
+					</p>
+				</details>
 			</section>
 
 			<section id="glossary">
