@@ -1,4 +1,5 @@
 <script>
+    import OffBoardMatches from '$lib/components/OffBoardMatches.svelte';
     import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
     import { MAX_COMPARE_PLAYERS } from '$lib/utils/compareTransport.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
@@ -1159,6 +1160,7 @@
                                                 {watchOnly && watchSet.size === 0
                                                     ? 'You aren’t following anyone yet. Star a player to follow them.'
                                                     : 'No matching players.'}
+                                                {#if !watchOnly}<OffBoardMatches query={searchQuery} />{/if}
                                             </td>
                                         </tr>
                                     {:else}

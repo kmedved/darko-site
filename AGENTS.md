@@ -43,6 +43,7 @@
 - Player profile trend chart: `src/lib/components/TalentTrendChart.svelte`
 - Client-side API helpers: `src/lib/api.js`
 - Metric tooltip definitions: `src/lib/utils/metricDefinitions.js`
+- Players from before 1996-97 (WOWY ratings only, no profile page): `src/lib/utils/earlierPlayers.js`. Player searches use `apiSearchEveryPlayer`, which lists them after DARKO's matches and links to their WOWY chart. Don't switch those searches to `apiSearchPlayers`' `trajectories` option: it ranks everyone together, so earlier players push current ones off the list.
 - Fantasy Lab (`/projections`) scoring and per-game conversion: `src/lib/utils/fantasyScoring.js`
 - Current-player comparisons: `src/lib/utils/currentPlayerComps.js`, shown by `CurrentPlayerComps.svelte`. The top ten use standardized, weighted differences in current ratings, age and projected box-score style; the active player includes himself at 100. Retired players use their latest recorded profile as the reference. Historical Comps & futures remain separate.
 - Shared game-history and formatting helpers remain in `src/lib/utils/seismograph.js`; the Seismograph UI has been removed.

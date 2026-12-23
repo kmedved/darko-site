@@ -132,7 +132,7 @@ test('pages name their release; the pointer is never cached; player pages ship a
     assert.match(page, /if \(!pinned \|\| \(data\.releaseId && data\.releaseId !== pinned\.releaseId\)\) \{\s*if \(!recoverFromStaleChunk\(\)\)/);
     assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /releaseId: release\.index\.releaseId,/);
     assert.match(read('src/routes/+layout.svelte'), /hoverPreload = setTimeout\(\(\) => preloadReleaseCareer\(match\[1\]\), 120\);/);
-    assert.match(read('src/lib/components/AskDarko.svelte'), /const rows = await apiSearchPlayers\(text\);/);
+    assert.match(read('src/lib/components/AskDarko.svelte'), /const found = await apiSearchEveryPlayer\(text\);/);
 });
 
 test('a hover preload that finds a file gone never reloads; the reader’s own request does', async () => {

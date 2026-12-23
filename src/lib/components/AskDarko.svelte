@@ -1,6 +1,7 @@
 <script>
 	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
-	import { apiSearchPlayers } from '$lib/api.js';
+	import { apiSearchEveryPlayer } from '$lib/api.js';
+	import { besideEarlier, wowyChartHref } from '$lib/utils/earlierPlayers.js';
 	// Ask DARKO: the site-wide command bar (⌘K, Ctrl+K or /). Typing finds players, teams and
 	// pages, and answers questions (a trade, a comparison, "best defenders under 25", a date) with
 	// links into the site. utils/askDarko.js reads the question; this component shows and runs it.
@@ -30,6 +31,7 @@
 	let calendar = $state([]);
 	let loadFailed = $state(false);
 	let historical = $state([]);
+	let earlier = $state([]);
 	let inputEl = $state(null);
 	let dialogEl = $state(null);
 	let returnFocus = null;
@@ -62,7 +64,7 @@
 				team: row.team_name ?? null,
 				lastYear: typeof row.date === 'string' ? row.date.slice(0, 4) : null
 			}));
-		return matchPlayers(query, [...pool, ...former], { limit: 6 });
+		return besideEarlier(query, matchPlayers(query, [...pool, ...former], { limit: 6 }), earlier, (player) => player.name).players;
 	});
 
 	/** Groups of options, in reading order; every option gets its flat index. */
@@ -112,6 +114,17 @@
 			title: 'Players',
 			options: playerMatches.map((player) => ({ key: `p-${player.id}`, kind: 'player', player, href: `/player/${player.id}` }))
 		});
+		// Players DARKO has no rating for, after those it does.
+		add({
+			key: 'earlier',
+			title: 'Before 1996-97',
+			options: earlier.slice(0, 4).map((row) => ({
+				key: `e-${row.nba_id}`,
+				kind: 'player',
+				player: { id: row.nba_id, name: row.player_name, earlier: true },
+				href: wowyChartHref(row.nba_id)
+			}))
+		});
 		add({
 			key: 'pages',
 			title: 'Go to',
@@ -141,6 +154,7 @@
 		} else {
 			document.documentElement.classList.remove('ask-open');
 			historical = [];
+			earlier = [];
 			if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
 			returnFocus = null;
 		}
@@ -151,14 +165,17 @@
 		const text = query.trim();
 		if (!open || normalizeAskText(text).length < 3) {
 			historical = [];
+			earlier = [];
 			return;
 		}
 		const seq = ++searchSeq;
 		const timer = setTimeout(async () => {
 			try {
-				// The release's search index in the browser when the page has one (apiSearchPlayers).
-				const rows = await apiSearchPlayers(text);
-				if (seq === searchSeq) historical = Array.isArray(rows) ? rows : [];
+				// The release's search index in the browser when the page has one (api.js).
+				const found = await apiSearchEveryPlayer(text);
+				if (seq !== searchSeq) return;
+				historical = found.players;
+				earlier = found.earlier;
 			} catch {
 				// Former players are an extra; current players and pages still answer.
 			}
@@ -269,6 +286,7 @@
 	}
 
 	function playerMeta(player) {
+		if (player.earlier) return 'WOWY ratings only';
 		if (player.current) {
 			const abbr = teamAbbr(player.team) || 'Free agent';
 			return `${abbr} · ${formatSigned(player.dpm, 1)}`;

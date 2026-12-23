@@ -664,6 +664,12 @@
 		}
 	}
 
+	// He has no DPM to chart, so the chart moves to WOWY RAPM with him on it.
+	function addEarlierPlayer(player) {
+		talentType = 'wowy_rapm';
+		return addPlayer(player);
+	}
+
 	async function addPlayer(player) {
 		const kind = isWowyMetric ? 'wowy' : 'darko';
 		if (!addPlayerShell(player, kind)) return;
@@ -722,10 +728,8 @@
 					{#key isWowyMetric}
 						<AllPlayerSearch
 							trajectories={isWowyMetric}
-							emptyMessage={isWowyMetric
-								? 'No matches'
-								: 'No matches. DARKO ratings start in 1996–97; for earlier players, choose a WOWY talent type.'}
 							onSelect={addPlayer}
+							onSelectEarlier={addEarlierPlayer}
 							exclude={excludeIds}
 						/>
 					{/key}
