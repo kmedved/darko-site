@@ -269,7 +269,7 @@
             .attr('fill', 'var(--text-secondary)')
             .attr('font-size', '12px')
             .attr('font-weight', '600')
-            .text('Projected Age at Retirement');
+            .text('Age After Expected Seasons');
     }
 </script>
 
@@ -279,7 +279,7 @@
             {svgEl}
             captureRootEl={chartRootEl}
             filenameBase={exportFilenameBase}
-            buttonAriaLabel="Download retirement age chart"
+            buttonAriaLabel="Download age after expected seasons chart"
         />
     </div>
     <div class="chart-shell">
