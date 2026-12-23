@@ -1,8 +1,8 @@
 /**
- * Players in the news, for Career Trajectories. A daily Codex automation writes
- * src/lib/data/trending.json ({ date, players: [{ nba_id, name, reason }] }) and pushes it,
- * which redeploys the site. The page opens on these players while the file is current and on a
- * random active player once it goes stale.
+ * Players in the news, for Career Trajectories. nba_darko's nightly release searches the day's
+ * news for them and ships them as its shared `trending` file ({ date, players: [{ nba_id, name,
+ * reason }] }), so they arrive with the ratings. The page opens on these players while the file is
+ * current and on the top active players by DPM otherwise.
  */
 
 export const MAX_NEWS_PLAYERS = 5;

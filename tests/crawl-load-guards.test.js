@@ -197,7 +197,7 @@ test('routes without a rule keep their query strings untouched', () => {
         '/standings?anything=1',
         '/rewind?asof=2016-06-19&x=1',
         '/scatterplot?x=dpm&y=o_dpm',
-        '/api/active-players?view=random',
+        '/api/active-players?view=search',
         '/api/player/2544/wowy-history?anything=1',
         '/api/charts/career.png?ids=2544&width=2400&download=1'
     ]) {
@@ -534,11 +534,6 @@ test('HTML documents revalidate in the browser; data and API responses keep five
     // A response the route didn't cache is left alone.
     const plain = await handle({ event: hookEvent('/rate'), resolve: async () => new Response('x', { headers: { 'content-type': 'text/html', 'cache-control': 'no-store' } }) });
     assert.equal(plain.headers.get('cache-control'), 'no-store');
-});
-
-test("Trajectories' Random button picks in the browser from the cached list", () => {
-    assert.doesNotMatch(read('src/routes/api/active-players/+server.js'), /Math\.random/);
-    assert.match(read('src/routes/trajectories/+page.svelte'), /apiActivePlayers\(\{ view: 'random' \}\);[\s\S]{0,200}Math\.floor\(Math\.random\(\) \* players\.length\)/);
 });
 
 // ---- Pages that restore many players fetch them a few at a time ----
