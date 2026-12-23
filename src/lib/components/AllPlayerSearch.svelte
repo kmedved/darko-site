@@ -7,7 +7,7 @@
 		PLAYER_SEARCH_MIN_QUERY_LENGTH
 	} from '$lib/utils/playerSearch.js';
 
-	let { onSelect, exclude = [], trajectories = false } = $props();
+	let { onSelect, exclude = [], trajectories = false, emptyMessage = 'No matches' } = $props();
 
 	let query = $state('');
 	let rawResults = $state([]);
@@ -65,6 +65,7 @@
 	bind:query
 	{results}
 	{statusMessage}
+	{emptyMessage}
 	placeholder="Search any player (current or retired)..."
 	onQueryChange={handleQueryChange}
 	{onSelect}
