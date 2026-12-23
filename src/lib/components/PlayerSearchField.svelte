@@ -1,5 +1,6 @@
 <script>
     import { formatSignedMetric } from '$lib/utils/csvPresets.js';
+    import { isEarlierPlayer } from '$lib/utils/earlierPlayers.js';
     import { PLAYER_SEARCH_MIN_QUERY_LENGTH } from '$lib/utils/playerSearch.js';
 
     let {
@@ -81,13 +82,17 @@
                     >
                         <span>
                             {player.player_name}
-                            {#if player.team_name || player.position}
+                            {#if isEarlierPlayer(player)}
+                                <span class="meta">Before 1996-97 · WOWY ratings only</span>
+                            {:else if player.team_name || player.position}
                                 <span class="meta">{[player.team_name, player.position].filter(Boolean).join(' · ')}</span>
                             {/if}
                         </span>
-                        <span class="dpm-val {dpmClass(player.dpm)}">
-                            {formatSignedMetric(player.dpm)}
-                        </span>
+                        {#if !isEarlierPlayer(player)}
+                            <span class="dpm-val {dpmClass(player.dpm)}">
+                                {formatSignedMetric(player.dpm)}
+                            </span>
+                        {/if}
                     </button>
                 {/each}
             {:else if emptyMessage}
