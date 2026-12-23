@@ -3,8 +3,8 @@
 Usage: python scripts/export-wowy-1997-display.py /absolute/path/composite_rapm.parquet /absolute/path/player_ratings.parq
 Requires DuckDB. Update the documented source hashes when the extract changes.
 The Daily's date column may be an ISO string or a timestamp; both are read as dates. The source
-must be a pregame (causal) Daily: a two-sided, smoothed Daily would put later games into DPM's
-1996-97 display.
+is the two-sided p13 Daily, so later games, including a player's own after a carried-back debut
+state, feed DPM's 1996-97 display; the owner accepted that for the site on 2026-12-22 (nba_darko#1043).
 
 WOWY's first state for a player is his debut day, but the published ratings can carry him on earlier no-minute
 rows (on a roster, not yet played). Those rows get his debut-day pregame state. It holds no game of his, so it adds
