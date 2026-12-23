@@ -615,7 +615,7 @@
 								</p>
 							</div>
 						</header>
-						<ProjectedBoxScore box={boxScore} playerName={playerInfo.player_name} />
+						<ProjectedBoxScore box={boxScore} paceImpact={data.paceImpact} playerName={playerInfo.player_name} />
 					</section>
 				{/if}
 

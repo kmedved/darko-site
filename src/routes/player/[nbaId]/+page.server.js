@@ -3,6 +3,7 @@ import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
+import { getPaceImpact } from '$lib/server/paceImpact.js';
 import { error } from '@sveltejs/kit';
 import { PLAYER_HISTORY_CACHE, loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { staticRelease } from '$lib/server/release/source.js';
@@ -76,7 +77,12 @@ export async function load({ params, url, setHeaders }) {
  */
 async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
-    const [panel, career, daily] = await Promise.all([release.panel(nbaId), release.career(nbaId), release.shared('daily')]);
+    const [panel, career, daily, paceImpact] = await Promise.all([
+        release.panel(nbaId),
+        release.career(nbaId),
+        release.shared('daily'),
+        getPaceImpact().catch(partialFallback(null))
+    ]);
     if (!panel || !career?.profile.length) error(404, `Player ${nbaId} not found`);
     const name = panel.playerInfo?.player_name;
     const shareUrl = new URL(`/player/${nbaId}?ids=${nbaId}`, 'https://www.darko.app');
@@ -96,6 +102,7 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
         currentComps: panel.currentComps,
         dpmRank: panel.dpmRank,
         percentiles: panel.percentiles,
+        paceImpact: paceImpact?.get(nbaId) ?? null,
         ratingsThrough: daily.ratingsThrough ?? null
     };
 }

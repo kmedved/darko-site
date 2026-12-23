@@ -148,6 +148,40 @@ const COLUMN_DEFINITIONS = Object.freeze({
         decimals: 1,
         metricKey: 'x_pace'
     },
+    // Named by their group's heading, so `name` is the full name where that isn't read.
+    pace_impact: {
+        key: 'pace_impact',
+        label: 'Total',
+        name: 'Pace impact',
+        type: 'number',
+        align: 'right',
+        alignClass: 'num',
+        dataType: 'number',
+        format: 'signed',
+        metricKey: 'pace_impact'
+    },
+    off_pace_impact: {
+        key: 'off_pace_impact',
+        label: 'Off',
+        name: 'Pace impact on offense',
+        type: 'number',
+        align: 'right',
+        alignClass: 'num',
+        dataType: 'number',
+        format: 'signed',
+        metricKey: 'off_pace_impact'
+    },
+    def_pace_impact: {
+        key: 'def_pace_impact',
+        label: 'Def',
+        name: 'Pace impact on defense',
+        type: 'number',
+        align: 'right',
+        alignClass: 'num',
+        dataType: 'number',
+        format: 'signed',
+        metricKey: 'def_pace_impact'
+    },
     x_pts_100: {
         key: 'x_pts_100',
         label: 'Pts/100',
@@ -298,6 +332,9 @@ export const LEADERBOARD_COLUMNS = buildColumns(
     }
 );
 
+// Only the Pace set shows these, first so a phone shows them; All stats is wide enough without them.
+const PACE_IMPACT_COLUMNS = buildColumns(['pace_impact', 'off_pace_impact', 'def_pace_impact']);
+
 export const TEAM_PLAYER_COLUMNS = buildColumns(
     ['player_name', 'position', ...SHARED_PLAYER_METRIC_KEYS]
 );
@@ -306,6 +343,7 @@ export const TEAM_PLAYER_COLUMNS = buildColumns(
 export const COLUMN_GROUPS = Object.freeze({
     impact: 'Impact',
     role: 'Role',
+    paceImpact: 'Pace impact per 48',
     per100: 'Per 100',
     shooting: 'Shooting',
     value: 'Value'
@@ -323,6 +361,9 @@ const COLUMN_GROUP_BY_KEY = Object.freeze({
     market_rating: 'impact',
     x_minutes: 'role',
     x_pace: 'role',
+    pace_impact: 'paceImpact',
+    off_pace_impact: 'paceImpact',
+    def_pace_impact: 'paceImpact',
     x_pts_100: 'per100',
     x_ast_100: 'per100',
     x_fg_pct: 'shooting',
@@ -338,9 +379,16 @@ export const COLUMN_SETS = Object.freeze([
     { key: 'all', label: 'All stats', columns: null },
     { key: 'impact', label: 'Impact', columns: ['dpm', 'o_dpm', 'd_dpm', 'box_dpm', 'on_off_dpm', 'market_rating', 'x_minutes'] },
     { key: 'box', label: 'Box score', columns: ['dpm', 'x_minutes', 'x_pace', 'x_pts_100', 'x_ast_100'] },
+    { key: 'pace', label: 'Pace', columns: ['dpm', 'pace_impact', 'off_pace_impact', 'def_pace_impact', 'x_minutes', 'x_pace'] },
     { key: 'shooting', label: 'Shooting', columns: ['dpm', 'x_pts_100', 'x_fg_pct', 'x_fg3_pct', 'x_ft_pct'] },
     { key: 'value', label: 'Value', columns: ['dpm', 'x_minutes', 'sal_market_fixed', 'actual_salary', 'surplus_value'] }
 ]);
+
+/** The sets a board can fill: Pace needs pace impact, which only today's board has. */
+export function columnSetsFor(players) {
+    const hasPaceImpact = players.some((player) => Number.isFinite(player?.pace_impact));
+    return COLUMN_SETS.filter((set) => set.key !== 'pace' || hasPaceImpact);
+}
 
 // Every set keeps who the player is, and the season line and Time Machine columns beside DPM.
 const ALWAYS_SHOWN = new Set(['_rank', 'player_name', 'team_name', '_trend', 'now_dpm', 'since_dpm']);
@@ -358,7 +406,8 @@ export function leaderboardTableColumns({ trends = false, asOf = false, set = 'a
         return [
             column,
             ...(trends ? [{ ...TREND_COLUMN, label: asOf ? 'To date' : 'Season' }] : []),
-            ...(asOf ? [COLUMN_DEFINITIONS.now_dpm, COLUMN_DEFINITIONS.since_dpm] : [])
+            ...(asOf ? [COLUMN_DEFINITIONS.now_dpm, COLUMN_DEFINITIONS.since_dpm] : []),
+            ...(set === 'pace' ? PACE_IMPACT_COLUMNS : [])
         ];
     })
         .filter((column) => !keep || ALWAYS_SHOWN.has(column.key) || keep.includes(column.key))

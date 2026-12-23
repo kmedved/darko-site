@@ -14,8 +14,8 @@
     } from '$lib/utils/csvPresets.js';
     import {
         buildPlayerTableSortConfig,
-        COLUMN_SETS,
         columnGroupCells,
+        columnSetsFor,
         formatLeaderboardCell,
         getLeaderboardCellValue,
         leaderboardTableColumns
@@ -114,13 +114,16 @@
     // Compare and Career Trajectories both take six; the Scatterplot highlights up to eight.
     const MAX_PICKS = MAX_COMPARE_PLAYERS;
     const players = $derived(Array.isArray(data.players) ? data.players : unpackRows(data.players));
+    // The column sets this board can fill; a set it can't falls back to All stats.
+    const columnSets = $derived(columnSetsFor(players));
+    const activeColumnSet = $derived(columnSets.some((set) => set.key === columnSet) ? columnSet : 'all');
     // The split bar after Def, the optional sparkline, and with the Time Machine set Now and Since.
     // The Shiny view keeps every column, as the archived app did.
     const playerColumns = $derived(
         leaderboardTableColumns({
             trends: showTrends,
             asOf: Boolean(data.asOf),
-            set: isShinyView ? 'all' : columnSet
+            set: isShinyView ? 'all' : activeColumnSet
         })
     );
     // A heading row names the column groups (Impact, Role, Per 100, Shooting, Value), Modern only.
@@ -202,7 +205,7 @@
             positions: POSITION_GROUPS.map((group) => group.key),
             ages: AGE_GROUPS.map((group) => group.key),
             dists: distributionMetrics.map((metric) => metric.key),
-            columnSets: COLUMN_SETS.map((set) => set.key)
+            columnSets: columnSets.map((set) => set.key)
         });
         const current = {
             team: teamFilter,
@@ -240,7 +243,7 @@
         sort: activeSortColumn,
         dir: sortDirection,
         dist: distributionMetric,
-        cols: columnSet,
+        cols: activeColumnSet,
         ranges
     });
     let urlSyncTimer = 0;
@@ -397,6 +400,7 @@
     const leaderboardCsvColumnsForExport = $derived(
         leaderboardCsvColumns
             .filter((col) => col.accessor !== 'bayes_rapm_total' && col.accessor !== 'tr_minutes')
+            .filter((col) => !col.accessor.endsWith('pace_impact') || columnSets.some((set) => set.key === 'pace'))
             .flatMap((col) => {
                 if (col.accessor === 'x_minutes') return [{ ...col, format: fmtMpg }];
                 if (col.accessor !== 'd_dpm' || !data.asOf) return [col];
@@ -1102,11 +1106,11 @@
                     <!-- The table's own bar: its column sets as tabs, and the season line. -->
                     <div class="view-bar modern-only">
                         <div class="column-tabs" role="group" aria-label="Columns">
-                            {#each COLUMN_SETS as set (set.key)}
+                            {#each columnSets as set (set.key)}
                                 <button
                                     type="button"
-                                    class:active={columnSet === set.key}
-                                    aria-pressed={columnSet === set.key}
+                                    class:active={activeColumnSet === set.key}
+                                    aria-pressed={activeColumnSet === set.key}
                                     onclick={() => (columnSet = set.key)}
                                 >
                                     {set.label}
@@ -1468,7 +1472,7 @@
             {#if column.sortable === false}
                 <th scope="col" class={column.alignClass}>{column.label}</th>
             {:else}
-                <th scope="col" class={column.alignClass} aria-sort={getSortAriaValue(activeSortColumn, sortDirection, column.key)}>{column.label}</th>
+                <th scope="col" class={column.alignClass} aria-sort={getSortAriaValue(activeSortColumn, sortDirection, column.key)}>{column.name ?? column.label}</th>
             {/if}
         {/each}
     </tr>
@@ -1510,7 +1514,7 @@
                         <button
                             type="button"
                             class="sort-button"
-                            aria-label={`Sort by ${column.label}`}
+                            aria-label={`Sort by ${column.name ?? column.label}`}
                             onclick={(event) => {
                                 event.stopPropagation();
                                 toggleSort(column.key);

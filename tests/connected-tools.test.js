@@ -271,7 +271,7 @@ test('the pages behind the fixes: freshness from games, picks that stay honest, 
 	assert.match(daily, /\.from\('game_updates'\)\.select\('date'\)\.order\('date', \{ ascending: false \}\)\.limit\(1\)/);
 	assert.match(
 		server,
-		/\[snapshot, ratingsThrough, seasonGames\] = await Promise\.all\(\[\s*getActivePlayers\(\),\s*getLatestGameDate\(\)\.catch\(partialFallback\(null\)\),/
+		/\[snapshot, ratingsThrough, seasonGames, paceImpact\] = await Promise\.all\(\[\s*getActivePlayers\(\),\s*getLatestGameDate\(\)\.catch\(partialFallback\(null\)\),/
 	);
 
 	assert.match(team, /Ratings through \{formatAsOfDate\(ratingsThrough, \{ short: true \}\)\}/);
