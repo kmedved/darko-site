@@ -72,7 +72,7 @@ export function dpmRank(nbaId, activePlayers) {
 
 /**
  * The contract and longevity tiles: fair value, salary, surplus, WARP, projected seasons left and
- * retirement age (the survival model's main numbers; its `_cal` columns, calibrated on retired players
+ * his age after them (the survival model's main numbers; its `_cal` columns, calibrated on retired players
  * only, run about 0.3 seasons low). Tiles without a value are left out. `inSeason`:
  * the offseason's placeholder rows publish WARP at about a tenth of the season's (Jokic 1.7 on
  * 2026-07-26 against 15.8 at the season's end), so WARP waits for the season.
@@ -93,7 +93,7 @@ export function contractTiles(info, { inSeason = true } = {}) {
 			: { key: 'surplus', label: 'Surplus', value: formatSignedMillions(surplus), note: 'Value minus salary', tone: surplus >= 0 ? 'up' : 'down' },
 		warp === null ? null : { key: 'warp', label: 'WARP', value: warp.toFixed(1), note: 'Wins above replacement' },
 		seasonsLeft === null ? null : { key: 'seasons', label: 'Seasons left', value: seasonsLeft.toFixed(1), note: 'Projected, within 15' },
-		retiresAt === null ? null : { key: 'retires', label: 'Retires at', value: retiresAt.toFixed(1), note: 'Projected age' }
+		retiresAt === null ? null : { key: 'retires', label: 'Age by then', value: retiresAt.toFixed(1), note: 'A minimum if young' }
 	].filter(Boolean);
 }
 

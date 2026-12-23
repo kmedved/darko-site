@@ -19,8 +19,8 @@ test('longevityCsvColumns includes required projection headers and accessors', (
         'Rookie Season',
         'Regular-Season Games',
         'Age',
-        'Est. Retirement Age',
-        'Years Remaining',
+        'Age After Expected Seasons',
+        'Expected Seasons Left (of next 15)',
         ...Array.from({ length: 15 }, (_, index) => `+${index + 1}`)
     ];
 
