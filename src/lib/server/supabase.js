@@ -1111,7 +1111,7 @@ export function getWowyAdjustedAllTimePage(options = {}) {
  * Every team and height the all-time WOWY filters can match, for one rating mode. Reads only the
  * team columns of each published player-season, once an hour.
  */
-export async function getWowyAllTimeFilterOptions(ratingMode = 'average') {
+export async function getWowyAllTimeFilterOptions(ratingMode = 'adjusted') {
     const release = staticRelease();
     if (ratingMode === 'adjusted' && release?.wowyHas?.('leaderboard')) {
         const prepared = await release.wowyShared('leaderboard');
