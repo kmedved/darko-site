@@ -97,12 +97,12 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
         historyComplete: false,
         // Which release this page came from, so a tab reading an older one reloads rather than mix.
         releaseId: release.index.releaseId,
+        paceImpact: paceImpact?.get(nbaId) ?? null,
         comps: panel.comps,
         seasons: panel.seasons,
         currentComps: panel.currentComps,
         dpmRank: panel.dpmRank,
         percentiles: panel.percentiles,
-        paceImpact: paceImpact?.get(nbaId) ?? null,
         ratingsThrough: daily.ratingsThrough ?? null
     };
 }
