@@ -268,12 +268,14 @@
 			d += Math.round(playerInfo.draft_year) + ' Draft';
 			parts.push(d);
 		}
-		if (playerInfo.rookie_season) parts.push('Rookie ' + playerInfo.rookie_season);
-		// The season table starts in 1996-97, so an earlier debut's games count from there.
+		// The data starts in 1996-97, so a first season of 1997 is a true rookie year only for the 1996
+		// draft class. Anyone else's games count from there.
+		const startsBeforeData = Number(playerInfo.rookie_season) <= 1997 && Number(playerInfo.draft_year) !== 1996;
+		if (playerInfo.rookie_season && !startsBeforeData) parts.push('Rookie ' + playerInfo.rookie_season);
 		const games = careerGames(data.seasons);
-		const since = Number(playerInfo.rookie_season) < 1997 ? ' since 1996-97' : '';
+		const since = startsBeforeData ? ' since 1996-97' : '';
 		if (games.regular > 0) parts.push(`${games.regular.toLocaleString('en-US')} games${since}`);
-		if (games.playoffs > 0) parts.push(`${games.playoffs.toLocaleString('en-US')} playoff games`);
+		if (games.playoffs > 0) parts.push(`${games.playoffs.toLocaleString('en-US')} playoff games${since}`);
 		return parts.join(' · ');
 	});
 

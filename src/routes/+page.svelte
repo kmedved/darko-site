@@ -799,10 +799,11 @@
                 <p class="page-lede">{formatSeasonEndYearLabel(data.selectedSeason)} season: ratings for each team's opening game, not season averages.</p>
             {:else if data.ratingsThrough}
                 <p class="page-lede">
-                    Daily Player Metrics for every NBA player. Ratings through {formatAsOfDate(data.ratingsThrough)}.
+                    DPM (Daily Plus Minus) is the points per 100 possessions a player adds over an average one, forecast for his next game. Zero is average.
+                    Ratings through {formatAsOfDate(data.ratingsThrough)}.
                 </p>
             {:else}
-                <p class="page-lede">Daily Player Metrics for every NBA player, updated nightly.</p>
+                <p class="page-lede">DPM (Daily Plus Minus) is the points per 100 possessions a player adds over an average one, forecast for his next game. Zero is average.</p>
             {/if}
             {#if Number(asOf?.season ?? data.selectedSeason) === 1997}
                 <p class="page-lede">{BURN_IN_NOTE}</p>
