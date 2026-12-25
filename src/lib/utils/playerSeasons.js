@@ -4,6 +4,7 @@
  * the current players whose ten closest comps include one of this player's seasons.
  */
 
+import { currentSeasonEndYear } from './seasonUtils.js';
 import { AS_OF_PARAM, seasonLabelFromEndYear } from './timeMachine.js';
 import { teamAbbrFromId } from './teamAbbreviations.js';
 
@@ -33,6 +34,14 @@ export function seasonUnderWay(row, now = new Date()) {
 	if (!row || !(toNumber(row.tm_id) > 0)) return false;
 	const time = Date.parse(`${String(row.date ?? '').slice(0, 10)}T00:00:00Z`);
 	return Number.isFinite(time) && now.getTime() - time <= SEASON_UNDER_WAY_DAYS * DAY_MS;
+}
+
+/**
+ * Whether a player's latest row is from an earlier season than the one under way, so his rating is
+ * his last. A free agent could still sign, so he isn't one.
+ */
+export function isPastPlayer(row, now = new Date()) {
+	return Boolean(row) && Number(row.active_roster) !== 1 && !row.free_agent && Number(row.season) < currentSeasonEndYear(now);
 }
 
 /**

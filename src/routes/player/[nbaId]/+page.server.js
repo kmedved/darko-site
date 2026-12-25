@@ -96,6 +96,7 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
         currentComps: panel.currentComps,
         dpmRank: panel.dpmRank,
         percentiles: panel.percentiles,
+        hasWowy: Boolean(release.index.wowy?.players?.[String(nbaId)]),
         ratingsThrough: daily.ratingsThrough ?? null
     };
 }

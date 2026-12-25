@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { projectedBoxScore } from '../src/lib/utils/boxScore.js';
 import { projectPerGame } from '../src/lib/utils/fantasyScoring.js';
-import { echoRows, seasonRows, seasonUnderWay } from '../src/lib/utils/playerSeasons.js';
+import { echoRows, isPastPlayer, seasonRows, seasonUnderWay } from '../src/lib/utils/playerSeasons.js';
 
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
@@ -87,6 +87,15 @@ test('player pages and the Teams page wire the ports in', async () => {
     assert.match(teams, /teamsOverview\(ratings, sim\)/);
     const layout = await read('src/routes/+layout.svelte');
     assert.match(layout, /\{ href: '\/teams', label: 'Teams'/);
+});
+
+test('a rating is final once its season is over, but not for a free agent', () => {
+    const today = new Date('2026-12-23T12:00:00Z');
+    assert.equal(isPastPlayer({ season: 2016, active_roster: 0 }, today), true);
+    assert.equal(isPastPlayer({ season: 2027, active_roster: 0, free_agent: true }, today), false);
+    // In July, before he signs for the new season.
+    assert.equal(isPastPlayer({ season: 2027, active_roster: 0, free_agent: true }, new Date('2027-07-10T12:00:00Z')), false);
+    assert.equal(isPastPlayer({ season: 2027, active_roster: 1 }, today), false);
 });
 
 test('a season is "so far" only while its latest row is recent, so the 2026 Finalists read final', async () => {
