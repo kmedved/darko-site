@@ -384,9 +384,10 @@
 						is on every player page and in <a href="/compare">Compare</a>.
 					</p>
 					<p>
-						Player props and the sheet's pace-impact ratings aren't here yet, but they are planned. The
-						Pace on the site today is something else: how fast DARKO expects the game to be played while
-						a player is on the floor, not how much he speeds it up or slows it down.
+						Pace impact, how much a player speeds the game up or slows it down, is under Pace on the
+						leaderboard and on player pages. It isn't the same as projected Pace, which is how fast DARKO
+						expects the game to be played while he is on the floor. Player props aren't here yet, but they
+						are planned.
 					</p>
 				</details>
 			</section>
