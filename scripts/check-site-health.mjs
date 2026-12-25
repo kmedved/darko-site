@@ -36,7 +36,7 @@ await check('Player page', async () => {
 });
 
 await check('Active players API', async () => {
-    const rows = await (await get('/api/active-players?view=random', { accept: 'application/json' })).json();
+    const rows = await (await get('/api/active-players?view=search', { accept: 'application/json' })).json();
     if (!Array.isArray(rows) || rows.length < 300) throw new Error(`expected 300+ active players, got ${Array.isArray(rows) ? rows.length : typeof rows}`);
     return `${rows.length} players`;
 });

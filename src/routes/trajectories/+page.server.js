@@ -1,7 +1,7 @@
 import { careerShareMetadata } from '$lib/server/charts/share.js';
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getPlayerNames } from '$lib/server/supabase.js';
-import trending from '$lib/data/trending.json';
+import { staticRelease } from '$lib/server/release/source.js';
 import { newsPlayers } from '$lib/utils/trending.js';
 
 // The server only adds the link-preview metadata (player names, cached per player rather than
@@ -17,5 +17,7 @@ const TRAJECTORIES_PAGE_CACHE = {
 
 export async function load({ url, setHeaders }) {
     setEdgeCache(setHeaders, TRAJECTORIES_PAGE_CACHE);
+    const release = staticRelease();
+    const trending = release?.index.shared.trending ? await release.shared('trending') : null;
     return { newsPlayers: newsPlayers(trending), social: await careerShareMetadata(url, { lookupNames: getPlayerNames }) };
 }

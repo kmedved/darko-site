@@ -11,6 +11,7 @@
 		apiWowyPublication
 	} from '$lib/api.js';
 	import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '$lib/utils/settleWithConcurrency.js';
+	import { MAX_NEWS_PLAYERS } from '$lib/utils/trending.js';
 	import {
 		computeSeasonX,
 		computeSeasonAgeX,
@@ -592,7 +593,7 @@
 			// Open on the players in today's news.
 			preloadPlayersById(newsPlayers.map((player) => player.nbaId), initialKind);
 		} else {
-			loadRandomPlayer(initialKind);
+			loadTopPlayers(initialKind);
 		}
 		initialLoadDone = true;
 	});
@@ -641,22 +642,14 @@
 		}
 	}
 
-	async function loadRandomPlayer(historyKind = null) {
+	// Without a current news list, the page opens on the best active players.
+	async function loadTopPlayers(historyKind) {
 		pendingLoads += 1;
 		error = null;
 		try {
-			const players = await apiActivePlayers({ view: 'random' });
-			if (players.length === 0) {
-				error = 'No players available for random selection.';
-				return;
-			}
-
-			const randomIndex = Math.floor(Math.random() * players.length);
-			const randomPlayer = players[randomIndex];
-			const kind = historyKind ?? (isWowyMetric ? 'wowy' : 'darko');
-			if (addPlayerShell(randomPlayer, kind)) {
-				await loadHistory(randomPlayer.nba_id, kind);
-			}
+			const players = await apiActivePlayers({ view: 'search' });
+			const top = [...players].sort((a, b) => b.dpm - a.dpm).slice(0, MAX_NEWS_PLAYERS);
+			await preloadPlayersById(top.map((player) => player.nba_id), historyKind);
 		} catch (err) {
 			error = err.message;
 		} finally {

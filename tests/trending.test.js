@@ -66,28 +66,19 @@ test('unusable files and entries are skipped', () => {
 	);
 });
 
-test('the committed file has the shape the automation writes', async () => {
-	const file = JSON.parse(await read('src/lib/data/trending.json'));
-	assert.match(file.date, /^\d{4}-\d{2}-\d{2}$/);
-	assert.ok(Array.isArray(file.players));
-	for (const player of file.players) {
-		assert.ok(Number.isInteger(player.nba_id) && player.nba_id > 0, `bad nba_id ${player.nba_id}`);
-		assert.equal(typeof player.name, 'string');
-	}
-});
-
 test('Career Trajectories opens on a player in the news while the file is current', async () => {
 	const [page, load] = await Promise.all([
 		read('src/routes/trajectories/+page.svelte'),
 		read('src/routes/trajectories/+page.server.js')
 	]);
-	assert.match(load, /import trending from '\$lib\/data\/trending\.json';/);
+	// The nightly release's list, when it has one.
+	assert.match(load, /release\?\.index\.shared\.trending \? await release\.shared\('trending'\) : null;/);
 	assert.match(load, /newsPlayers: newsPlayers\(trending\)/);
 
-	// A shared link's players come first, then the players in the news, then anyone active.
+	// A shared link's players come first, then the players in the news, then the top players.
 	assert.match(
 		page,
-		/if \(ids\) \{[\s\S]*?\} else if \(newsPlayers\.length > 0\) \{[\s\S]*?preloadPlayersById\(newsPlayers\.map\(\(player\) => player\.nbaId\), initialKind\);\s*\} else \{\s*loadRandomPlayer\(initialKind\);/
+		/if \(ids\) \{[\s\S]*?\} else if \(newsPlayers\.length > 0\) \{[\s\S]*?preloadPlayersById\(newsPlayers\.map\(\(player\) => player\.nbaId\), initialKind\);\s*\} else \{\s*loadTopPlayers\(initialKind\);/
 	);
 	// Under the chart, why each of them is in the news, beside a dot in their line's color.
 	assert.match(page, /\{#each newsNotes as note \(note\.nba_id\)\}\s*<li style:--player-color=\{note\.color\}><span>\{note\.name\}<\/span> \{note\.detail\}<\/li>/);

@@ -25,7 +25,6 @@ const PLAYER_VIEW_FIELDS = Object.freeze({
         'x_fg3_pct',
         'surplus_value'
     ],
-    random: ['nba_id', 'player_name', 'team_name', 'position', 'dpm'],
     percentiles: [
         'nba_id',
         'position',
