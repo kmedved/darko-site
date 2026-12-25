@@ -306,6 +306,8 @@ test('all-time WOWY API forwards complete filters into bounded server pages', as
     assert.match(contents, /WOWY_ALL_TIME_PAGE_SIZE/);
     assert.match(contents, /getWowyAllTimePage/);
     assert.match(contents, /getWowyAdjustedAllTimePage/);
+    // Season-Adjusted unless a caller asks for the retired average.
+    assert.match(contents, /get\('rating'\) === 'average'\s*\? 'average'\s*: 'adjusted';/);
     assert.match(contents, /minPossessions: numericParam\(url, 'min_possessions'\)/);
     assert.match(contents, /maxPossessions: numericParam\(url, 'max_possessions'\)/);
     assert.match(contents, /offset: numericParam\(url, 'offset'\) \?\? 0/);
