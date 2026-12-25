@@ -1,6 +1,7 @@
 <script>
     import { teamLogoUrl as logoUrlForTeam } from '$lib/utils/teamLogos.js';
     import { goto, replaceState } from '$app/navigation';
+    import { page } from '$app/stores';
     import { untrack } from 'svelte';
     import {
         exportCsvRows,
@@ -19,7 +20,9 @@
         buildPresetHeatScales,
         getMetricHeatVariables
     } from '$lib/utils/metricHeatScales.js';
+    import { readWowyFilters, writeWowyFilters } from '$lib/utils/wowyFilterState.js';
     import MetricTooltip from '$lib/components/MetricTooltip.svelte';
+    import SocialMetadata from '$lib/components/SocialMetadata.svelte';
     import PageHeader from '$lib/components/PageHeader.svelte';
     import { divergingTint, tintLimit } from '$lib/utils/divergingTint.js';
     import { matchName } from '$lib/utils/nameSearch.js';
@@ -391,6 +394,17 @@
             ? sortedPlayers.length
             : Math.min(activeLeaderboardPage * PAGE_SIZE, sortedPlayers.length)
     );
+    // Which published ratings the table holds, short enough to quote; the full ID is its title.
+    const ratingsVersion = $derived.by(() => {
+        const published = data.ratingsPublication;
+        if (!published?.publication_id) return null;
+        return {
+            id: published.publication_id,
+            short: published.publication_id.split('-').at(-1).slice(0, 8),
+            name: isCurrentView ? 'Daily ratings' : 'Season ratings',
+            through: published.data_through ? formatObservedDate(published.data_through) : null
+        };
+    });
     const freshnessLabel = $derived(
         publication?.data_through
             ? `Data through ${formatObservedDate(publication.data_through)}`
@@ -409,6 +423,13 @@
             : isCurrentView
                 ? 'Synthetic game-level RAPM for current active players.'
                 : `WOWY RAPM for ${activeSeasonLabel}.`
+    );
+    const pageDescription = $derived(
+        isAllTimeView
+            ? 'All WOWY RAPM player-seasons, loaded 100 at a time.'
+            : isCurrentView
+                ? 'Latest observed WOWY RAPM ratings for current active NBA players.'
+                : 'WOWY RAPM ratings for one NBA season.'
     );
     const viewStatusLabel = $derived(
         isAllTimeView ? 'All seasons' : isCurrentView ? 'Latest observed' : 'Single season'
@@ -527,21 +548,42 @@
             defaultDirection: textSortColumns.has(column) ? 'asc' : 'desc'
         }));
         leaderboardPage = 1;
+        keepFiltersInAddress();
     }
 
     function setTeamFilter(value) {
         teamFilter = value;
         leaderboardPage = 1;
-        // Keep the address shareable (?team=) without reloading the page's data.
-        const url = new URL(window.location.href);
-        if (value === 'all') url.searchParams.delete('team');
-        else url.searchParams.set('team', value);
-        replaceState(url, {});
+        keepFiltersInAddress();
+    }
+
+    // Keep the address shareable without reloading the page's data. Typing waits for a pause:
+    // browsers limit how often a page may rewrite its address.
+    let addressTimer = 0;
+    function keepFiltersInAddress(delay = 0) {
+        clearTimeout(addressTimer);
+        addressTimer = setTimeout(() => {
+            const url = new URL(window.location.href);
+            if (teamFilter === 'all') url.searchParams.delete('team');
+            else url.searchParams.set('team', teamFilter);
+            writeWowyFilters(url.searchParams, {
+                q: searchQuery,
+                pos: positionFilter,
+                sort: sortColumn,
+                dir: sortDirection,
+                min_height: minHeight,
+                max_height: maxHeight,
+                min_possessions: minPossessions,
+                max_possessions: maxPossessions
+            });
+            if (url.href !== window.location.href) replaceState(url, {});
+        }, delay);
     }
 
     function setPositionFilter(value) {
         positionFilter = value;
         leaderboardPage = 1;
+        keepFiltersInAddress();
     }
 
     function setHeightFilter(bound, value) {
@@ -551,12 +593,14 @@
             maxHeight = value;
         }
         leaderboardPage = 1;
+        keepFiltersInAddress();
     }
 
     function clearHeightFilters() {
         minHeight = '';
         maxHeight = '';
         leaderboardPage = 1;
+        keepFiltersInAddress();
     }
 
     function setPossessionFilter(bound, value) {
@@ -566,17 +610,20 @@
             maxPossessions = value;
         }
         leaderboardPage = 1;
+        keepFiltersInAddress(300);
     }
 
     function clearPossessionFilters() {
         minPossessions = '';
         maxPossessions = '';
         leaderboardPage = 1;
+        keepFiltersInAddress();
     }
 
     function setSearchQuery(value) {
         searchQuery = value;
         leaderboardPage = 1;
+        keepFiltersInAddress(300);
     }
 
     function formatSeasonLabel(season) {
@@ -614,8 +661,8 @@
         return Number.isInteger(season) ? seasonHref(season, team) : null;
     }
 
-    // Every navigation (the season picker, a clicked season or team) starts from clean filters,
-    // takes its team from the URL, and keeps a sort the new view supports.
+    // Every navigation takes its filters from the URL: a shared link brings its own, while the season
+    // picker and a clicked season or team start clean. A sort the new view lacks becomes the default.
     $effect(() => {
         const view = data.selectedView;
         const team = data.selectedTeam;
@@ -625,20 +672,34 @@
                 : view === 'current'
                     ? currentSortColumns
                     : seasonSortColumns;
+            clearTimeout(addressTimer);
+            const params = $page.url.searchParams;
+            const filters = readWowyFilters(params);
+            // A navigation without a sort of its own keeps the reader's, and says so in the address.
+            if (params.has('sort') || params.has('dir')) {
+                sortColumn = filters.sort;
+                sortDirection = filters.dir;
+            }
             if (!supportedSortColumns.has(sortColumn)) {
                 sortColumn = 'wowy_rapm';
                 sortDirection = 'desc';
             }
+            if (sortColumn !== filters.sort || sortDirection !== filters.dir) keepFiltersInAddress(300);
             teamFilter = team ?? 'all';
-            positionFilter = 'all';
-            minHeight = '';
-            maxHeight = '';
-            minPossessions = '';
-            maxPossessions = '';
-            searchQuery = '';
+            positionFilter = filters.pos;
+            minHeight = filters.min_height;
+            maxHeight = filters.max_height;
+            minPossessions = filters.min_possessions;
+            maxPossessions = filters.max_possessions;
+            searchQuery = filters.q;
             leaderboardPage = 1;
         });
     });
+
+    // On a phone the season and team sit under the name, so the rating is on screen beside it.
+    function isUnderName(columnKey) {
+        return columnKey === 'season' || columnKey === teamColumnKey;
+    }
 
     function buildAllTimeQuerySignature() {
         return JSON.stringify({
@@ -923,6 +984,7 @@
             <th
                 id={`wowy-column-${column.key}`}
                 scope="col"
+                class:wowy-under-name={isUnderName(column.key)}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
             >{column.label}</th>
         {/each}
@@ -936,6 +998,7 @@
                 scope="col"
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
                 class:align-right={column.align === 'right'}
+                class:wowy-under-name={isUnderName(column.key)}
                 class:active-sort={sortColumn === column.key}
             >
                 <div class="wowy-column-heading">
@@ -964,15 +1027,13 @@
     </tr>
 {/snippet}
 
+<SocialMetadata metadata={{ ...data.social, title: 'WOWY RAPM', description: pageDescription }} />
+
 <svelte:head>
     <title>WOWY RAPM — DARKO DPM</title>
     <meta
         name="description"
-        content={isAllTimeView
-            ? 'All WOWY RAPM player-seasons, loaded 100 at a time.'
-            : isCurrentView
-                ? 'Latest observed WOWY RAPM ratings for current active NBA players.'
-                : 'WOWY RAPM ratings for one NBA season.'}
+        content={pageDescription}
     />
 </svelte:head>
 
@@ -1033,6 +1094,11 @@
                             {/if}
                         {/if}
                     </p>
+                    {#if ratingsVersion}
+                        <p class="wowy-version">
+                            {ratingsVersion.name}{#if ratingsVersion.through}{' · '}Data through {ratingsVersion.through}{/if}{' · '}<span class="wowy-version-id" title={ratingsVersion.id}>Version {ratingsVersion.short}</span>
+                        </p>
+                    {/if}
                 </div>
                 <button
                     class="wowy-export-button"
@@ -1279,12 +1345,15 @@
                                             {#if historicalLeagueLabel(player)}
                                                 <small>{historicalLeagueLabel(player)}</small>
                                             {:else if player.position}
-                                                <small>{player.position}</small>
+                                                <small class="wowy-position">{player.position}</small>
                                             {/if}
                                         </a>
+                                        <span class="wowy-phone-line">
+                                            {#if isAllTimeView && playerSeasonHref(player)}<a class="wowy-filter-link" href={playerSeasonHref(player)}>{formatPlayerSeason(player)}</a>{' · '}{/if}{#if isCurrentView && player.position}{player.position}{' · '}{/if}{teamDisplayLabel(player)}
+                                        </span>
                                     </td>
                                     {#if isAllTimeView}
-                                        <td headers="wowy-column-season" class="wowy-season-cell">
+                                        <td headers="wowy-column-season" class="wowy-season-cell wowy-under-name">
                                             {#if playerSeasonHref(player)}
                                                 <a
                                                     class="wowy-filter-link"
@@ -1296,7 +1365,7 @@
                                             {/if}
                                         </td>
                                     {/if}
-                                    <td headers={`wowy-column-${teamColumnKey}`}>
+                                    <td headers={`wowy-column-${teamColumnKey}`} class="wowy-under-name">
                                         {#if isHistoricalSeasonSummary(player)}
                                             {@const teams = teamFilterValues(player)}
                                             {#if teams.length > 0}
@@ -1985,6 +2054,18 @@
         font-weight: var(--figure-weight-strong);
     }
 
+    .wowy-version-id {
+        white-space: nowrap;
+    }
+
+    /* The phone's line for the columns folded under the name. */
+    .wowy-phone-line {
+        display: none;
+        color: var(--text-secondary);
+        font-family: var(--font-mono);
+        font-size: 11px;
+    }
+
     .wowy-team-link {
         display: inline-flex;
         align-items: center;
@@ -2209,6 +2290,62 @@
 
         .wowy-pagination {
             justify-content: space-between;
+        }
+
+        /* The rank and name stay put, with the season and team under the name, and the rating next
+           to them. */
+        .wowy-table {
+            --rank-width: 38px;
+            width: auto;
+            min-width: 100%;
+        }
+
+        .wowy-under-name {
+            display: none;
+        }
+
+        /* Current's position moves to the line under the name with the team. */
+        .wowy-table .wowy-position {
+            display: none;
+        }
+
+        .wowy-phone-line {
+            display: block;
+            margin-top: 2px;
+        }
+
+        .wowy-column-heading {
+            padding: 0 6px;
+        }
+
+        .wowy-table td {
+            padding: 9px 6px;
+        }
+
+        .wowy-rank-cell,
+        .table-sizing-row th:nth-child(1) {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            width: var(--rank-width);
+            min-width: var(--rank-width);
+            max-width: var(--rank-width);
+        }
+
+        .wowy-player-cell,
+        .table-sizing-row th:nth-child(2) {
+            position: sticky;
+            left: var(--rank-width);
+            z-index: 1;
+            box-shadow: 1px 0 0 var(--border-subtle);
+        }
+
+        .wowy-player-link {
+            flex-wrap: wrap;
+            gap: 0 6px;
+            max-width: 132px;
+            white-space: normal;
+            font-size: 13px;
         }
     }
 </style>

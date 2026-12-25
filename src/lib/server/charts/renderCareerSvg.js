@@ -2,6 +2,7 @@ import { extent, scaleLinear, line, curveMonotoneX } from 'd3';
 import { getChartTheme } from '../../utils/chartTheme.js';
 import { getSeasonAgeAxis } from '../../utils/chartLayout.js';
 import { splitAtMissingSeasons } from '../../utils/careerChartData.js';
+import { WOWY_CARD_METRICS } from '../../utils/careerChartSpec.js';
 import { formatSeasonLabel } from '../../utils/seasonUtils.js';
 import { careerComparisonTitle } from '../../utils/careerChartTitle.js';
 import { seriesShowBurnIn } from '../../utils/historyBurnIn.js';
@@ -24,7 +25,8 @@ export function chartPalette(css) {
   return { bg: values['--bg'], text: values['--text'], muted: values['--text-muted'], grid: values['--border-subtle'], border: values['--border'] };
 }
 
-const METRIC_LABELS = { dpm: 'DARKO DPM', o_dpm: 'Offensive DPM', d_dpm: 'Defensive DPM', bayes_rapm_total: 'RAPM', market_rating: 'Market rating' };
+const METRIC_LABELS = { dpm: 'DARKO DPM', o_dpm: 'Offensive DPM', d_dpm: 'Defensive DPM', bayes_rapm_total: 'RAPM', market_rating: 'Market rating',
+  wowy_rapm: 'WOWY RAPM', wowy_orapm: 'WOWY offensive RAPM', wowy_drapm: 'WOWY defensive RAPM' };
 
 /**
  * DOM-free rendition of the site's raw-point/LOESS comparison chart. `layout: 'social'` draws
@@ -132,7 +134,7 @@ export function renderCareerSvg(spec, series, metadata, palette, { layout = 'cha
   out.push(`<text transform="translate(-58,${h / 2}) rotate(-90)" text-anchor="middle" font-size="16" fill="${palette.text}">${escapeXml(METRIC_LABELS[spec.metric])} · points / 100 possessions</text>`);
   out.push('</g>');
   const hasBlend = seriesShowBurnIn(spec.metric, series);
-  const dataLine = `${CHART_CREDIT} · Games incorporated through ${metadata.dataset_as_of || 'unavailable'} · Pregame ratings${hasBlend ? ' · 1996–97 blends WOWY and DPM' : ''}`;
+  const dataLine = `${CHART_CREDIT} · Games incorporated through ${metadata.dataset_as_of || 'unavailable'} · ${WOWY_CARD_METRICS.includes(spec.metric) ? 'Smoothed over each career' : 'Pregame ratings'}${hasBlend ? ' · 1996–97 blends WOWY and DPM' : ''}`;
   if (social) {
     out.push(text(width / 2, height - 23, dataLine, 13, 'middle', palette.muted), '</svg>');
     return out.join('');

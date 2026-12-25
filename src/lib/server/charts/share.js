@@ -1,6 +1,6 @@
-import { chartSpecFromUrl } from './schema.js';
+import { canonicalCardSpec, chartSpecFromUrl } from './schema.js';
 import { markPartialRender } from '../edgeCacheGuard.js';
-import { careerChartLinks } from '../../utils/careerChartSpec.js';
+import { careerChartLinks, readCareerQuery, WOWY_CARD_METRICS } from '../../utils/careerChartSpec.js';
 import { careerComparisonDescription, careerComparisonTitle } from '../../utils/careerChartTitle.js';
 
 const ORIGIN = 'https://www.darko.app';
@@ -38,7 +38,9 @@ export async function careerShareMetadata(url, { title = null, description = nul
     const cardUrl = new URL('/trajectories' + url.search, ORIGIN);
     // Social cards use automatic titles; export-font validation must not reject a page link.
     cardUrl.searchParams.delete('title');
-    spec = chartSpecFromUrl(cardUrl.href);
+    spec = WOWY_CARD_METRICS.includes(cardUrl.searchParams.get('metric'))
+      ? canonicalCardSpec(readCareerQuery(cardUrl.searchParams))
+      : chartSpecFromUrl(cardUrl.href);
   }
   catch { return fallback; }
   let names = [];
@@ -55,6 +57,14 @@ export async function careerShareMetadata(url, { title = null, description = nul
     url: canonical.href,
     image: socialImageUrl(spec), width: 1200, height: 630,
     alt: automatic, chart: true
+  };
+}
+
+/** The branded card, for a page that adds its own title and description. */
+export function pageShareMetadata(url) {
+  return {
+    url: new URL(url.pathname + url.search, ORIGIN).href, image: SOCIAL_FALLBACK.image,
+    width: SOCIAL_FALLBACK.width, height: SOCIAL_FALLBACK.height, alt: SOCIAL_FALLBACK.alt
   };
 }
 

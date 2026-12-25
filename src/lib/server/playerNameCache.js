@@ -35,7 +35,7 @@ export function createPlayerNameLookup({ fetchNames, ttlMs, maxEntries = 5_000, 
     }
 
     async function lookupNames(ids = []) {
-        const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+        const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id !== 0);
         const found = new Map();
         const waits = [];
         const missing = [];

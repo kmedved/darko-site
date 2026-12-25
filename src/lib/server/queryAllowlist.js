@@ -5,6 +5,7 @@ import { COLUMN_SETS } from '../utils/leaderboardColumns.js';
 import { LEADERBOARD_RANGE_PARAMS, LEADERBOARD_STATE_PARAMS, MAX_QUERY_LENGTH } from '../utils/leaderboardState.js';
 import { AGE_GROUPS, POSITION_GROUPS } from '../utils/leaderboardViews.js';
 import { FANTASY_PRESETS } from '../utils/fantasyScoring.js';
+import { WOWY_POSITIONS, WOWY_RANGE_PARAMS } from '../utils/wowyFilterState.js';
 import { VALID_LINEUP_SIZES } from './lineupRatings.js';
 
 // Query strings on the routes that read the most data (#945). The CDN caches each distinct URL
@@ -83,7 +84,13 @@ const RULES = [
             season: (value) => /^\d{4}$/.test(value.trim()) || value.trim() === 'current',
             [LEGACY_DISPLAY_VIEW_QUERY_KEY]: (value) => value === 'current' || isDisplayView(value),
             team: (value) => value.trim().length > 0 && value.trim().length <= 60,
-            rating: oneOf(['adjusted', 'average'])
+            rating: oneOf(['adjusted', 'average']),
+            // The table's own filters and sort (wowyFilterState.js).
+            q: (value) => value.length <= MAX_QUERY_LENGTH,
+            pos: oneOf(WOWY_POSITIONS),
+            sort: (value) => /^[a-z_]{1,40}$/.test(value),
+            dir: oneOf(['asc', 'desc']),
+            ...Object.fromEntries(WOWY_RANGE_PARAMS.map((key) => [key, finiteNumber]))
         }
     },
     {

@@ -675,8 +675,9 @@ const lookupPlayerNames = createPlayerNameLookup({
     fetchNames: async (ids) => {
         const release = staticRelease();
         if (release) {
-            const { players } = await release.shared('search-index');
-            const names = new Map(players.map((row) => [row.nba_id, row.player_name ?? null]));
+            // WOWY's index adds the players from before 1996-97.
+            const { players, wowyPlayers } = await release.shared('search-index');
+            const names = new Map([...wowyPlayers, ...players].map((row) => [row.nba_id, row.player_name ?? null]));
             return new Map(ids.filter((id) => names.has(id)).map((id) => [id, names.get(id)]));
         }
         const rows = await getPlayersMapByIds(ids, 'nba_id, player_name');

@@ -214,7 +214,7 @@ test('WOWY leaderboard supports sorting, filtering, loaded CSV export, and mobil
     assert.match(contents, /<option value="">No minimum<\/option>/);
     assert.match(contents, /<option value="">No maximum<\/option>/);
     assert.match(contents, /Players without a recorded height are excluded only when a bound is set/);
-    assert.match(contents, /positionFilter = 'all';[\s\S]*minHeight = '';[\s\S]*maxHeight = '';/);
+    assert.match(contents, /const filters = readWowyFilters\(params\);[\s\S]*positionFilter = filters\.pos;[\s\S]*minHeight = filters\.min_height;[\s\S]*maxHeight = filters\.max_height;/);
     assert.match(contents, /setSearchQuery/);
     assert.match(contents, /const ALL_TIME_BATCH_SIZE = 100;/);
     assert.match(contents, /function loadAllTimePage/);

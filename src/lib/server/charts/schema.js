@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { readCareerQuery, CAREER_METRICS, CAREER_SCALES, MAX_CHART_PLAYERS, resolveChartColors } from '../../utils/careerChartSpec.js';
+import { readCareerQuery, CAREER_METRICS, CAREER_SCALES, MAX_CHART_PLAYERS, resolveChartColors, WOWY_CARD_METRICS } from '../../utils/careerChartSpec.js';
 import { undrawableTitleCharacters } from './titleCharacters.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -15,9 +15,9 @@ const title = z.string().max(100).transform((value) => value.normalize('NFC')).s
     ctx.addIssue({ code: 'custom', message: `Chart titles can use Latin letters, digits and common punctuation. Remove ${missing.join(' ')} (emoji and other scripts cannot be drawn).` });
   }
 });
-export const chartSpecSchema = z.object({
-  ids: z.array(z.number().int().positive()).min(1).max(MAX_CHART_PLAYERS),
-  metric: z.enum(CAREER_METRICS).default('dpm'), scale: z.enum(CAREER_SCALES).default('games'),
+const specSchema = (playerId, metrics) => z.object({
+  ids: z.array(playerId).min(1).max(MAX_CHART_PLAYERS),
+  metric: z.enum(metrics).default('dpm'), scale: z.enum(CAREER_SCALES).default('games'),
   min: bound, max: bound, from: date.nullable().default(null), to: date.nullable().default(null),
   ymin: bound, ymax: bound, title: title.default(''),
   display: z.enum(['modern', 'shiny']).default('modern'),
@@ -39,10 +39,20 @@ export const chartSpecSchema = z.object({
   if (new Set(spec.ids).size !== spec.ids.length) ctx.addIssue({ code: 'custom', path: ['ids'], message: 'Player IDs must be unique' });
   if (spec.colors.length > spec.ids.length) ctx.addIssue({ code: 'custom', path: ['colors'], message: 'Extra colors have no selected player' });
 });
+export const chartSpecSchema = specSchema(z.number().int().positive(), CAREER_METRICS);
+// Players without an official NBA ID have negative ones in WOWY.
+const wowyCardSchema = specSchema(z.number().int().refine((id) => id !== 0), WOWY_CARD_METRICS);
 
 
 export function canonicalChartSpec(input) {
   const spec = chartSpecSchema.parse(input);
+  return { ...spec, colors: resolveChartColors(spec) };
+}
+
+/** A link-preview card's spec: an exported chart's, or a WOWY career's. */
+export function canonicalCardSpec(input) {
+  if (!WOWY_CARD_METRICS.includes(input.metric)) return canonicalChartSpec(input);
+  const spec = wowyCardSchema.parse(input);
   return { ...spec, colors: resolveChartColors(spec) };
 }
 

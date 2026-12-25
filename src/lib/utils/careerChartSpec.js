@@ -2,6 +2,9 @@ import { getWhiteSurfaceSeriesColor } from './chartTheme.js';
 
 export const MAX_CHART_PLAYERS = 6;
 export const CAREER_METRICS = Object.freeze(['dpm', 'o_dpm', 'd_dpm', 'bayes_rapm_total', 'market_rating']);
+// Link-preview cards draw these too. The assistant's chart tools don't: they describe every chart as
+// pregame ratings, and WOWY is a smoothed look back.
+export const WOWY_CARD_METRICS = Object.freeze(['wowy_rapm', 'wowy_orapm', 'wowy_drapm']);
 export const CAREER_SCALES = Object.freeze(['games', 'age', 'season-age', 'seasons']);
 export const CHART_QUERY_KEYS = Object.freeze([
   'ids', 'metric', 'scale', 'min', 'max', 'from', 'to', 'ymin', 'ymax',

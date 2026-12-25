@@ -10,6 +10,7 @@
 		apiWowyPlayerHistory,
 		apiWowyPublication
 	} from '$lib/api.js';
+	import { formatAsOfDate } from '$lib/utils/timeMachine.js';
 	import { HISTORY_FETCH_CONCURRENCY, settleWithConcurrency } from '$lib/utils/settleWithConcurrency.js';
 	import { MAX_NEWS_PLAYERS } from '$lib/utils/trending.js';
 	import {
@@ -18,7 +19,6 @@
 		computeSeasonXFromEndYear,
 		getSeasonStartYear,
 		formatSeasonLabel,
-		formatSeasonEndYearLabel
 	} from '$lib/utils/seasonUtils.js';
 	import {
 		formatFixed,
@@ -193,8 +193,8 @@
 			: `DARKO Career ${selectedMetricLabel} Progression`)
 	);
 	const wowyPublicationLabel = $derived(
-		wowyPublication?.season_through
-			? `Data through ${formatSeasonEndYearLabel(wowyPublication.season_through)}`
+		wowyPublication?.data_through
+			? `Data through ${formatAsOfDate(wowyPublication.data_through, { short: true })} · Version ${wowyPublication.publication_id.split('-').at(-1).slice(0, 8)}`
 			: null
 	);
 

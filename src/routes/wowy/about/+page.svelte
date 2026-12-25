@@ -1,10 +1,16 @@
 <script>
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import SocialMetadata from '$lib/components/SocialMetadata.svelte';
+
+	let { data } = $props();
+	const description = 'A full explanation of WOWY RAPM is coming soon.';
 </script>
+
+<SocialMetadata metadata={{ ...data.social, title: 'About WOWY RAPM', description }} />
 
 <svelte:head>
 	<title>About WOWY RAPM — DARKO</title>
-	<meta name="description" content="A full explanation of WOWY RAPM is coming soon." />
+	<meta name="description" content={description} />
 </svelte:head>
 
 <div class="container wowy-about">
