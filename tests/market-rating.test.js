@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 import { describeMarket, latestMarketAsOf, marketRating } from '../src/lib/utils/marketRating.js';
-import { COLUMN_SETS, leaderboardTableColumns } from '../src/lib/utils/leaderboardColumns.js';
+import { COLUMN_SETS, columnSetsFor, leaderboardTableColumns } from '../src/lib/utils/leaderboardColumns.js';
 import { leaderboardCsvColumns } from '../src/lib/utils/csvPresets.js';
 import { projectPlayers } from '../src/lib/server/playerViews.js';
 
@@ -62,4 +62,15 @@ test('the direct reads name the market columns and ask again without them until 
     assert.match(asOfColumns, /'market_rating'/);
     assert.match(asOfColumns, /'market_as_of'/);
     assert.match(source, /async function readMarketColumns\(read, columns\)/);
+});
+
+test('the leaderboard offers the Pace set only when its players have pace impact', () => {
+    const keys = (players) => columnSetsFor(players).map((set) => set.key);
+    assert.ok(!keys([{ nba_id: 1 }]).includes('pace'));
+    assert.ok(keys([{ nba_id: 1 }, { nba_id: 2, pace_impact: -0.4 }]).includes('pace'));
+    assert.ok(!leaderboardTableColumns().some((column) => column.key === 'pace_impact'), 'All stats leaves it out');
+    assert.deepEqual(
+        leaderboardTableColumns({ set: 'pace' }).map((column) => column.key),
+        ['_rank', 'player_name', 'team_name', 'dpm', 'pace_impact', 'off_pace_impact', 'def_pace_impact', 'x_minutes', 'x_pace']
+    );
 });

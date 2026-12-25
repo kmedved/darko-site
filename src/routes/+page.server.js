@@ -6,6 +6,7 @@ import {
 } from '$lib/server/supabase.js';
 import { AS_OF_EDGE_CACHE, getPlayersOnDate } from '$lib/server/history.js';
 import { getLatestGameDate, getSeasonGames } from '$lib/server/daily.js';
+import { getPaceImpact } from '$lib/server/paceImpact.js';
 import { projectPlayers } from '$lib/server/playerViews.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { DAILY_EDGE_CACHE, setEdgeCache } from '$lib/server/cacheHeaders.js';
@@ -30,6 +31,7 @@ export async function load({ url, setHeaders }) {
     let selectedSeason = null;
     let ratingsThrough = null;
     let seasonGames = null;
+    let paceImpact = null;
     if (asOfDate) {
         // Today's board too, for each player's rating now and the change since the date.
         const [allSeasons, result, current] = await Promise.all([
@@ -52,11 +54,12 @@ export async function load({ url, setHeaders }) {
             // Today's board says how fresh it is: the last game in the published updates. A date that
             // can't be read leaves the label off rather than failing the board.
             // This season's games played, for the rail's podium cards (null leaves them on the
-            // games in DARKO's data, as on the other boards).
-            [snapshot, ratingsThrough, seasonGames] = await Promise.all([
+            // games in DARKO's data, as on the other boards). Pace impact is today's only, too.
+            [snapshot, ratingsThrough, seasonGames, paceImpact] = await Promise.all([
                 getActivePlayers(),
                 getLatestGameDate().catch(partialFallback(null)),
-                seasons.length > 0 ? getSeasonGames(Math.max(...seasons)).catch(partialFallback(null)) : null
+                seasons.length > 0 ? getSeasonGames(Math.max(...seasons)).catch(partialFallback(null)) : null,
+                getPaceImpact().catch(partialFallback(null))
             ]);
         } else {
             snapshot = await getSeasonStartPlayers(selectedSeason);
@@ -79,7 +82,8 @@ export async function load({ url, setHeaders }) {
         players: packRows(players.map((player, index) => ({
             ...player,
             _rank: index + 1,
-            ...(seasonGames ? { season_games: seasonGames.get(Number(player.nba_id)) ?? 0 } : {})
+            ...(seasonGames ? { season_games: seasonGames.get(Number(player.nba_id)) ?? 0 } : {}),
+            ...paceImpact?.get(Number(player.nba_id))
         }))),
         seasons,
         selectedSeason,

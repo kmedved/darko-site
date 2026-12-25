@@ -1,7 +1,12 @@
 <script>
 	// A player's projected box score: per 100 possessions and per game at his projected minutes
 	// and pace (projectedBoxScore in utils/boxScore.js, the Fantasy Lab's conversion).
-	let { box, playerName = '' } = $props();
+	// Under his pace, how much faster or slower he makes it (server/paceImpact.js).
+	import { formatSignedMetric } from '$lib/utils/csvPresets.js';
+	import { getMetricDefinition } from '$lib/utils/metricDefinitions.js';
+	import MetricTooltip from './MetricTooltip.svelte';
+
+	let { box, paceImpact = null, playerName = '' } = $props();
 
 	function percent(value) {
 		return value === null || value === undefined ? '—' : `${(value * 100).toFixed(1)}%`;
@@ -29,6 +34,21 @@
 			<th scope="row">FG% · 3P% · FT%</th>
 			<td colspan="2">{percent(box.shooting.fg)} · {percent(box.shooting.fg3)} · {percent(box.shooting.ft)}</td>
 		</tr>
+		{#if paceImpact && box.pace !== null}
+			<tr>
+				<th scope="row">Pace</th>
+				<td colspan="2">{box.pace.toFixed(1)}</td>
+			</tr>
+			<tr class="sub">
+				<th scope="row">
+					Pace impact
+					<MetricTooltip text={getMetricDefinition('pace_impact')} label="About pace impact"><span class="info-dot" aria-hidden="true">i</span></MetricTooltip>
+				</th>
+				<td colspan="2" class="pace-impact">
+					<strong>{formatSignedMetric(paceImpact.pace_impact)}</strong> per 48 <span class="pace-parts">(off {formatSignedMetric(paceImpact.off_pace_impact)}, def {formatSignedMetric(paceImpact.def_pace_impact)})</span>
+				</td>
+			</tr>
+		{/if}
 	</tbody>
 </table>
 
@@ -76,6 +96,14 @@
 
 	.box-table tr.sub td {
 		color: var(--text-secondary);
+	}
+
+	.box-table .pace-impact {
+		white-space: normal;
+	}
+
+	.pace-parts {
+		white-space: nowrap;
 	}
 
 	.per-game {
