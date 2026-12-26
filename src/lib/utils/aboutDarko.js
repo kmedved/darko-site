@@ -158,6 +158,7 @@ export const SITE_TOOLS = Object.freeze([
 	{ href: '/standings', label: 'Standings', text: "The standings, with DARKO's season simulations while it is on." },
 	{ href: '/lab', label: 'Roster Lab', text: 'Trade players, set minutes and see the rating and wins move.' },
 	{ href: '/projections', label: 'Fantasy Lab', text: "Projected per-game stats under your league's scoring." },
+	{ href: '/props', label: 'Player Props', text: "Every player's projected stats for his next game." },
 	{ href: '/wowy', label: 'WOWY RAPM', text: 'Impact from with-or-without data, built the same way back to 1956-57.' },
 	{ href: '/lineups', label: 'Lineups', text: 'Two- to five-man units and how they project together.' },
 	{ href: '/rewind', label: 'Rewind', text: 'Replay a season week by week, or set the Time Machine to any day since 1996-97.' },

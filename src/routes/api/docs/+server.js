@@ -53,6 +53,16 @@ export async function GET({ setHeaders }) {
                 cache: '24 hours edge (each nightly publish refreshes it), 24h stale-while-revalidate'
             },
             {
+                path: '/api/props',
+                method: 'GET',
+                description:
+                    "DARKO's projected stats for each available player's next game: averages if he is available, counting the chance he isn't used, not betting lines. Players the NBA injury report rules out, or who are unlikely to play, are left out. Sorted by projected points.",
+                params: {},
+                response:
+                    'Array of player objects, empty when there are no projections (in the playoffs, for example). Each includes: nba_id, player_name, position, team and opponent (abbreviations), home (boolean), game_id, date (YYYY-MM-DD, US Eastern), tip (tip-off time), minutes, pts, reb, orb, drb, ast, fg3m, fg3a, stl, blk, pra (points + rebounds + assists).',
+                cache: '24 hours edge (each nightly publish refreshes it), 24h stale-while-revalidate'
+            },
+            {
                 path: '/api/search-players',
                 method: 'GET',
                 description:

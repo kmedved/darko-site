@@ -76,6 +76,10 @@ const RULES = [
         params: { ...PAGE_PARAMS, scoring: oneOf(Object.keys(FANTASY_PRESETS)) }
     },
     {
+        pattern: /^\/props\/?$/,
+        params: { ...PAGE_PARAMS }
+    },
+    {
         // ?view=current is WOWY's own, beside the display views the legacy ?view= also carries.
         // ?rating= is from older links (the page opens all time for either value).
         pattern: /^\/wowy\/?$/,
@@ -125,6 +129,10 @@ const RULES = [
     },
     {
         pattern: /^\/api\/player\/[^/]+\/compare\/?$/,
+        params: {}
+    },
+    {
+        pattern: /^\/api\/props\/?$/,
         params: {}
     },
     {
