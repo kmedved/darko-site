@@ -23,6 +23,12 @@
 	let highlight = $state(null);
 	let hover = $state(null);
 
+	// Going to another player reuses this chart, and a tapped readout would stay on it.
+	$effect(() => {
+		comps;
+		hover = null;
+	});
+
 	const now = $derived(comps[0]);
 	const listed = $derived(comps.slice(0, LISTED_COMPS));
 	const fan = $derived(compsFan(comps));
