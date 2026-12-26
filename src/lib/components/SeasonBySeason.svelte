@@ -6,6 +6,7 @@
 	import { formatSigned } from '$lib/utils/seismograph.js';
 	import { seasonBoardHref } from '$lib/utils/playerSeasons.js';
 	import { formatAsOfDate } from '$lib/utils/timeMachine.js';
+	import { scrollEdges } from '$lib/utils/scrollEdges.js';
 
 	let { rows = [], playerName = '' } = $props();
 
@@ -14,6 +15,7 @@
 	}
 </script>
 
+<div use:scrollEdges={'.season-table-wrap'}>
 <div class="season-table-wrap">
 	<table class="season-table">
 		<caption class="sr-only">{playerName}, season by season</caption>
@@ -58,6 +60,7 @@
 			{/each}
 		</tbody>
 	</table>
+</div>
 </div>
 <p class="season-note">
 	Games are regular season; +n are playoff games. "For his age" ranks the season's DPM among every
@@ -139,6 +142,24 @@
 
 	.rank {
 		color: var(--text-secondary);
+	}
+
+	/* On a phone the columns up to DPM fit the box; the rest scroll, under the fade. */
+	@media (max-width: 720px) {
+		.season-table th,
+		.season-table td {
+			padding-inline: 5px;
+		}
+
+		.season-table th[scope='row'],
+		.season-table thead th:first-child {
+			padding-left: 10px;
+		}
+
+		.so-far {
+			display: block;
+			line-height: 1;
+		}
 	}
 
 	.season-note {
