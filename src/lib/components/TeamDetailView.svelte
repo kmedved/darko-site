@@ -186,7 +186,7 @@
             `Win conference ${formatFixed(sim['Win Conf'])}%`,
             `Win Finals ${formatFixed(sim['Win Finals'])}%`,
             `Lottery ${formatFixed(sim['Lottery%'])}%`,
-            `Expected pick ${formatFixed(sim.ExpPick)}`,
+            `Own draft position before trades/swaps ${formatFixed(sim.ExpPick)}`,
             `SRS ${formatSignedSrs(sim.SRS)}`
         ];
     });

@@ -23,6 +23,7 @@
 	import { normalizeComps } from '$lib/utils/comps.js';
 	import { AS_OF_PARAM, formatAsOfDate, parseAsOfDate } from '$lib/utils/timeMachine.js';
 	import { describeMarket, marketRating } from '$lib/utils/marketRating.js';
+	import { playerDescription } from '$lib/utils/pageMeta.js';
 	import { isPastPlayer, seasonRows, seasonUnderWay } from '$lib/utils/playerSeasons.js';
 	import { wowyChartHref } from '$lib/utils/earlierPlayers.js';
 	import { projectedBoxScore } from '$lib/utils/boxScore.js';
@@ -375,6 +376,7 @@
 
 <svelte:head>
 	<title>{playerInfo?.player_name || 'Player'} Profile — DARKO DPM</title>
+	<meta name="description" content={playerDescription(data.playerInfo, data.ratingsThrough)} />
 </svelte:head>
 
 {#snippet talentTrendControl(id)}

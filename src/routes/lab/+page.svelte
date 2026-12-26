@@ -378,6 +378,7 @@
 
 <svelte:head>
 	<title>Roster Lab — DARKO DPM</title>
+	<meta name="description" content="Try a trade or change the minutes and see how DARKO rates the new NBA rosters." />
 </svelte:head>
 
 <div class="container lab-page" data-shiny-page>

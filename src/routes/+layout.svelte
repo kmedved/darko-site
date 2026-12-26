@@ -6,6 +6,7 @@
 	import { navigating, page } from '$app/stores';
 	import { onMount, setContext } from 'svelte';
 	import { newFeatureCount } from '$lib/utils/whatsNew.js';
+	import { canonicalUrl } from '$lib/utils/pageMeta.js';
 	import { dailyListed } from '$lib/utils/daily.js';
 	import { loadOptionalFont } from '$lib/fonts.js';
 	import { setTimeMachineCollapsed, syncTimeMachineFold, timeMachine, timeMachineFold } from '$lib/timeMachineState.svelte.js';
@@ -463,6 +464,12 @@
 </script>
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
+
+<svelte:head>
+	{#if !$page.error}
+		<link rel="canonical" href={canonicalUrl($page.url.pathname, $page.data.teamName)} />
+	{/if}
+</svelte:head>
 
 <!-- Shapes drawn many times a page, defined once (WatchStar.svelte draws the star on every row). -->
 <svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false">

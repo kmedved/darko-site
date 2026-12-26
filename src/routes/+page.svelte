@@ -52,6 +52,7 @@
     import { BURN_IN_NOTE } from '$lib/utils/historyBurnIn.js';
     import { AS_OF_PARAM, formatAsOfDate } from '$lib/utils/timeMachine.js';
     import { unpackRows } from '$lib/utils/columnar.js';
+    import { leaderboardDescription } from '$lib/utils/pageMeta.js';
     import { divergingTint, tintLimit } from '$lib/utils/divergingTint.js';
     import { timeMachine } from '$lib/timeMachineState.svelte.js';
     import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
@@ -799,6 +800,7 @@
 
 <svelte:head>
     <title>DARKO DPM — NBA Player Projections</title>
+    <meta name="description" content={leaderboardDescription(players, data.ratingsThrough)} />
 </svelte:head>
 
 <svelte:window onpointerdown={closeFiltersFromOutside} onkeydown={closeFiltersOnEscape} />

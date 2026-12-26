@@ -160,6 +160,7 @@
 
 <svelte:head>
     <title>Rate a Player — DARKO DPM</title>
+    <meta name="description" content="Vote on which of two NBA players is better, and see how the votes rank them." />
 </svelte:head>
 
 <svelte:window onkeydown={handleVoteKey} />

@@ -35,6 +35,7 @@
 
 <svelte:head>
 	<title>What's new — DARKO DPM</title>
+	<meta name="description" content="New features on darko.app in the last 30 days." />
 </svelte:head>
 
 <div class="container new-page" data-shiny-page>

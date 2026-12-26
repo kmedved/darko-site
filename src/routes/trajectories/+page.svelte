@@ -691,6 +691,7 @@
 
 <svelte:head>
 	<title>Player Career Trajectories — DARKO DPM</title>
+	<meta name="description" content="Compare the DARKO ratings of any NBA players across their careers." />
 </svelte:head>
 
 <div class="trajectory-page" data-shiny-page>

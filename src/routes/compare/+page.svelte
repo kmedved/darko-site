@@ -142,6 +142,7 @@
 
 <svelte:head>
 	<title>Compare Players — DARKO DPM</title>
+	<meta name="description" content="Side-by-side DARKO ratings and history for up to {MAX_COMPARE_PLAYERS} NBA players." />
 </svelte:head>
 
 <div class="container compare-page" data-shiny-page>

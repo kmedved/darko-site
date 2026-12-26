@@ -25,3 +25,5 @@ Disallow: /assistant?
 Disallow: /trajectories?
 Disallow: /*?*asof=
 Disallow: /*?*ids=
+
+Sitemap: https://www.darko.app/sitemap.xml

@@ -443,7 +443,7 @@ Season simulation results. One row per team.
 | 34 | Pick1% | double precision | P(1st overall pick) |
 | 35 | Pick2% | double precision | P(2nd overall pick) |
 | 36 | Pick3% | double precision | P(3rd overall pick) |
-| 37 | ExpPick | double precision | Expected draft pick position |
+| 37 | ExpPick | double precision | Average position of the team's own pick, before trades and swaps (not who owns it) |
 | 38 | Rem SOS | double precision | Remaining strength of schedule: mean opponent SRS, adjusted for home court (higher is harder) |
 | 39 | Rem H | bigint | Remaining home games |
 | 40 | Rem A | bigint | Remaining away games |

@@ -276,7 +276,7 @@ export const standingsCsvColumns = [
     { header: 'Win Conf%', accessor: 'Win Conf', format: (v) => formatFixed(v, 1) },
     { header: 'Win Finals%', accessor: 'Win Finals', format: (v) => formatFixed(v, 1) },
     { header: 'Lottery%', accessor: 'Lottery%', format: (v) => formatFixed(v, 1) },
-    { header: 'E[Pick]', accessor: 'ExpPick', format: (v) => formatFixed(v, 1) },
+    { header: 'Own draft position before trades/swaps', accessor: 'ExpPick', format: (v) => formatFixed(v, 1) },
 ];
 
 export const standingsExpandedCsvColumns = [
@@ -291,7 +291,7 @@ export const standingsExpandedCsvColumns = [
     { header: 'Win Conf%', accessor: 'Win Conf', format: (v) => formatFixed(v, 1) },
     { header: 'Win Finals%', accessor: 'Win Finals', format: (v) => formatFixed(v, 1) },
     { header: 'Lottery%', accessor: 'Lottery%', format: (v) => formatFixed(v, 1) },
-    { header: 'E[Pick]', accessor: 'ExpPick', format: (v) => formatFixed(v, 1) },
+    { header: 'Own draft position before trades/swaps', accessor: 'ExpPick', format: (v) => formatFixed(v, 1) },
     { header: 'W/L%', accessor: 'W/L%', format: formatFractionAsPercent },
     { header: 'Remain', accessor: 'Remain' },
     { header: 'Best', accessor: 'Best' },
