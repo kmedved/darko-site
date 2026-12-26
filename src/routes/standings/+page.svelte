@@ -93,9 +93,8 @@
         // The simulation's average slot for the team's own pick; it doesn't follow who owns the pick.
         {
             key: 'ExpPick',
-            label: 'Own draft position before trades/swaps',
-            hint: "Average draft position of the team's own pick across the simulations. A trade or swap can send that pick to another team.",
-            wrap: true,
+            label: 'Own pick',
+            hint: "Own draft position before trades/swaps: the average slot of the team's own pick across the simulations. A trade or swap can send that pick to another team.",
             alignClass: 'num',
             dataType: 'number',
             format: 'decimal'
@@ -488,7 +487,7 @@
     <tr class="table-sizing-row">
         {#each visibleStandingsColumns as column (column.key)}
             <th
-                class="{column.alignClass} {column.dataType === 'percent' ? 'pct' : ''} {column.wrap ? 'wrap' : ''} {sortColumn === column.key ? 'active' : ''}"
+                class="{column.alignClass} {column.dataType === 'percent' ? 'pct' : ''} {sortColumn === column.key ? 'active' : ''}"
                 title={column.hint}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
             >
@@ -917,14 +916,6 @@
         text-transform: uppercase;
         white-space: nowrap;
         padding: 0 11px;
-    }
-
-    /* A long label takes two lines, so its column doesn't push the table past its box. */
-    th.wrap button > span:first-child {
-        max-width: 168px;
-        line-height: 1.25;
-        text-align: right;
-        white-space: normal;
     }
 
     th:hover {

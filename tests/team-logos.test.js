@@ -30,7 +30,7 @@ test('bundled logos are cached for a year, and pages no longer build proxy logo 
     for (const path of [
         'src/routes/+page.svelte', 'src/routes/teams/+page.svelte', 'src/routes/standings/+page.svelte',
         'src/routes/lineups/+page.svelte', 'src/routes/lab/+page.svelte', 'src/routes/longevity/+page.svelte',
-        'src/routes/projections/+page.svelte', 'src/routes/wowy/+page.svelte', 'src/lib/components/AskDarko.svelte',
+        'src/routes/projections/+page.svelte', 'src/routes/props/+page.svelte', 'src/routes/wowy/+page.svelte', 'src/lib/components/AskDarko.svelte',
         'src/lib/components/WinRangesChart.svelte', 'src/lib/components/TeamDetailView.svelte'
     ]) {
         const source = readFileSync(root(path), 'utf8');
