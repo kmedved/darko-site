@@ -150,7 +150,8 @@
 			These are averages if he is available, counting the chance he isn't used, not betting lines. Players the NBA
 			injury report rules out, and those unlikely to play, are left out. Updated each morning{data.throughDate
 				? `, with games through ${formatAsOfDate(data.throughDate)}`
-				: ''}. For the same stats under your league's scoring, see <a href="/projections">Fantasy Lab</a>.
+				: ''}. Minutes match player pages; the stats can differ, because player pages and
+			<a href="/projections">Fantasy Lab</a> use rest-of-season rates.
 		</p>
 	</PageHeader>
 
