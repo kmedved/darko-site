@@ -155,6 +155,7 @@
 
 <svelte:head>
 	<title>The Daily — DARKO DPM</title>
+	<meta name="description" content="The Daily{data.end ? ` for ${formatAsOfDate(data.end)}` : ''}: the NBA players whose DARKO ratings moved most, the biggest single-game updates and the top of the board." />
 </svelte:head>
 
 {#snippet deltaText(value, digits = 2)}

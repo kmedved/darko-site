@@ -139,6 +139,7 @@
 
 <svelte:head>
 	<title>Rewind — DARKO DPM</title>
+	<meta name="description" content="The top 15 NBA players by DARKO rating, week by week, for every regular season since November 1996." />
 </svelte:head>
 
 <div class="container rewind-page" data-shiny-page>

@@ -122,6 +122,7 @@
 
 <svelte:head>
 	<title>Player scatterplot — DARKO DPM</title>
+	<meta name="description" content="Compare any two stats across all current-season NBA players." />
 </svelte:head>
 
 <svelte:window bind:innerHeight />

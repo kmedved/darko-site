@@ -18,6 +18,7 @@
     import StatTile from '$lib/components/StatTile.svelte';
     import WinRangesChart from '$lib/components/WinRangesChart.svelte';
     import { finalStandingsRows, isSeasonComplete, resultCounts, RESULTS } from '$lib/utils/finalStandings.js';
+    import { throughGames } from '$lib/utils/pageMeta.js';
     import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
     let { data } = $props();
@@ -89,7 +90,16 @@
         { key: 'Win Conf', label: 'Win Conf', alignClass: 'num', dataType: 'percent' },
         { key: 'Win Finals', label: 'Win Finals', alignClass: 'num', dataType: 'percent' },
         { key: 'Lottery%', label: 'Lotto%', alignClass: 'num', dataType: 'percent' },
-        { key: 'ExpPick', label: 'E[Pick]', alignClass: 'num', dataType: 'number', format: 'decimal' }
+        // The simulation's average slot for the team's own pick; it doesn't follow who owns the pick.
+        {
+            key: 'ExpPick',
+            label: 'Own draft position before trades/swaps',
+            hint: "Average draft position of the team's own pick across the simulations. A trade or swap can send that pick to another team.",
+            wrap: true,
+            alignClass: 'num',
+            dataType: 'number',
+            format: 'decimal'
+        }
     ];
 
     // A finished season: records, seeds and results instead of odds that are all 0 or 100.
@@ -478,7 +488,8 @@
     <tr class="table-sizing-row">
         {#each visibleStandingsColumns as column (column.key)}
             <th
-                class="{column.alignClass} {column.dataType === 'percent' ? 'pct' : ''} {sortColumn === column.key ? 'active' : ''}"
+                class="{column.alignClass} {column.dataType === 'percent' ? 'pct' : ''} {column.wrap ? 'wrap' : ''} {sortColumn === column.key ? 'active' : ''}"
+                title={column.hint}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
             >
                 <button type="button" onclick={() => toggleSort(column.key)}>
@@ -492,6 +503,9 @@
 
 <svelte:head>
     <title>Standings — DARKO DPM</title>
+    <meta name="description" content={seasonComplete
+            ? 'Final NBA records, seeds and playoff results, with DARKO ratings for every team.'
+            : `NBA win projections, playoff odds and title odds from 10,000 season simulations${throughGames(data.ratingsThrough)}.`} />
 </svelte:head>
 
 <div class="standings-page" data-shiny-page>
@@ -903,6 +917,14 @@
         text-transform: uppercase;
         white-space: nowrap;
         padding: 0 11px;
+    }
+
+    /* A long label takes two lines, so its column doesn't push the table past its box. */
+    th.wrap button > span:first-child {
+        max-width: 168px;
+        line-height: 1.25;
+        text-align: right;
+        white-space: normal;
     }
 
     th:hover {

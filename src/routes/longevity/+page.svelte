@@ -437,6 +437,7 @@
 
 <svelte:head>
     <title>Longevity Projections — DARKO DPM</title>
+    <meta name="description" content="How many more seasons each active NBA player can expect, and his odds of still playing in each." />
 </svelte:head>
 
 <div class="longevity-page" data-shiny-page>

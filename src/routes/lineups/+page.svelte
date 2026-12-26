@@ -578,6 +578,7 @@
 
 <svelte:head>
     <title>Lineup Projections — DARKO DPM</title>
+    <meta name="description" content="Projected plus-minus for NBA lineups of two to five players{data.computedOn ? `, computed ${formatAsOfDate(data.computedOn)}` : ''}." />
 </svelte:head>
 
 <div class="lineups-page" data-shiny-page>

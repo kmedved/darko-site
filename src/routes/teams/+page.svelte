@@ -6,6 +6,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import TeamQuadrant from '$lib/components/TeamQuadrant.svelte';
 	import { formatSigned } from '$lib/utils/seismograph.js';
+	import { throughGames } from '$lib/utils/pageMeta.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	let { data } = $props();
@@ -27,6 +28,7 @@
 
 <svelte:head>
 	<title>Teams — DARKO DPM</title>
+	<meta name="description" content="All 30 NBA teams by DARKO rating, with projected records and playoff odds{throughGames(data.ratingsThrough)}." />
 </svelte:head>
 
 <div class="container teams-page">

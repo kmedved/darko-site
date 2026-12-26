@@ -158,7 +158,7 @@ export async function GET({ setHeaders }) {
                     }
                 },
                 response:
-                    "With conference param: Array of team objects. Without: { east: [...], west: [...] }. Each team includes: Rk, team_name, conference, Current (record string), W, L, SRS, Playoffs (%), Win Conf (%), Win Finals (%), Lottery%, ExpPick, seed_1 through seed_10, and playoff structure probabilities.",
+                    "With conference param: Array of team objects. Without: { east: [...], west: [...] }. Each team includes: Rk, team_name, conference, Current (record string), W, L, SRS, Playoffs (%), Win Conf (%), Win Finals (%), Lottery%, ExpPick (average position of the team's own pick, before trades and swaps), seed_1 through seed_10, and playoff structure probabilities.",
                 cache: '1 hour edge, 24h stale-while-revalidate'
             },
             {
