@@ -6,7 +6,8 @@ import { packRows } from '../src/lib/utils/columnar.js';
 import { profileShellRows } from '../src/lib/utils/profileShell.js';
 import { seasonEndLine } from '../src/lib/utils/comps.js';
 import { lastPlayedDate } from '../src/lib/utils/seismograph.js';
-import { clientFiles } from '../scripts/static-release/materialize.mjs';
+import { unpackCareer } from '../src/lib/utils/staticReleaseFormat.js';
+import { derivedFiles } from '../scripts/static-release/materialize.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -20,10 +21,9 @@ const career = { history: { ...packRows(full), absent: {} }, trajectory: { keys:
 const snapshot = { nba_id: 7, player_name: 'Seven', dpm: 1.523456, games_regular: 200, games_playoffs: 10 };
 const search = { players: packRows([{ nba_id: 7, player_name: 'Seven Player', dpm: 1.5, date: '2024-10-25' }, { nba_id: 893, player_name: 'Michael Jordan', dpm: null, date: null }]), snapshots: packRows([{ nba_id: 893, date: '2003-04-16', team_name: 'Washington Wizards', dpm: 1.3622744, o_dpm: 1, d_dpm: 0.36 }]), wowyPlayers: packRows([]) };
 const files = {
-    '/data/client.aaaaaaaa.json': { formatVersion: 1, releaseId: 'r1', search: 'search-index.bbbbbbbb.json', players: { 7: ['h/7.cccccccc.json', 's/7.dddddddd.json'], 8: ['h/8.eeeeeeee.json', 's/8.ffffffff.json'] } },
-    '/data/h/7.cccccccc.json': career,
-    '/data/s/7.dddddddd.json': snapshot,
-    '/data/search-index.bbbbbbbb.json': search
+    '/data/client.aaaaaaaa.json': { formatVersion: 1, releaseId: 'r1', search: 'search.bbbbbbbb.json', players: { 7: 'cccccccc', 8: 'eeeeeeee' } },
+    '/data/c/7.cccccccc.json': { ...career, snapshot },
+    '/data/search.bbbbbbbb.json': search
 };
 const requests = [];
 let reloads = 0;
@@ -52,7 +52,7 @@ test('a page naming a release reads histories from it, the same rows the API ser
     assert.deepEqual(await api.apiPlayerHistory(999, { full: true }), [], 'a player the release lacks has no rows');
 });
 
-test('Compare reads the small snapshot and the shared career file, shaped as the Compare API decodes', async () => {
+test('Compare reads the shared career file and the snapshot in it, shaped as the Compare API decodes', async () => {
     const player = await api.apiPlayerCompare(7);
     assert.equal(player.dpm, 1.523456, 'the snapshot keeps full precision for the CSV');
     assert.equal(player.games_regular, 200);
@@ -62,7 +62,7 @@ test('Compare reads the small snapshot and the shared career file, shaped as the
 });
 
 test('each career file and the manifest are downloaded once per tab, whatever reads them', () => {
-    assert.equal(requests.filter((path) => path === '/data/h/7.cccccccc.json').length, 1);
+    assert.equal(requests.filter((path) => path === '/data/c/7.cccccccc.json').length, 1);
     assert.equal(requests.filter((path) => path === '/data/client.aaaaaaaa.json').length, 1);
     assert.equal(requests.filter((path) => path.startsWith('/api/')).length, 0);
 });
@@ -71,7 +71,7 @@ test('search runs on the release’s index in the browser, retired players with 
     const rows = await api.apiSearchPlayers('Michael Jordan');
     assert.equal(rows.find((row) => row.nba_id === 893)?.dpm, 1.3622744);
     await api.apiSearchPlayers('Seven');
-    assert.equal(requests.filter((path) => path.startsWith('/data/search-index')).length, 1);
+    assert.equal(requests.filter((path) => path.startsWith('/data/search.')).length, 1);
     assert.equal(requests.filter((path) => path.startsWith('/api/search-players')).length, 0);
 });
 
@@ -102,16 +102,37 @@ test('the thin player shell keeps every value its first render reads', () => {
     assert.deepEqual(profileShellRows([]), []);
 });
 
-test('the build derives Compare snapshots and a client manifest from the verified release', () => {
-    const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 'search-index.bbbbbbbb.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
-    const panels = new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ 7: { compareSnapshot: snapshot } }))]]);
-    const { files: derived, client } = clientFiles({ manifest, files: panels });
-    const snapshotFile = [...derived.keys()].find((name) => name.startsWith('s/7.'));
-    assert.match(snapshotFile, /^s\/7\.[0-9a-f]{8}\.json$/);
-    assert.deepEqual(JSON.parse(derived.get(snapshotFile)), snapshot);
-    const body = JSON.parse(derived.get(client));
-    assert.deepEqual(body.players, { 7: ['h/7.c.json', snapshotFile] });
-    assert.equal(body.search, 'search-index.bbbbbbbb.json');
+// A release of one player whose public history has a column no page reads (x_vorp).
+const historyRows = full.map((row, index) => ({ ...row, x_vorp: index }));
+const releaseFiles = (panels) => new Map(Object.entries({
+    'h/7.c.json': { ...career, history: { keys: ['x_vorp', ...Object.keys(full[0])], values: [null, ...packRows(full).values], runs: { x_vorp: [[0, 3]] }, deltas: {}, absent: { x_vorp: [1] } } },
+    'panels/07.x.json': panels,
+    'search-index.b.json': {
+        players: packRows([{ nba_id: 7, player_name: 'Seven', team_name: 'Miami Heat', position: 'G', dpm: 1, x_pace: 99, date: '2024-10-25' }, { nba_id: 893, player_name: 'Michael Jordan', team_name: null, position: 'G', dpm: null, x_pace: null, date: null }]),
+        snapshots: packRows([7, 893].map((nba_id) => ({ nba_id, date: '2003-04-16', team_name: 'Washington Wizards', dpm: 1.3, o_dpm: 1, d_dpm: 0.3 }))),
+        wowyPlayers: packRows([7, 893, -5].map((nba_id) => ({ nba_id, player_name: `W${nba_id}` })))
+    }
+}).map(([name, value]) => [name, Buffer.from(JSON.stringify(value))]));
+const releaseManifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 'search-index.b.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
+
+test('the build writes each player a slim career and a page file, a slim search index and a client manifest (#1174)', () => {
+    const files = releaseFiles({ 7: { playerInfo: { nba_id: 7 }, compareSnapshot: snapshot } });
+    const { files: derived, client, pages, careers } = derivedFiles({ manifest: releaseManifest, files });
+    const read = (name) => JSON.parse(derived.get(name));
+    const slim = read(`c/7.${careers[7]}.json`);
+    const [before, after] = [unpackCareer(JSON.parse(files.get('h/7.c.json'))), unpackCareer(slim)];
+    assert.deepEqual([after.trajectory, after.profile, after.full], [before.trajectory, before.profile, full], 'the views, without the column no page reads');
+    assert.ok('x_vorp' in before.full[0]);
+    assert.deepEqual(slim.snapshot, snapshot);
+
+    assert.deepEqual(read(`p/7.${pages[7]}.json`), { playerInfo: { nba_id: 7 }, compareSnapshot: snapshot, history: packRows(profileShellRows(before.profile)), historyMeta: { truncated: false, maxRows: 5000 } });
+
+    const manifest = read(client);
+    assert.deepEqual(manifest.players, careers);
+    const slimSearch = read(manifest.search);
+    assert.deepEqual(slimSearch.players.keys, ['nba_id', 'player_name', 'team_name', 'position', 'dpm', 'date']);
+    assert.deepEqual(slimSearch.snapshots.values[0], [893], 'only retired players take a latest rating');
+    assert.deepEqual(slimSearch.wowyPlayers.values[0], [-5], 'only players DARKO lacks');
 });
 
 test('pages name their release; the pointer is never cached; player pages ship a thin shell; links preload', () => {
@@ -119,7 +140,7 @@ test('pages name their release; the pointer is never cached; player pages ship a
     assert.match(read('src/hooks.server.js'), /transformPageChunk: \(\{ html \}\) => html\.replace\('%darko\.release%', releaseMeta\)/);
     const vercel = JSON.parse(read('vercel.json'));
     assert.ok(vercel.headers.find((rule) => rule.source === '/release.json').headers.some((h) => h.key === 'Cache-Control' && h.value === 'no-store'));
-    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /history: packRows\(profileShellRows\(career\.profile, \{ asOf \}\)\),\s*historyComplete: false,/);
+    assert.match(read('src/routes/player/[nbaId]/+page.server.js'), /history: career \? packRows\(profileShellRows\(career\.profile, \{ asOf \}\)\) : panel\.history,\s*historyComplete: false,/);
     const page = read('src/routes/player/[nbaId]/+page.svelte');
     // The shell rows never draw as the career; the chart waits, or says it couldn't load and retries.
     // A loaded career counts only for this player from this page's release (Astra).
@@ -148,17 +169,14 @@ test('a hover preload that finds a file gone never reloads; the reader’s own r
 });
 
 test('the build rejects a panel shard naming an unexpected player id', () => {
-    const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 's.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
     for (const id of ['../etc', '8']) {
-        const panels = new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ [id]: { compareSnapshot: {} } }))]]);
-        assert.throws(() => clientFiles({ manifest, files: panels }), /unexpected player id/, id);
+        assert.throws(() => derivedFiles({ manifest: releaseManifest, files: releaseFiles({ [id]: { compareSnapshot: {} } }) }), /unexpected player id/, id);
     }
 });
 
 test('the build refuses to pair a career with another player’s Compare snapshot (Astra)', () => {
-    const manifest = { releaseId: 'r1', cutoffGameDate: '2026-12-13', shared: { 'search-index': 's.json' }, panelShards: { '07': 'panels/07.x.json' }, players: { 7: { history: 'h/7.c.json', panelShard: '07' } } };
-    const shard = (snapshotId) => new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ 7: { compareSnapshot: { nba_id: snapshotId } } }))]]);
-    assert.throws(() => clientFiles({ manifest, files: shard(893) }), /Player 7's Compare snapshot belongs to player 893/);
-    assert.throws(() => clientFiles({ manifest, files: new Map([['panels/07.x.json', Buffer.from(JSON.stringify({ 7: { compareSnapshot: null } }))]]) }), /belongs to player undefined/);
-    assert.doesNotThrow(() => clientFiles({ manifest, files: shard(7) }));
+    const files = (compareSnapshot) => releaseFiles({ 7: { compareSnapshot } });
+    assert.throws(() => derivedFiles({ manifest: releaseManifest, files: files({ nba_id: 893 }) }), /Player 7's Compare snapshot belongs to player 893/);
+    assert.throws(() => derivedFiles({ manifest: releaseManifest, files: files(null) }), /belongs to player undefined/);
+    assert.doesNotThrow(() => derivedFiles({ manifest: releaseManifest, files: files({ nba_id: 7 }) }));
 });

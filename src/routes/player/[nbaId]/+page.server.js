@@ -70,20 +70,20 @@ export async function load({ params, url, setHeaders }) {
 /**
  * The same page from the static release (#975 Phase 2.2): the player's panel holds what the page's
  * side panels read (the displayed snapshot, comps, seasons, current comps, rank and percentiles,
- * worked out by these same readers when the release was built). The HTML carries only the history
- * rows its first render reads (profileShell.js) and the browser loads the full profile view from
- * the release's career file itself (Phase 2.2b), so a crawler gets every rating in a page of a few
- * dozen kilobytes. No database read.
+ * worked out by these same readers when the release was built), and the history rows its first
+ * render reads (profileShell.js). The browser loads the full profile view from the release's career
+ * file itself (Phase 2.2b), so a crawler gets every rating in a page of a few dozen kilobytes. Only
+ * a Time Machine date needs the career here, for its own row (#1174). No database read.
  */
 async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
     const [panel, career, daily, paceImpact] = await Promise.all([
         release.panel(nbaId),
-        release.career(nbaId),
+        asOf ? release.career(nbaId) : null,
         release.shared('daily'),
         getPaceImpact().catch(partialFallback(null))
     ]);
-    if (!panel || !career?.profile.length) error(404, `Player ${nbaId} not found`);
+    if (!panel?.history.values[0]?.length) error(404, `Player ${nbaId} not found`);
     const name = panel.playerInfo?.player_name;
     const shareUrl = new URL(`/player/${nbaId}?ids=${nbaId}`, 'https://www.darko.app');
     const social = await careerShareMetadata(shareUrl, { title: `${name} — DARKO`, description: `Explore ${name}'s DARKO NBA ratings and career history.` });
@@ -91,9 +91,9 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     return {
         nbaId,
         playerInfo: panel.playerInfo,
-        historyMeta: { truncated: career.truncated, maxRows: career.maxRows },
+        historyMeta: panel.historyMeta,
         social,
-        history: packRows(profileShellRows(career.profile, { asOf })),
+        history: career ? packRows(profileShellRows(career.profile, { asOf })) : panel.history,
         historyComplete: false,
         // Which release this page came from, so a tab reading an older one reloads rather than mix.
         releaseId: release.index.releaseId,

@@ -15,9 +15,11 @@ export const RELEASE_INDEX = Object.values(generated)[0] ?? null;
 // no database and no R2 at request time, and none of the 355 MB of careers inside the function.
 // Everything is immutable (content-hashed names), so shared files and panels stay cached for the
 // life of the instance; careers, the large ones, are kept for the most recent few.
+const MAX_PAGES = 512;
 const MAX_CAREERS = 48;
 const MAX_WOWY_HISTORIES = 64;
 const permanent = new Map();
+const pages = new Map();
 const careers = new Map();
 const wowyHistories = new Map();
 
@@ -63,6 +65,11 @@ const WOWY_DECODERS = {
 };
 
 function createProvider(index) {
+    // A player's page (p), career as pages read it (c) or full public history (h) file, or null.
+    const playerFile = (kind, nbaId) => {
+        const hash = index.players[String(nbaId)]?.['pch'.indexOf(kind)];
+        return hash ? `${kind}/${nbaId}.${hash}.json` : null;
+    };
     return {
         index,
         /** A shared dataset, decoded: 'active-players', 'search-index', 'daily', 'standings', ... */
@@ -89,13 +96,13 @@ function createProvider(index) {
             if (!file) return [];
             return remember(wowyHistories, file, () => fetchJson(file).then(unpackRows), MAX_WOWY_HISTORIES);
         },
-        /** A player's panel (profile snapshot, comps, seasons, rank, percentiles, Compare snapshot), or null. */
+        /**
+         * What a player's page renders on the server (profile snapshot, comps, seasons, rank, percentiles,
+         * Compare snapshot, and `history`, the packed rows of the first render), or null.
+         */
         async panel(nbaId) {
-            const entry = index.players[String(nbaId)];
-            if (!entry) return null;
-            const file = index.panelShards[entry[1]];
-            const shard = await remember(permanent, file, () => fetchJson(file));
-            return shard[String(nbaId)] ?? null;
+            const file = playerFile('p', nbaId);
+            return file ? remember(pages, file, () => fetchJson(file), MAX_PAGES) : null;
         },
         /**
          * Read a small release file now, past every cache, through the same fetch the pages use: what
@@ -106,11 +113,13 @@ function createProvider(index) {
             const [fetchImpl, options] = readOptions();
             return probeRelease(fetchImpl, index.shared.teams ?? Object.values(index.shared)[0], options);
         },
-        /** A player's career views ({ full, trajectory, profile, coverage, maxRows, truncated }), or null. */
-        async career(nbaId) {
-            const entry = index.players[String(nbaId)];
-            if (!entry) return null;
-            return unpackCareer(await remember(careers, entry[0], () => fetchJson(entry[0]), MAX_CAREERS));
+        /**
+         * A player's career views ({ full, trajectory, profile, coverage, maxRows, truncated }), or null.
+         * `full` has only the columns pages read, unless `allColumns`: the public history, for its API.
+         */
+        async career(nbaId, { allColumns = false } = {}) {
+            const file = playerFile(allColumns ? 'h' : 'c', nbaId);
+            return file ? unpackCareer(await remember(careers, file, () => fetchJson(file), MAX_CAREERS)) : null;
         }
     };
 }

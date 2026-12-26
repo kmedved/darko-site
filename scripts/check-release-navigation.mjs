@@ -1,7 +1,7 @@
 // Acceptance check for the static release in the browser (#975 Phase 2.2b). Drives a real Chrome over
 // the DevTools protocol against a site built with a release and proves:
 //   1. Profile -> Compare -> Trajectories (client-side navigation) fetches each player's career file
-//      /data/h/<id>.<hash8>.json exactly once, and never the history/compare/search APIs;
+//      /data/c/<id>.<hash8>.json exactly once, and never the history/compare/search APIs;
 //   2. the search box and Ask DARKO search the release's index in the browser (no /api/search-players),
 //      with retired players' latest DPM (Jordan) and WOWY-only careers in Trajectories;
 //   3. hovering a player link preloads his career file before the click;
@@ -73,14 +73,13 @@ try {
     // 1. Profile -> Compare -> Trajectories
     await send('Page.navigate', { url: `${origin}/player/2544` });
     await waitFor(`!!document.querySelector('.trend-chart-container svg image.trend-points')`, 'the profile chart from the release');
-    check(count(/^\/data\/h\/2544\./) === 1, `profile loaded LeBron's career file once (${count(/^\/data\/h\/2544\./)})`);
+    check(count(/^\/data\/c\/2544\./) === 1, `profile loaded LeBron's career file once (${count(/^\/data\/c\/2544\./)})`);
     await evaluate(`document.querySelector('a[href="/compare?ids=2544"]').click()`);
     await waitFor(`document.querySelectorAll('.player-card').length === 1`, 'Compare with LeBron');
     await evaluate(`document.querySelector('a.compare-careers').click()`);
     await waitFor(`location.pathname === '/trajectories' && /LeBron James/.test(document.body.innerText)`, 'Trajectories with LeBron');
     await sleep(1500);
-    check(count(/^\/data\/h\/2544\./) === 1, `Profile -> Compare -> Trajectories: LeBron's career file fetched once in all (${count(/^\/data\/h\/2544\./)})`);
-    check(count(/^\/data\/s\/2544\./) === 1, `Compare read his small snapshot file once (${count(/^\/data\/s\/2544\./)})`);
+    check(count(/^\/data\/c\/2544\./) === 1, `Profile -> Compare -> Trajectories: LeBron's career file fetched once in all (${count(/^\/data\/c\/2544\./)})`);
     check(count(/^\/api\/player\//) === 0, `no history or Compare API requests (${count(/^\/api\/player\//)})`);
     check(loads === 1, `one full page load; the rest were client-side navigations (${loads})`);
 
@@ -96,7 +95,7 @@ try {
         await evaluate(`(() => { const input = document.querySelector('${selector}'); input.focus(); input.select?.(); return true; })()`);
         await send('Input.insertText', { text });
     };
-    const searchBefore = count(/^\/data\/search-index\./);
+    const searchBefore = count(/^\/data\/search\./);
     await typeInto('.search-input', 'Michael Jordan');
     await waitFor(`[...document.querySelectorAll('.search-result-item')].some((row) => /Michael Jordan/.test(row.innerText) && /\\+1\\.4/.test(row.innerText))`, 'the search box listing Michael Jordan at +1.4');
     // Trajectories offers WOWY-only careers when a WOWY metric is selected.
@@ -107,7 +106,7 @@ try {
     await evaluate(`window.dispatchEvent(new CustomEvent('darko:ask', { detail: { query: 'Michael Jordan' } }))`);
     await waitFor(`[...document.querySelectorAll('.ask-option')].some((option) => /Michael Jordan/.test(option.innerText))`, 'Ask DARKO listing Michael Jordan');
     check(count(/^\/api\/search-players/) === 0, `search box and Ask DARKO made no /api/search-players request (${count(/^\/api\/search-players/)})`);
-    check(count(/^\/data\/search-index\./) - searchBefore === 1, `the release's search index downloaded once for all three searches (${count(/^\/data\/search-index\./) - searchBefore})`);
+    check(count(/^\/data\/search\./) - searchBefore === 1, `the release's search index downloaded once for all three searches (${count(/^\/data\/search\./) - searchBefore})`);
     check(Boolean(wowyOnly), `the release's index has WOWY-only careers (e.g. ${wowyOnly?.[1]}, ${wowyOnly?.[0]})`);
 
     // 3. Hover preloading: resting on a player link fetches his career before any click
@@ -117,24 +116,24 @@ try {
     const box = await evaluate(`(() => { const r = document.querySelectorAll('a.player-link[href^="/player/"]')[7].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
     await sleep(800);
-    check(count(new RegExp(`^/data/h/${hoverId}\\.`)) === 1, `hovering player ${hoverId}'s link preloaded his career file (${count(new RegExp(`^/data/h/${hoverId}\\.`))})`);
+    check(count(new RegExp(`^/data/c/${hoverId}\\.`)) === 1, `hovering player ${hoverId}'s link preloaded his career file (${count(new RegExp(`^/data/c/${hoverId}\\.`))})`);
 
     // 4. A hover preload that finds the file gone (and a newer /release.json) never reloads.
     await clearReloadGuard();
     const staleId = await evaluate(`document.querySelectorAll('a.player-link[href^="/player/"]')[9].getAttribute('href').split('/')[2]`);
     intercept = (params) => (params.request.url.endsWith('/release.json') ? newerPointer(params) : send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 404, body: b64('gone') }));
-    await send('Fetch.enable', { patterns: [{ urlPattern: `*/data/h/${staleId}.*` }, { urlPattern: '*/release.json' }] });
+    await send('Fetch.enable', { patterns: [{ urlPattern: `*/data/c/${staleId}.*` }, { urlPattern: '*/release.json' }] });
     const loadsBeforeHover = loads;
     const staleBox = await evaluate(`(() => { const r = document.querySelectorAll('a.player-link[href^="/player/"]')[9].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: staleBox.x, y: staleBox.y });
     await sleep(2500);
-    check(count(new RegExp(`^/data/h/${staleId}\\.`)) >= 1 && loads === loadsBeforeHover, `a hover preload that found player ${staleId}'s file gone did not reload the tab (${loads - loadsBeforeHover} reloads)`);
+    check(count(new RegExp(`^/data/c/${staleId}\\.`)) >= 1 && loads === loadsBeforeHover, `a hover preload that found player ${staleId}'s file gone did not reload the tab (${loads - loadsBeforeHover} reloads)`);
     await send('Fetch.disable');
     intercept = null;
 
     // 5. The career file fails: a retry, never the shell's few rows drawn as the career.
     intercept = (params) => send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 500, body: b64('down') });
-    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/h/2544.*' }] });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/c/2544.*' }] });
     await send('Page.navigate', { url: `${origin}/player/2544` });
     await waitFor(`/could not be loaded/.test(document.querySelector('.history-pending')?.innerText ?? '')`, 'the career-history error');
     check(await evaluate(`!document.querySelector('.trend-chart-container svg image.trend-points') && !!document.querySelector('.history-pending button')`), 'a failed career fetch shows Retry and no chart from the shell rows');
@@ -167,7 +166,7 @@ try {
     // 7. A newer deploy: this tab's files are gone and /release.json names another release.
     await clearReloadGuard();
     intercept = (params) => (params.request.url.endsWith('/release.json') ? newerPointer(params) : send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 404, body: b64('gone') }));
-    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/h/201939.*' }, { urlPattern: '*/release.json' }] });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/c/201939.*' }, { urlPattern: '*/release.json' }] });
     const loadsBefore = loads;
     await send('Page.navigate', { url: `${origin}/compare?ids=2544,201939` });
     await sleep(6000);

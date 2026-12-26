@@ -156,7 +156,7 @@ test('the build verifies every release file and the manifest before using them',
         const manifest = writeRelease(dir);
         const release = await loadRelease(dirReader(dir));
         assert.equal(release.files.size, Object.keys(manifest.files).length);
-        assert.deepEqual(serverIndex(release).players, { 2544: [manifest.players[2544].history, '00'] });
+        assert.deepEqual(serverIndex(release, { pages: { 2544: 'a' }, careers: { 2544: 'b' } }).players, { 2544: ['a', 'b', manifest.players[2544].history.split('.')[1]] });
         writeRelease(dir, { corrupt: true });
         await assert.rejects(loadRelease(dirReader(dir)), /failed its checksum: h\/2544/);
         writeRelease(dir, { wrongManifest: true });

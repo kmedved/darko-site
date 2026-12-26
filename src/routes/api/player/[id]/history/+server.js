@@ -40,7 +40,7 @@ export async function GET({ params, url, setHeaders }) {
     // trajectory view, or the latest rows of it; the 1996-97 blend is already applied.
     const release = staticRelease();
     if (release) {
-        const career = await release.career(nbaId);
+        const career = await release.career(nbaId, { allColumns: !(full && trajectory) });
         const rows = career ? (full && trajectory ? career.trajectory : career.full) : [];
         if (!full) return json(rows.slice(-boundedLimit));
         return json({ rows, truncated: career?.truncated ?? false, maxRows: career?.maxRows ?? MAX_FULL_HISTORY_ROWS });
