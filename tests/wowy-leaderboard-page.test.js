@@ -39,6 +39,8 @@ test('WOWY leaderboard loader serves Season-Adjusted ratings, Current, and URL-s
     );
     assert.match(contents, /url\.searchParams\.get\('season'\)/);
     assert.match(contents, /seasons\.includes\(requestedSeason\)/);
+    assert.match(contents, /const unavailableSeason =\s*requestedSeason !== null && !seasons\.includes\(requestedSeason\)\s*\? requestedSeason\s*: null;/);
+    assert.match(contents, /unavailableSeason,/);
     assert.match(contents, /url\.searchParams\.get\('view'\) === 'current'/);
     assert.match(contents, /requestedSeasonValue\.trim\(\) === 'current'/);
     assert.match(contents, /const selectedView = selectedSeason !== null/);
@@ -62,7 +64,14 @@ test('WOWY leaderboard shows Season-Adjusted ratings by season, all time, and Cu
     assert.match(contents, /const hasAllTimeRanks/);
     assert.match(contents, /return hasAllTimeRanks \? 'all-time' : 'current';/);
     assert.match(contents, /const isAllTimeView/);
-    assert.match(contents, /All WOWY RAPM player-seasons, loaded 100 at a time/);
+    assert.match(contents, /WOWY RAPM ratings for NBA player-seasons since 1977-78\./);
+    assert.match(contents, /Every modeled player-season since 1977-78\./);
+    assert.doesNotMatch(contents, /const pageDescription = \$derived\([\s\S]*?loaded 100 at a time/);
+    assert.doesNotMatch(contents, /const viewStatusDetail = \$derived\([\s\S]*?loaded 100 at a time/);
+    assert.match(contents, /<title>WOWY RAPM — DARKO<\/title>/);
+    assert.doesNotMatch(contents, /<title>WOWY RAPM — DARKO DPM<\/title>/);
+    assert.match(contents, /<PageHeader id="wowy-title" eyebrow="Game-level impact"/);
+    assert.match(contents, /<PageHeader id="wowy-title" eyebrow="Season impact"/);
     assert.match(contents, /Every WOWY RAPM player-season/);
     assert.match(contents, /'All-time seasons'/);
     assert.match(contents, /no default possession cutoff/);
@@ -151,6 +160,35 @@ test('single-season Adjusted uses the same Minutes and BPM context as all-time',
     assert.doesNotMatch(adjustedColumns, /label: 'Games'/);
     assert.doesNotMatch(adjustedColumns, /label: 'Last game'/);
     assert.match(contents, /\{#if !isCurrentView\}/);
+
+    // Current view distinguishes its rating label from Season views, renames Sample G -> Games,
+    // and omits the Exposure column from the visible table and sort set.
+    const currentColsStart = contents.indexOf('const currentTableColumns = [');
+    const currentColsEnd = contents.indexOf('const seasonAdjustedTableColumns', currentColsStart);
+    const currentCols = contents.slice(currentColsStart, currentColsEnd);
+    assert.ok(currentColsStart >= 0 && currentColsEnd > currentColsStart);
+    assert.match(currentCols, /label: 'Daily WOWY'/);
+    assert.doesNotMatch(currentCols, /label: 'WOWY RAPM'/);
+    assert.match(currentCols, /label: 'Games'/);
+    assert.doesNotMatch(currentCols, /label: 'Sample G'/);
+    assert.doesNotMatch(currentCols, /key: 'exposure'|label: 'Exposure'/);
+    const currentSortMatch = contents.match(/const currentSortColumns = new Set\(\[([\s\S]*?)\]\);/);
+    assert.ok(currentSortMatch);
+    assert.doesNotMatch(currentSortMatch[1], /'exposure'/);
+    assert.doesNotMatch(contents, /headers="wowy-column-exposure"/);
+    assert.doesNotMatch(contents, /Exposure is shown without a cutoff/);
+});
+
+test('unavailable ?season=YYYY shows an accessible fallback notice with a Current link for future seasons', async () => {
+    const contents = await read(WOWY_PAGE);
+
+    assert.match(contents, /isAllTimeView && Number\.isInteger\(data\.unavailableSeason\)/);
+    assert.match(contents, /const isFutureUnavailableSeason = \$derived/);
+    assert.match(contents, /const isPreFloorUnavailableSeason = \$derived/);
+    assert.match(contents, /<div class="wowy-season-notice" role="status">/);
+    assert.match(contents, /Season ratings for <strong>\{unavailableSeasonLabel\}<\/strong> aren’t published yet — showing All time instead\./);
+    assert.match(contents, /<a href=\{seasonHref\('current'\)\}>View Current daily ratings/);
+    assert.match(contents, /Season ratings begin in \{earliestPublishedSeasonLabel\}, so <strong>\{unavailableSeasonLabel\}<\/strong> isn’t available as a season table — showing All time instead\./);
 });
 
 test('WOWY leaderboard supports sorting, filtering, loaded CSV export, and mobile table access', async () => {
@@ -279,15 +317,22 @@ test('the WOWY explainer starts folded so the table shows above the fold', async
     // Its text and both links stay inside the fold.
     // The summary names it, so no label repeats "Reading the table" inside.
     assert.doesNotMatch(explainer[1], /wowy-method-label/);
-    assert.match(explainer[1], /getMetricDefinition\('wowy_rapm'\)/);
     const allTimeBranch = explainer[1].match(/\{#if isAllTimeView\}([\s\S]*?)\{:else if isCurrentView\}/);
     const currentBranch = explainer[1].match(/\{:else if isCurrentView\}([\s\S]*?)\{:else\}/);
     const seasonBranch = explainer[1].match(/\{:else\}([\s\S]*?)\{\/if\}/);
     assert.ok(allTimeBranch && currentBranch && seasonBranch, 'explainer should cover all-time, current, and single-season views');
+    // Only the Current view opens with the Daily metric definition; Season views lead with Season copy.
+    assert.match(currentBranch[1], /getMetricDefinition\('wowy_rapm'\)/);
+    assert.doesNotMatch(allTimeBranch[1], /getMetricDefinition\('wowy_rapm'\)/);
+    assert.doesNotMatch(seasonBranch[1], /getMetricDefinition\('wowy_rapm'\)/);
     const seasonVsChartNote = /Season ratings estimate a player’s impact over a completed season\. Career charts show a smoothed game-by-game estimate, so their values can differ\./;
     assert.match(allTimeBranch[1], seasonVsChartNote);
     assert.match(seasonBranch[1], seasonVsChartNote);
     assert.doesNotMatch(currentBranch[1], seasonVsChartNote);
+    assert.match(allTimeBranch[1], /BPM is the ordinary box-score baseline; Season WOWY combines game, quarter, box-score, and team evidence\./);
+    assert.doesNotMatch(explainer[1], /non-box evidence/i);
+    assert.match(seasonBranch[1], /O-RAPM, D-RAPM, and WOWY RAPM for \{activeSeasonLabel\}/);
+    assert.doesNotMatch(explainer[1], /total RAPM/i);
     assert.match(allTimeBranch[1], /Click a season to open it, or a team to see that team’s season\./);
     assert.match(currentBranch[1], /Click a team to filter the current roster\./);
     assert.doesNotMatch(currentBranch[1], /Click a season/i);

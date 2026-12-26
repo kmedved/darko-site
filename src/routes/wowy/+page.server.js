@@ -38,6 +38,10 @@ export async function load({ url, setHeaders }) {
     const requestedSeasonValue = url.searchParams.get('season');
     const requestedSeason = parseSeasonEndYear(requestedSeasonValue);
     const selectedSeason = seasons.includes(requestedSeason) ? requestedSeason : null;
+    const unavailableSeason =
+        requestedSeason !== null && !seasons.includes(requestedSeason)
+            ? requestedSeason
+            : null;
     const requestedCurrent =
         url.searchParams.get('view') === 'current' ||
         (typeof requestedSeasonValue === 'string' && requestedSeasonValue.trim() === 'current');
@@ -72,6 +76,7 @@ export async function load({ url, setHeaders }) {
         social: pageShareMetadata(url),
         seasons,
         selectedSeason,
+        unavailableSeason,
         selectedView,
         // A team code (or, for Current, a team name) to filter by, from a clicked team.
         selectedTeam: parseTeamParam(url.searchParams.get('team')),
