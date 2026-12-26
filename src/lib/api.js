@@ -57,8 +57,8 @@ export async function apiPlayerHistory(
         throw new Error(`Invalid nba_id: ${nbaId}`);
     }
 
-    // From the static release this page was rendered from: the same rows the history API serves
-    // from it, without a request to the server (src/lib/release/client.js).
+    // From the static release this page was rendered from, without a request to the server
+    // (src/lib/release/client.js): the history API's rows, with only the columns pages read.
     if (pinnedRelease()) {
         const career = await releaseCareer(id);
         if (!full) {
@@ -139,8 +139,8 @@ export async function apiPlayerCompare(nbaId) {
     if (!Number.isInteger(id) || id <= 0) {
         throw new Error(`Invalid nba_id: ${nbaId}`);
     }
-    // From the static release: the player's small Compare snapshot plus his career file (shared
-    // with his profile and Trajectories), shaped exactly as the Compare API's payload decodes.
+    // From the static release: the player's career file (shared with his profile and Trajectories)
+    // and the Compare snapshot in it, shaped exactly as the Compare API's payload decodes.
     if (pinnedRelease()) {
         const [career, snapshot] = await Promise.all([releaseCareer(id), releaseSnapshot(id)]);
         if (!career?.full.length || !snapshot) throw new Error(`No history for player ${id}`);

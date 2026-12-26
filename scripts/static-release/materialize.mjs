@@ -11,6 +11,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { signGet } from './sigv4.mjs';
+import { packRows, unpackRows } from '../../src/lib/utils/columnar.js';
+import { COMPARE_CHART_COLUMNS } from '../../src/lib/utils/compareTransport.js';
+import { profileShellRows } from '../../src/lib/utils/profileShell.js';
 import { unpackCareer } from '../../src/lib/utils/staticReleaseFormat.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -379,38 +382,85 @@ function decodes(id, career) {
 
 const hashedName = (stem, body) => `${stem}.${sha256(body).slice(0, 8)}.json`;
 
+const SEARCH_COLUMNS = ['nba_id', 'player_name', 'team_name', 'position', 'dpm', 'date'];
+const pickKeys = (object, wanted) => object && Object.fromEntries(Object.entries(object).filter(([key]) => wanted.has(key)));
+
 /**
- * Files the browser reads besides the release's own (#975 Phase 2.2b), derived from the verified
- * release: each player's Compare snapshot (`s/<id>.<hash8>.json`, from his panel, so Compare never
- * downloads the panel shards) and the client manifest (`client.<hash8>.json`: players to their
- * career and snapshot files, and the search index).
+ * A career file as pages read it (#1174): the same format and views, with only the history columns that
+ * the trajectory and profile views and Compare's charts use (31 of the public history's 75), plus the
+ * player's Compare snapshot. The full history stays in the release's own `h/<id>` file, for the API.
  */
-export function clientFiles({ manifest, files }) {
+export function pageCareer(career, snapshot) {
+    const wanted = new Set([...career.trajectory.keys, ...career.profile.keys, ...COMPARE_CHART_COLUMNS]);
+    const { keys, values, absent, runs, deltas } = career.history;
+    const columns = keys.flatMap((key, index) => (wanted.has(key) ? [index] : []));
+    const history = {
+        keys: columns.map((index) => keys[index]),
+        values: columns.map((index) => values[index]),
+        absent: pickKeys(absent, wanted),
+        runs: pickKeys(runs, wanted),
+        deltas: pickKeys(deltas, wanted)
+    };
+    return { ...career, history, snapshot };
+}
+
+/**
+ * The search index as the browser searches it: the columns results show or rank by, a latest rating only
+ * for the retired players who take one, and from WOWY only the players DARKO doesn't have.
+ */
+export function browserSearch({ players, snapshots, wowyPlayers }) {
+    const pick = (packed, columns, keep = () => true) => {
+        const rows = unpackRows(packed).filter(keep);
+        const keys = columns.filter((key) => packed.keys.includes(key));
+        return { keys, values: keys.map((key) => rows.map((row) => row[key])) };
+    };
+    const rows = unpackRows(players);
+    const ids = new Set(rows.map((row) => row.nba_id));
+    const undated = new Set(rows.filter((row) => row.date == null).map((row) => row.nba_id));
+    return {
+        players: pick(players, SEARCH_COLUMNS),
+        snapshots: pick(snapshots, SEARCH_COLUMNS, (row) => undated.has(row.nba_id)),
+        wowyPlayers: pick(wowyPlayers, SEARCH_COLUMNS, (row) => !ids.has(row.nba_id))
+    };
+}
+
+/**
+ * Files derived from the verified release (#975 Phase 2.2b, #1174):
+ * - `c/<id>.<hash8>.json`, each player's career as pages read it (pageCareer);
+ * - `p/<id>.<hash8>.json`, what his page renders on the server: his panel and the few history rows of
+ *   its first render (profileShell.js), so a render reads neither a panel shard nor a career;
+ * - `search.<hash8>.json`, the browser's search index (browserSearch);
+ * - `client.<hash8>.json`, the browser's manifest: that search file, and each player's career hash.
+ */
+export function derivedFiles({ manifest, files }) {
     const out = new Map();
-    const snapshots = {};
+    const add = (stem, value) => {
+        const body = Buffer.from(JSON.stringify(value));
+        const name = hashedName(stem, body);
+        out.set(name, body);
+        return name;
+    };
+    const parse = (name) => JSON.parse(files.get(name).toString('utf8'));
+    const pages = {};
+    const careers = {};
     for (const [shard, name] of Object.entries(manifest.panelShards)) {
-        const panels = JSON.parse(files.get(name).toString('utf8'));
-        for (const [id, panel] of Object.entries(panels)) {
+        for (const [id, panel] of Object.entries(parse(name))) {
             if (!/^-?\d+$/.test(id) || !Object.hasOwn(manifest.players, id)) throw new Error(`Panel shard ${shard} has an unexpected player id: ${id}`);
             // The snapshot is this player's: a panel keyed wrongly would pair one career with another's snapshot.
             if (String(panel?.compareSnapshot?.nba_id) !== String(id)) throw new Error(`Player ${id}'s Compare snapshot belongs to player ${panel?.compareSnapshot?.nba_id}`);
-            const body = Buffer.from(JSON.stringify(panel.compareSnapshot ?? null));
-            const file = hashedName(`s/${id}`, body);
-            if (!new RegExp(`^s/${id}\\.[0-9a-f]{8}\\.json$`).test(file)) throw new Error(`Unexpected snapshot file name: ${file}`);
-            out.set(file, body);
-            snapshots[id] = file;
+            const career = pageCareer(parse(manifest.players[id].history), panel.compareSnapshot);
+            const { profile, truncated, maxRows } = unpackCareer(career);
+            careers[id] = add(`c/${id}`, career).split('.')[1];
+            pages[id] = add(`p/${id}`, { ...panel, history: packRows(profileShellRows(profile)), historyMeta: { truncated, maxRows } }).split('.')[1];
         }
-        if (!shard) throw new Error('Unnamed panel shard');
     }
-    const players = Object.fromEntries(Object.entries(manifest.players).map(([id, { history }]) => [id, [history, snapshots[id] ?? null]]));
-    const body = Buffer.from(JSON.stringify({ formatVersion: 1, releaseId: manifest.releaseId, cutoffGameDate: manifest.cutoffGameDate, search: manifest.shared['search-index'], players }));
-    const client = hashedName('client', body);
-    out.set(client, body);
-    return { files: out, client };
+    const search = add('search', browserSearch(parse(manifest.shared['search-index'])));
+    const client = add('client', { formatVersion: 1, releaseId: manifest.releaseId, cutoffGameDate: manifest.cutoffGameDate, search, players: careers });
+    return { files: out, client, pages, careers };
 }
 
 /** What the server needs to find any file: kept small, since it ships in the function. */
-export function serverIndex({ pointer, manifest }, client = null, wowy = null) {
+export function serverIndex({ pointer, manifest }, { client = null, pages = {}, careers = {} } = {}, wowy = null) {
     return {
         client,
         releaseId: manifest.releaseId,
@@ -421,8 +471,8 @@ export function serverIndex({ pointer, manifest }, client = null, wowy = null) {
         nbaDarkoCommit: manifest.nbaDarkoCommit,
         counts: manifest.counts,
         shared: manifest.shared,
-        panelShards: manifest.panelShards,
-        players: Object.fromEntries(Object.entries(manifest.players).map(([id, { history, panelShard }]) => [id, [history, panelShard]])),
+        // The hashes of each player's p/, c/ and h/ files, which are named by his id.
+        players: Object.fromEntries(Object.entries(manifest.players).map(([id, { history }]) => [id, [pages[id], careers[id], history.split('.')[1]]])),
         wowy: wowy ? {
             releaseId: wowy.manifest.releaseId,
             cutoffGameDate: wowy.manifest.cutoffGameDate,
@@ -443,8 +493,10 @@ export function writeOutputs(release, wowy = null) {
         writeFileSync(GENERATED, '// No static release configured: the site reads Supabase.\nexport default null;\n');
         return { files: 0, bytes: 0 };
     }
-    const derived = clientFiles(release);
-    const allFiles = [...release.files, ...derived.files, ...(wowy ? wowy.files : [])];
+    const derived = derivedFiles(release);
+    // Nothing reads the panel shards once each player has his own page file.
+    const published = [...release.files].filter(([name]) => !name.startsWith('panels/'));
+    const allFiles = [...published, ...derived.files, ...(wowy ? wowy.files : [])];
     let bytes = 0;
     for (const [name, body] of allFiles) {
         const path = join(STATIC_DIR, name);
@@ -452,7 +504,7 @@ export function writeOutputs(release, wowy = null) {
         writeFileSync(path, body);
         bytes += body.length;
     }
-    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived.client, wowy))};\n`);
+    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived, wowy))};\n`);
     // Not content-addressed and never cached long: a tab whose release files have gone (a newer
     // deploy) reads it to learn whether to reload (src/lib/release/client.js).
     writeFileSync(POINTER, JSON.stringify({ releaseId: release.manifest.releaseId, cutoffGameDate: release.manifest.cutoffGameDate, client: derived.client }));

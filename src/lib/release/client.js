@@ -77,20 +77,17 @@ function manifest() {
     return remember(permanent, release.client, () => fetchReleaseJson(release.client));
 }
 
-async function playerFiles(nbaId) {
-    const id = Number.parseInt(nbaId, 10);
-    if (!Number.isInteger(id)) return null;
-    return (await manifest()).players[String(id)] ?? null;
-}
-
 async function careerFile(nbaId) {
-    const entry = await playerFiles(nbaId);
-    return entry ? remember(files, entry[0], () => fetchReleaseJson(entry[0]), MAX_FILES) : null;
+    const id = Number.parseInt(nbaId, 10);
+    const hash = Number.isInteger(id) ? (await manifest()).players[String(id)] : null;
+    const file = `c/${id}.${hash}.json`;
+    return hash ? remember(files, file, () => fetchReleaseJson(file), MAX_FILES) : null;
 }
 
 /**
  * A player's career views from the release ({ full, trajectory, profile, coverage, maxRows,
- * truncated }), or null when the release doesn't have him. Fetched and decoded once per tab, so
+ * truncated }), or null when the release doesn't have him. `full` has the columns pages read, not
+ * all of the history API's (materialize.mjs, pageCareer). Fetched and decoded once per tab, so
  * Profile, Compare and Trajectories share one download.
  */
 export function releaseCareer(nbaId) {
@@ -103,7 +100,7 @@ export function releaseCareer(nbaId) {
 
 /** A player's Compare snapshot (the latest row at full precision, with games), or null. */
 export function releaseSnapshot(nbaId) {
-    return recovering(playerFiles(nbaId).then((entry) => (entry?.[1] ? remember(files, entry[1], () => fetchReleaseJson(entry[1]), MAX_FILES) : null)));
+    return recovering(careerFile(nbaId).then((raw) => raw?.snapshot ?? null));
 }
 
 /**
