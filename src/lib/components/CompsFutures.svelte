@@ -23,6 +23,12 @@
 	let highlight = $state(null);
 	let hover = $state(null);
 
+	// Going to another player reuses this chart, and a tapped readout would stay on it.
+	$effect(() => {
+		comps;
+		hover = null;
+	});
+
 	const now = $derived(comps[0]);
 	const listed = $derived(comps.slice(0, LISTED_COMPS));
 	const fan = $derived(compsFan(comps));
@@ -132,7 +138,8 @@
 	// the row's label carries it.
 	const tightShares = $derived(chart ? chart.x(chart.age0 + 1) - chart.x(chart.age0) < 30 : false);
 
-	function pointerMove(event) {
+	// Mouse events, not pointer ones: a tap sends them too, and the readout then stays until the next tap.
+	function showReadout(event) {
 		if (!chart) return;
 		const box = event.currentTarget.ownerSVGElement.getBoundingClientRect();
 		const px = event.clientX - box.left;
@@ -258,8 +265,8 @@
 						width={Math.max(width - M.left - M.right, 0)}
 						height={HEIGHT - M.bottom}
 						role="presentation"
-						onpointermove={pointerMove}
-						onpointerleave={() => (hover = null)}
+						onmousemove={showReadout}
+						onmouseleave={() => (hover = null)}
 					/>
 				</svg>
 				{#if hover}
@@ -450,6 +457,7 @@
 	.cf-tip {
 		z-index: 5;
 		align-items: flex-start;
+		width: max-content;
 		max-width: 250px;
 		font-size: 12px;
 		white-space: normal;

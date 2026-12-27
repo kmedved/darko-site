@@ -3,6 +3,7 @@
 	import { formatSeasonEndYearLabel, getSeasonStartYear } from '$lib/utils/seasonUtils.js';
 	import { smoothCareerPoints, splitAtMissingSeasons } from '$lib/utils/careerChartData.js';
 	import { withResizeObserver } from '$lib/utils/chartResizeObserver.js';
+	import { tooltipCentre } from '$lib/utils/tooltipPosition.js';
 	import { formatDollarsMillions, getMetricDisplayLabel } from '$lib/utils/csvPresets.js';
 	import { getChartLayout, getSeasonTickStep, getAgeTickCount, getSeasonAgeAxis } from '$lib/utils/chartLayout.js';
 	import { getChartTheme } from '$lib/utils/chartTheme.js';
@@ -28,6 +29,7 @@
 	let containerEl = $state(null);
 	let svgEl = $state(null);
 	let tooltipData = $state(null);
+	let tooltipWidth = $state(0);
 	let scalesRef = $state({ x: null, y: null, margin: null, w: 0, h: 0 });
 	let rowsForTooltip = $state([]);
 	const displayMode = getContext(DISPLAY_VIEW_CONTEXT) ?? { view: 'modern' };
@@ -541,7 +543,8 @@
 		{#if tooltipData}
 			<div
 				class="chart-tooltip trajectory-tooltip"
-				style="left: {tooltipData.px}px; top: {tooltipData.py - 10}px;"
+				bind:offsetWidth={tooltipWidth}
+				style="left: {tooltipCentre(tooltipData.px, tooltipWidth, containerEl.clientWidth)}px; top: {tooltipData.py - 10}px;"
 			>
 				<span
 					class="tooltip-player"

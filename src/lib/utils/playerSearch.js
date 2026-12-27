@@ -8,6 +8,11 @@ export function normalizePlayerId(value) {
     return Number.isInteger(parsed) ? parsed : null;
 }
 
+/** The highlighted result after ArrowDown or ArrowUp; it stops at either end of the list. */
+export function moveHighlight(key, index, count) {
+    return key === 'ArrowDown' ? Math.min(index + 1, count - 1) : Math.max(index - 1, 0);
+}
+
 export function filterExcludedPlayers(
     players,
     exclude = [],

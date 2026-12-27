@@ -4,6 +4,7 @@
 	import { withResizeObserver } from '$lib/utils/chartResizeObserver.js';
     import { formatDollarsMillions, getMetricDisplayLabel } from '$lib/utils/csvPresets.js';
 	import { DISPLAY_VIEW_CONTEXT } from '$lib/displayMode.js';
+	import { tooltipCentre } from '$lib/utils/tooltipPosition.js';
 	import { SHINY_COLORS, getShinyChartPreset } from '$lib/utils/shinyDesign.js';
     import ChartDownloadMenu from '$lib/components/ChartDownloadMenu.svelte';
 
@@ -14,6 +15,7 @@
 	let svgEl = $state(null);
 	let activeStat = $state('dpm');
 	let tooltipData = $state(null);
+	let tooltipWidth = $state(0);
 	let chartPoints = $state([]);
 	const indexBisector = d3.bisector((point) => point.index).left;
 	const displayMode = getContext(DISPLAY_VIEW_CONTEXT);
@@ -112,8 +114,10 @@
 
         const width = containerEl?.clientWidth ?? 0;
         if (!width) return;
+        // clientWidth counts the container's side padding, which the svg doesn't get to draw in.
+        const { paddingLeft, paddingRight } = getComputedStyle(containerEl);
         const margin = { top: 4, right: 2, bottom: 4, left: 2 };
-        const w = width - margin.left - margin.right;
+        const w = width - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight) - margin.left - margin.right;
         const h = height - margin.top - margin.bottom;
 
         const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
@@ -307,7 +311,8 @@
         {#if tooltipData}
             <div
                 class="chart-tooltip"
-                style="left: {tooltipData.px}px; top: {tooltipData.py}px;"
+                bind:offsetWidth={tooltipWidth}
+                style="left: {tooltipCentre(tooltipData.px, tooltipWidth, containerEl.clientWidth)}px; top: {tooltipData.py}px;"
             >
                 <span class="chart-tooltip-value {tooltipData.value >= 0 ? 'pos' : 'neg'}">
                     {fmtDpm(tooltipData.value)}
