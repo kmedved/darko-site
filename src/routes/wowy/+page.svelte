@@ -5,7 +5,6 @@
     import { untrack } from 'svelte';
     import {
         exportCsvRows,
-        formatFixed,
         formatSignedMetric,
         wowyAdjustedAllTimeLeaderboardCsvColumns,
         wowyAdjustedHistoricalLeaderboardCsvColumns,
@@ -54,7 +53,6 @@
         'wowy_rapm',
         'wowy_orapm',
         'wowy_drapm',
-        'exposure',
         'career_game_num',
         'date'
     ]);
@@ -80,7 +78,7 @@
         { key: 'team_name', label: 'Team', align: 'left' },
         {
             key: 'wowy_rapm',
-            label: 'WOWY RAPM',
+            label: 'Daily WOWY',
             align: 'right',
             tooltip: getMetricDefinition('wowy_rapm')
         },
@@ -97,14 +95,8 @@
             tooltip: getMetricDefinition('wowy_drapm')
         },
         {
-            key: 'exposure',
-            label: 'Exposure',
-            align: 'right',
-            tooltip: getMetricDefinition('wowy_exposure')
-        },
-        {
             key: 'career_game_num',
-            label: 'Sample G',
+            label: 'Games',
             align: 'right',
             tooltip: getMetricDefinition('wowy_sample_games')
         },
@@ -259,6 +251,39 @@
     const activeSeasonLabel = $derived(
         isAllTimeView ? 'All time' : activeSeason === 'current' ? 'Current' : formatSeasonLabel(activeSeason)
     );
+    const latestPublishedSeason = $derived(
+        seasonOptions.length > 0 ? Math.max(...seasonOptions) : null
+    );
+    const earliestPublishedSeason = $derived(
+        seasonOptions.length > 0 ? Math.min(...seasonOptions) : null
+    );
+    const unavailableSeason = $derived(
+        isAllTimeView && Number.isInteger(data.unavailableSeason)
+            ? data.unavailableSeason
+            : null
+    );
+    const unavailableSeasonLabel = $derived(
+        unavailableSeason !== null
+            ? (unavailableSeason >= 1900
+                ? (formatSeasonEndYearLabel(unavailableSeason) ?? String(unavailableSeason))
+                : String(unavailableSeason))
+            : null
+    );
+    const earliestPublishedSeasonLabel = $derived(
+        earliestPublishedSeason !== null
+            ? (formatSeasonEndYearLabel(earliestPublishedSeason) ?? '1977-78')
+            : '1977-78'
+    );
+    const isFutureUnavailableSeason = $derived(
+        unavailableSeason !== null &&
+        latestPublishedSeason !== null &&
+        unavailableSeason > latestPublishedSeason
+    );
+    const isPreFloorUnavailableSeason = $derived(
+        unavailableSeason !== null &&
+        earliestPublishedSeason !== null &&
+        unavailableSeason < earliestPublishedSeason
+    );
     // All time and each season show Season-Adjusted ratings; Current shows the latest observed ones.
     const tableColumns = $derived(
         isAllTimeView
@@ -412,7 +437,7 @@
     );
     const viewStatusDetail = $derived(
         isAllTimeView
-            ? 'Every modeled player-season, loaded 100 at a time.'
+            ? 'Every modeled player-season since 1977-78.'
             : isCurrentView
                 ? freshnessLabel
                 : 'Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it a bounded amount for how the player performed that season.'
@@ -426,7 +451,7 @@
     );
     const pageDescription = $derived(
         isAllTimeView
-            ? 'All WOWY RAPM player-seasons, loaded 100 at a time.'
+            ? 'WOWY RAPM ratings for NBA player-seasons since 1977-78.'
             : isCurrentView
                 ? 'Latest observed WOWY RAPM ratings for current active NBA players.'
                 : 'WOWY RAPM ratings for one NBA season.'
@@ -1027,10 +1052,17 @@
     </tr>
 {/snippet}
 
+{#snippet wowyHeaderDetails()}
+    <p class="wowy-status"><strong>{viewStatusLabel}</strong> <span>{viewStatusDetail}</span></p>
+    <p class="page-note">
+        Observed games only; this page does not use DARKO projection rows. Season ratings begin in 1977-78; daily WOWY, back to 1956-57, is on each player’s trajectory.
+    </p>
+{/snippet}
+
 <SocialMetadata metadata={{ ...data.social, title: 'WOWY RAPM', description: pageDescription }} />
 
 <svelte:head>
-    <title>WOWY RAPM — DARKO DPM</title>
+    <title>WOWY RAPM — DARKO</title>
     <meta
         name="description"
         content={pageDescription}
@@ -1040,28 +1072,41 @@
 <div class="wowy-page" data-shiny-page>
     <div class="container wowy-container">
         <div class="wowy-intro">
-            <PageHeader id="wowy-title" eyebrow="Game-level impact" title="WOWY RAPM" lede={viewSubtitle}>
-                <p class="wowy-status"><strong>{viewStatusLabel}</strong> <span>{viewStatusDetail}</span></p>
-                <p class="page-note">
-                    Observed games only; this page does not use DARKO projection rows. Season ratings begin in 1977-78; daily WOWY, back to 1956-57, is on each player’s trajectory.
-                </p>
-            </PageHeader>
+            {#if isCurrentView}
+                <PageHeader id="wowy-title" eyebrow="Game-level impact" title="WOWY RAPM" lede={viewSubtitle}>
+                    {@render wowyHeaderDetails()}
+                </PageHeader>
+            {:else}
+                <PageHeader id="wowy-title" eyebrow="Season impact" title="WOWY RAPM" lede={viewSubtitle}>
+                    {@render wowyHeaderDetails()}
+                </PageHeader>
+            {/if}
 
             <!-- The explainer starts folded at every width, so the header is only as tall as the
                  intro beside it and the table's first rows show above the fold. -->
             <details class="wowy-method" data-shiny-surface="well">
                 <summary>How to read the table</summary>
                 <div class="wowy-method-body">
-                    <p>{getMetricDefinition('wowy_rapm')}</p>
-                    <p>
-                        {#if isAllTimeView}
-                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ. Each row is one modeled player-season, ranked by WOWY RAPM. Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it for how the player performed in that season, using a model trained against single-season luck-corrected RAPM from modern play-by-play. Regular-season and playoff evidence are included. BPM is the ordinary box-score baseline; WOWY adds non-box evidence. Results load 100 at a time, with no default possession cutoff. Click a season to open it, or a team to see that team’s season.
-                        {:else if isCurrentView}
+                    {#if isAllTimeView}
+                        <p>
+                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ.
+                        </p>
+                        <p>
+                            Each row is one modeled player-season since 1977-78, ranked by WOWY RAPM. Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it for how the player performed in that season, using a model trained against single-season luck-corrected RAPM from modern play-by-play. Regular-season and playoff evidence are included. BPM is the ordinary box-score baseline; Season WOWY combines game, quarter, box-score, and team evidence. Results load 100 at a time, with no default possession cutoff. Click a season to open it, or a team to see that team’s season.
+                        </p>
+                    {:else if isCurrentView}
+                        <p>{getMetricDefinition('wowy_rapm')}</p>
+                        <p>
                             Each player row is dated to that player’s most recent observed game; team and position reflect the current DARKO roster. Click a team to filter the current roster.
-                        {:else}
-                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ. Each row is the player’s O-RAPM, D-RAPM, and total RAPM for {activeSeasonLabel}. The table includes every player-season emitted by the model and uses both regular-season and playoff games. Click a team to see that team’s season.
-                        {/if}
-                    </p>
+                        </p>
+                    {:else}
+                        <p>
+                            Season ratings estimate a player’s impact over a completed season. Career charts show a smoothed game-by-game estimate, so their values can differ.
+                        </p>
+                        <p>
+                            Each row is the player’s O-RAPM, D-RAPM, and WOWY RAPM for {activeSeasonLabel}. Each rating starts from the season baseline of the smoothed daily WOWY line and shifts it for how the player performed in that season, combining game, quarter, box-score, and team evidence across regular-season and playoff games. BPM is the ordinary box-score baseline. The table includes every player-season emitted by the model. Click a team to see that team’s season.
+                        </p>
+                    {/if}
                     <div class="wowy-method-links">
                         <a href="/wowy/about">About WOWY RAPM <span aria-hidden="true">→</span></a>
                         <a href="/trajectories?metric=wowy_rapm">Explore career trajectories <span aria-hidden="true">→</span></a>
@@ -1071,6 +1116,22 @@
         </div>
 
         <section class="wowy-table-panel" data-shiny-surface="panel" aria-labelledby="wowy-table-title">
+            {#if unavailableSeason !== null}
+                <div class="wowy-season-notice" role="status">
+                    <p>
+                        {#if isFutureUnavailableSeason}
+                            Season ratings for <strong>{unavailableSeasonLabel}</strong> aren’t published yet — showing All time instead.
+                        {:else if isPreFloorUnavailableSeason}
+                            Season ratings begin in {earliestPublishedSeasonLabel}, so <strong>{unavailableSeasonLabel}</strong> isn’t available as a season table — showing All time instead.
+                        {:else}
+                            Season ratings for <strong>{unavailableSeasonLabel}</strong> aren’t available — showing All time instead.
+                        {/if}
+                    </p>
+                    {#if isFutureUnavailableSeason}
+                        <a href={seasonHref('current')}>View Current daily ratings <span aria-hidden="true">→</span></a>
+                    {/if}
+                </div>
+            {/if}
             <div class="wowy-table-heading">
                 <div>
                     <p class="wowy-eyebrow" data-shiny-role="editorial-kicker">Leaderboard</p>
@@ -1440,7 +1501,6 @@
                                             {formatSignedMetric(player.bpm)}
                                         </td>
                                     {:else}
-                                        <td headers="wowy-column-exposure" class="align-right wowy-sample-cell">{formatFixed(player.exposure, 1)}</td>
                                         <td headers="wowy-column-career_game_num" class="align-right wowy-sample-cell">
                                             {formatWholeNumber(player.career_game_num)}
                                         </td>
@@ -1496,7 +1556,7 @@
                 {#if isAllTimeView}
                     All modeled player-seasons are available in 100-row batches. Ratings include regular-season and playoff evidence and use actual season possessions; no possession cutoff is applied unless you set one. Appearance-only player-seasons without the model’s required season baseline are not rated.
                 {:else if isCurrentView}
-                    Exposure is shown without a cutoff. Sample games include the available WOWY regular-season and postseason appearances.
+                    Games include all available WOWY regular-season and postseason appearances.
                 {:else}
                     Ratings are the season model’s O/D/T values. Minutes and BPM include regular-season and playoff contributions. Multiple teams indicate that the player appeared for each listed historical team.
                 {/if}
@@ -1619,6 +1679,48 @@
         background: var(--bg-surface);
         box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 6%, transparent);
         padding: 18px;
+    }
+
+    .wowy-season-notice {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        margin-bottom: 14px;
+        border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+        border-left: 3px solid var(--accent);
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--accent) 6%, var(--bg-surface));
+        color: var(--text);
+        font-size: 13px;
+        line-height: 1.45;
+        padding: 10px 14px;
+    }
+
+    .wowy-season-notice p {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: break-word;
+    }
+
+    .wowy-season-notice a {
+        flex: 0 0 auto;
+        color: var(--accent);
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .wowy-season-notice a:hover {
+        color: var(--accent-hover);
+        text-decoration: underline;
+    }
+
+    .wowy-season-notice a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 2px;
     }
 
     .wowy-table-heading {
