@@ -381,6 +381,21 @@ export function getLineupsCsvColumns(playerCount = 5) {
 
 export const lineupsCsvColumns = getLineupsCsvColumns(5);
 
+// Player Props (/props): each player's projections for his next game.
+export const propsCsvColumns = [
+    { header: 'Player', accessor: 'player_name' },
+    { header: 'Pos', accessor: 'position', format: formatOrDash },
+    { header: 'Team', accessor: 'team' },
+    { header: 'Opponent', accessor: 'opponent' },
+    { header: 'Home/Away', accessor: (row) => (row.home ? 'Home' : 'Away') },
+    { header: 'Date', accessor: 'date' },
+    { header: 'Tip-off', accessor: 'tip' },
+    ...[
+        ['Min', 'minutes'], ['PTS', 'pts'], ['REB', 'reb'], ['AST', 'ast'], ['3PM', 'fg3m'], ['3PA', 'fg3a'],
+        ['STL', 'stl'], ['BLK', 'blk'], ['PTS+REB+AST', 'pra'], ['OREB', 'orb'], ['DREB', 'drb']
+    ].map(([header, accessor]) => ({ header, accessor, format: (v) => formatFixed(v, 2) }))
+];
+
 export function getFantasyCsvColumns(categories = false, pointsHeader = 'FP/G') {
     const perGame = (header, accessor) => ({ header, accessor, format: (v) => formatFixed(v, 1) });
     const columns = [

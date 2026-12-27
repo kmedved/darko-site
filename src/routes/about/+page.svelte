@@ -386,8 +386,8 @@
 					<p>
 						Pace impact, how much a player speeds the game up or slows it down, is under Pace on the
 						leaderboard and on player pages. It isn't the same as projected Pace, which is how fast DARKO
-						expects the game to be played while he is on the floor. Player props aren't here yet, but they
-						are planned.
+						expects the game to be played while he is on the floor. <a href="/props">Player Props</a> has every
+						player's projected stats for his next game.
 					</p>
 				</details>
 			</section>

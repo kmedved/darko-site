@@ -380,6 +380,7 @@ export const ASK_PAGES = Object.freeze([
 	{ re: /^(roster lab|lab|trade machine|trades?)$/, label: 'Roster Lab', href: '/lab' },
 	{ re: /^(compare|comparison)$/, label: 'Compare', href: '/compare' },
 	{ re: /^(fantasy|fantasy lab|projections|draft)$/, label: 'Fantasy Lab', href: '/projections' },
+	{ re: /^(player props?|props?|next game|tonight)$/, label: 'Player Props', href: '/props' },
 	{ re: /^(rate|rate a player|elo|vote)$/, label: 'Rate a Player', href: '/rate' },
 	{ re: /^(about|faq|help|methodology)$/, label: 'About', href: '/about' },
 	{ re: /^(what'?s new|new|features|tour|changelog)$/, label: "What's new", href: '/new' }

@@ -59,4 +59,6 @@ test("the pick column says it is the team's own slot, before trades and swaps", 
         assert.match(source, /Own draft position before trades\/swaps/, file);
         assert.doesNotMatch(source, /E\[Pick\]|Expected pick/, file);
     }
+    // The table's header is short, so the board fits a 1280px window; its hint has the full wording.
+    assert.match(fs.readFileSync('src/routes/standings/+page.svelte', 'utf8'), /label: 'Own pick',\s*hint: "Own draft position before trades\/swaps:/);
 });

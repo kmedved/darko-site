@@ -280,6 +280,7 @@ test('all route families opt into the generalized Shiny surface contract', async
 		'src/routes/scatterplot/+page.svelte',
 		'src/routes/compare/+page.svelte',
 		'src/routes/projections/+page.svelte',
+		'src/routes/props/+page.svelte',
 		'src/routes/rate/+page.svelte',
 		'src/routes/about/+page.svelte',
 		'src/routes/player/[nbaId]/+page.svelte'

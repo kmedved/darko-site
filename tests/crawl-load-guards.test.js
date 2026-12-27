@@ -392,6 +392,8 @@ test('pages and endpoints whose data changes nightly are cached at the edge for 
         'src/routes/teams/+page.server.js',
         'src/routes/standings/+page.server.js',
         'src/routes/projections/+page.server.js',
+        'src/routes/props/+page.server.js',
+        'src/routes/api/props/+server.js',
         'src/routes/lab/+page.server.js',
         'src/routes/scatterplot/+page.server.js',
         'src/routes/about/+page.server.js',
