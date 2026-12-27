@@ -6,6 +6,7 @@
 
 import { NBA_TEAMS } from './teamAbbreviations.js';
 import { defaultRoster, leagueRank, playersByTeam, rateRoster, TEAM_MINUTES, winsFor } from './rosterLab.js';
+import { isEstimatedSalary } from './salarySource.js';
 
 export const PAYROLL_PLAYERS = 12;
 export const CORE_PLAYERS = 9;
@@ -235,22 +236,35 @@ export function formatTick(value) {
 }
 
 /**
- * The roster's reported salary. A player without a reported contract has a blank salary, never
- * zero, so the total is a subtotal of `known` of `players` and complete only when they match.
+ * The roster's salary total, counting reported, documented and estimated salaries (nba_darko#1523).
+ * A player with no salary has a blank field, never zero, so the total covers `known` of `players`
+ * (`estimated` of them estimated from minimum or two-way terms) and is complete only when
+ * `known === players`.
  */
 export function knownPayroll(players) {
-	const salaries = (players ?? []).map((player) => toNumber(player?.actual_salary)).filter((salary) => salary !== null);
+	const list = players ?? [];
+	let payroll = 0;
+	let known = 0;
+	let estimated = 0;
+	for (const player of list) {
+		const salary = toNumber(player?.actual_salary);
+		if (salary === null) continue;
+		payroll += salary;
+		known += 1;
+		if (isEstimatedSalary(player)) estimated += 1;
+	}
 	return {
-		payroll: salaries.reduce((total, salary) => total + salary, 0),
-		known: salaries.length,
-		players: (players ?? []).length
+		payroll,
+		known,
+		estimated,
+		players: list.length
 	};
 }
 
 /**
  * Salary against DARKO's fair value for the best-paid players with both numbers, plus the
- * team's totals: the reported payroll with its coverage (knownPayroll) and the fair value of the
- * whole roster. Negative fair values count as zero toward the value total.
+ * team's totals: the payroll with its coverage and estimated count (knownPayroll) and the fair
+ * value of the whole roster. Negative fair values count as zero toward the value total.
  */
 export function payrollRows(players, limit = PAYROLL_PLAYERS) {
 	const priced = (players ?? [])
@@ -258,14 +272,16 @@ export function payrollRows(players, limit = PAYROLL_PLAYERS) {
 			id: player.nba_id,
 			name: player.player_name,
 			salary: toNumber(player.actual_salary),
-			value: toNumber(player.sal_market_fixed)
+			value: toNumber(player.sal_market_fixed),
+			surplus: toNumber(player.surplus_value),
+			estimated: isEstimatedSalary(player)
 		}))
 		.filter((row) => row.salary !== null && row.value !== null);
 	const value = (players ?? []).reduce((total, player) => total + Math.max(0, toNumber(player.sal_market_fixed) ?? 0), 0);
 	const rows = priced
 		.sort((a, b) => b.salary - a.salary)
 		.slice(0, limit)
-		.map((row) => ({ ...row, surplus: row.value - row.salary }));
+		.map((row) => ({ ...row, surplus: row.surplus ?? (row.value - row.salary) }));
 	return { rows, ...knownPayroll(players), value };
 }
 

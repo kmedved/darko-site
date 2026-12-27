@@ -237,22 +237,34 @@ const RATING_COLUMNS = [
     's15',
     'sal_market_fixed',
     'surplus_value',
+    'salary_source',
     'actual_salary',
     'warp'
 ].join(', ');
 
 const UNDEFINED_COLUMN = '42703';
-// The market rating's columns are new in the nightly publish (its first daily fit is 2026-10-26).
-// Until the live table carries them, a read that names them asks again without, and its rows
-// have no market rating, as reads of opp_id did.
+// Newly published optional columns on player_ratings. Until the live table carries them, reads
+// that name them retry without the missing group. `salary_source` (nba_darko#1523) is dropped
+// before the market columns so pre-#1528 tables keep their market ratings.
+const SALARY_SOURCE_COLUMNS = Object.freeze(['salary_source']);
 const MARKET_COLUMNS = Object.freeze(['market_rating', 'market_playoff_rating', 'market_as_of']);
 
-/** `read(columns)`'s { data, error }, asked again without the market columns while the table lacks them. */
+function omitColumns(columns, excluded) {
+    return columns.split(', ').filter((column) => !excluded.includes(column)).join(', ');
+}
+
+/** `read(columns)`'s { data, error }, asked again without optional columns while the table lacks them. */
 async function readMarketColumns(read, columns) {
-    const result = await read(columns);
+    let result = await read(columns);
     if (result.error?.code !== UNDEFINED_COLUMN) return result;
-    const without = columns.split(', ').filter((column) => !MARKET_COLUMNS.includes(column)).join(', ');
-    return without === columns ? result : read(without);
+    const withoutSalarySource = omitColumns(columns, SALARY_SOURCE_COLUMNS);
+    if (withoutSalarySource !== columns) {
+        result = await read(withoutSalarySource);
+        if (result.error?.code !== UNDEFINED_COLUMN) return result;
+        columns = withoutSalarySource;
+    }
+    const withoutMarket = omitColumns(columns, MARKET_COLUMNS);
+    return withoutMarket === columns ? result : read(withoutMarket);
 }
 
 // The Trajectories page needs complete careers but only its selectable metrics.
@@ -1336,7 +1348,8 @@ const PLAYERS_AS_OF_COLUMNS = [
     'x_ft_pct',
     'sal_market_fixed',
     'actual_salary',
-    'surplus_value'
+    'surplus_value',
+    'salary_source'
 ].join(', ');
 // What Fantasy Lab scores (utils/fantasyScoring.js), as of a date.
 const FANTASY_AS_OF_COLUMNS = [

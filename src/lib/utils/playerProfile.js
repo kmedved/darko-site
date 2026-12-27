@@ -6,6 +6,7 @@
 
 import { formatMillions, formatSignedMillions } from './csvPresets.js';
 import { ordinal } from './daily.js';
+import { isEstimatedSalary, salarySourceNote, withEstimatedTag } from './salarySource.js';
 import { seasonLabelFromEndYear } from './timeMachine.js';
 
 function toNumber(value) {
@@ -82,15 +83,29 @@ export function contractTiles(info, { inSeason = true } = {}) {
 	const fair = toNumber(info.sal_market_fixed);
 	const salary = toNumber(info.actual_salary);
 	const surplus = toNumber(info.surplus_value);
+	const estimated = isEstimatedSalary(info);
 	const warp = inSeason ? toNumber(info.warp) : null;
 	const seasonsLeft = firstNumber(info.projected_years_remaining, info.projected_years_remaining_cal);
 	const retiresAt = firstNumber(info.x_retirement_age, info.x_retirement_age_cal);
 	return [
 		fair === null ? null : { key: 'fair', label: 'Fair value', value: formatMillions(fair), note: "DARKO's market estimate" },
-		salary === null ? null : { key: 'salary', label: 'Salary', value: formatMillions(salary), note: 'Actual' },
+		salary === null
+			? null
+			: {
+					key: 'salary',
+					label: 'Salary',
+					value: withEstimatedTag(formatMillions(salary), info),
+					note: estimated ? salarySourceNote(info) : 'Actual'
+				},
 		surplus === null
 			? null
-			: { key: 'surplus', label: 'Surplus', value: formatSignedMillions(surplus), note: 'Value minus salary', tone: surplus >= 0 ? 'up' : 'down' },
+			: {
+					key: 'surplus',
+					label: 'Surplus',
+					value: withEstimatedTag(formatSignedMillions(surplus), info),
+					note: estimated ? 'Prorated value minus est. salary' : 'Value minus salary',
+					tone: surplus >= 0 ? 'up' : 'down'
+				},
 		warp === null ? null : { key: 'warp', label: 'WARP', value: warp.toFixed(1), note: 'Wins above replacement' },
 		seasonsLeft === null ? null : { key: 'seasons', label: 'Seasons left', value: seasonsLeft.toFixed(1), note: 'Projected, within 15' },
 		retiresAt === null ? null : { key: 'retires', label: 'Age by then', value: retiresAt.toFixed(1), note: 'A minimum if young' }

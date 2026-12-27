@@ -2,6 +2,7 @@ import { downloadCsv } from './csv.js';
 import { FANTASY_CATEGORIES } from './fantasyScoring.js';
 import { formatSeasonEndYearLabel } from './seasonUtils.js';
 import { ratingDate } from './frozenRatings.js';
+import { withEstimatedTag } from './salarySource.js';
 
 const DASH = '\u2014';
 
@@ -92,6 +93,14 @@ export function formatSignedMillions(value) {
     return `${n >= 0 ? '+' : '-'}$${(Math.abs(n) / 1e6).toFixed(1)}M`;
 }
 
+export function formatSalaryMillions(value, row) {
+    return withEstimatedTag(formatMillions(value), row);
+}
+
+export function formatSurplusMillions(value, row) {
+    return withEstimatedTag(formatSignedMillions(value), row);
+}
+
 function formatConference(value) {
     if (value === 'East') return 'Eastern Conference';
     if (value === 'West') return 'Western Conference';
@@ -178,8 +187,8 @@ export const leaderboardCsvColumns = [
     { header: '3P%', accessor: 'x_fg3_pct', format: formatPercent },
     { header: 'FT%', accessor: 'x_ft_pct', format: formatPercent },
     { header: '$ Value', accessor: 'sal_market_fixed', format: formatMillions },
-    { header: 'Salary', accessor: 'actual_salary', format: formatMillions },
-    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions }
+    { header: 'Salary', accessor: 'actual_salary', format: formatMillions, formatRow: formatSalaryMillions },
+    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions, formatRow: formatSurplusMillions }
 ];
 
 export const wowyLeaderboardCsvColumns = [
@@ -261,7 +270,7 @@ export const compareCsvColumns = [
     { header: '3P% (trend)', accessor: 'tr_fg3_pct', format: formatPercent },
     { header: 'FT% (trend)', accessor: 'tr_ft_pct', format: formatPercent },
     { header: 'Fair Salary', accessor: 'sal_market_fixed', format: formatMillions },
-    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions },
+    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions, formatRow: formatSurplusMillions },
 ];
 
 export const standingsCsvColumns = [
@@ -359,7 +368,7 @@ export const teamPlayersCsvColumns = [
     { header: '3P%', accessor: 'x_fg3_pct', format: formatPercent },
     { header: 'FT%', accessor: 'x_ft_pct', format: formatPercent },
     { header: 'Fair Salary', accessor: 'sal_market_fixed', format: formatMillions },
-    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions }
+    { header: 'Surplus Value', accessor: 'surplus_value', format: formatSignedMillions, formatRow: formatSurplusMillions }
 ];
 
 export function getLineupsCsvColumns(playerCount = 5) {

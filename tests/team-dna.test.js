@@ -122,15 +122,39 @@ test('payroll pairs salary with fair value and totals the roster', () => {
     assert.equal(value, 90e6);
 });
 
-test('payroll is a subtotal of the reported contracts, never a partial payroll shown as complete', () => {
-    // Seven of the ten Knicks have no reported contract: unknown, not $0 (nba_darko #1299).
-    assert.deepEqual(knownPayroll(KNICKS), { payroll: 90e6, known: 3, players: 10 });
-    const { payroll, known, players } = payrollRows(KNICKS, 2);
-    assert.deepEqual({ payroll, known, players }, { payroll: 90e6, known: 3, players: 10 });
+test('payroll is a subtotal of the reported, documented and estimated contracts, never a partial payroll shown as complete', () => {
+    // Seven of the ten Knicks have no salary: unknown, not $0 (nba_darko #1299).
+    assert.deepEqual(knownPayroll(KNICKS), { payroll: 90e6, known: 3, estimated: 0, players: 10 });
+    const { payroll, known, estimated, players } = payrollRows(KNICKS, 2);
+    assert.deepEqual({ payroll, known, estimated, players }, { payroll: 90e6, known: 3, estimated: 0, players: 10 });
     const signed = KNICKS.slice(0, 3);
-    assert.deepEqual(knownPayroll(signed), { payroll: 90e6, known: 3, players: 3 });
+    assert.deepEqual(knownPayroll(signed), { payroll: 90e6, known: 3, estimated: 0, players: 3 });
     assert.deepEqual(knownPayroll([...signed, undefined, { ...signed[0], actual_salary: null }]),
-        { payroll: 90e6, known: 3, players: 5 });
+        { payroll: 90e6, known: 3, estimated: 0, players: 5 });
+
+    // Estimated minimum and two-way salaries count in team payroll and track their estimated count (nba_darko#1523).
+    // Partial-season estimates use published prorated surplus_value instead of full-season value - salary.
+    const withEstimates = [
+        { ...signed[0], salary_source: 'reported' },
+        { ...signed[1], salary_source: 'documented' },
+        player(11, 'New York Knicks', { actual_salary: 1.5e6, sal_market_fixed: 4e6, surplus_value: 0.5e6, salary_source: 'est_minimum' }),
+        player(12, 'New York Knicks', { actual_salary: 0.6e6, sal_market_fixed: 1e6, surplus_value: -0.1e6, salary_source: 'est_two_way' }),
+        player(13, 'New York Knicks', { actual_salary: null, sal_market_fixed: 1e6, surplus_value: null, salary_source: null })
+    ];
+    assert.deepEqual(knownPayroll(withEstimates), { payroll: 82.1e6, known: 4, estimated: 2, players: 5 });
+    const summary = payrollRows(withEstimates, 5);
+    assert.equal(summary.payroll, 82.1e6);
+    assert.equal(summary.known, 4);
+    assert.equal(summary.estimated, 2);
+    assert.deepEqual(
+        summary.rows.map((row) => [row.id, row.surplus, row.estimated]),
+        [
+            [1, 20e6, false],
+            [2, -10e6, false],
+            [11, 0.5e6, true],
+            [12, -0.1e6, true]
+        ]
+    );
 });
 
 test('the core outlook lists the rotation by minutes with years left and survival', () => {

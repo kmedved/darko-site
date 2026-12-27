@@ -48,6 +48,7 @@
     import { buildLeaderboardCsvRows } from '$lib/utils/leaderboardCsv.js';
     import { getMetricDefinition } from '$lib/utils/metricDefinitions.js';
     import { describeMarket, latestMarketAsOf } from '$lib/utils/marketRating.js';
+    import { isEstimatedSalary, salarySourceNote } from '$lib/utils/salarySource.js';
     import { formatSeasonEndYearLabel } from '$lib/utils/seasonUtils.js';
     import { BURN_IN_NOTE } from '$lib/utils/historyBurnIn.js';
     import { AS_OF_PARAM, formatAsOfDate } from '$lib/utils/timeMachine.js';
@@ -1261,6 +1262,11 @@
                                                                 <span class="cell-muted">—</span>
                                                             {/if}
                                                         </td>
+                                                    {:else if column.key === 'actual_salary' || column.key === 'surplus_value'}
+                                                        {@const formatted = formatLeaderboardCell(column, value)}
+                                                        <td class={cellClass(column, value)} style={cellStyle(column, value)}>
+                                                            {formatted}{#if formatted !== '—' && isEstimatedSalary(player)}<span class="cell-est" title={salarySourceNote(player)}> est.</span>{/if}
+                                                        </td>
                                                     {:else}
                                                         <td class={cellClass(column, value)} style={cellStyle(column, value)}>
                                                             {column.key === 'x_minutes' ? fmtMpg(value) : formatLeaderboardCell(column, value)}
@@ -1299,7 +1305,7 @@
                     {/if}
                     {#if showsValueColumn}
                         <p class="leaderboard-value-note">
-                            <strong>$ Value</strong> is DARKO's fair-salary estimate.
+                            <strong>$ Value</strong> is DARKO's fair-salary estimate. Salaries marked <strong>est.</strong> use minimum or two-way terms.
                             <a href="/about/fair-salary">See how it is calculated →</a>
                         </p>
                     {/if}
@@ -2587,6 +2593,12 @@
     .metric-muted,
     .cell-muted {
         color: var(--text-muted);
+    }
+
+    .cell-est {
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 400;
     }
 
     .empty-row,

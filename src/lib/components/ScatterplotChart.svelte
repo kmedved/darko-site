@@ -4,6 +4,7 @@
 	import { DISPLAY_VIEW_CONTEXT } from '$lib/displayMode.js';
 	import { withResizeObserver } from '$lib/utils/chartResizeObserver.js';
 	import { formatDollarsMillions, getMetricDisplayLabel } from '$lib/utils/csvPresets.js';
+	import { withEstimatedTag } from '$lib/utils/salarySource.js';
 	import { getChartLayout } from '$lib/utils/chartLayout.js';
 	import { getPositionGroup, getPositionPaletteIndex, POSITION_GROUP_LABELS } from '$lib/utils/positionCategories.js';
 	import { SHINY_COLORS, SHINY_SET1, getShinyChartPreset } from '$lib/utils/shinyDesign.js';
@@ -455,10 +456,10 @@
 					{[tooltipData.player.position, tooltipData.player.team_name].filter(Boolean).join(' · ')}
 				</span>
 				<span class="chart-tooltip-value">
-					{getMetricDisplayLabel(xMetric)}: {fmtMetricValue(tooltipData.xVal, xMetric)}
+					{getMetricDisplayLabel(xMetric)}: {xMetric === 'surplus_value' ? withEstimatedTag(fmtMetricValue(tooltipData.xVal, xMetric), tooltipData.player) : fmtMetricValue(tooltipData.xVal, xMetric)}
 				</span>
 				<span class="chart-tooltip-value">
-					{getMetricDisplayLabel(yMetric)}: {fmtMetricValue(tooltipData.yVal, yMetric)}
+					{getMetricDisplayLabel(yMetric)}: {yMetric === 'surplus_value' ? withEstimatedTag(fmtMetricValue(tooltipData.yVal, yMetric), tooltipData.player) : fmtMetricValue(tooltipData.yVal, yMetric)}
 				</span>
 			</div>
 		{/if}

@@ -181,7 +181,10 @@ export function createDarkoServer({ sources, charts, chartSpecSchema, origin = '
       const row = active || (await sources.getFullPlayerHistory(id)).rows.at(-1);
       if (!row) throw new Error(`No ratings for player ${id}.`);
       const values = {};
-      for (const group of groups) values[group] = Object.fromEntries(METRIC_GROUPS[group].map((key) => [key, finite(row[key])]));
+      for (const group of groups) {
+        values[group] = Object.fromEntries(METRIC_GROUPS[group].map((key) => [key, finite(row[key])]));
+        if (group === 'value' && row.salary_source != null) values[group].salary_source = row.salary_source;
+      }
       return { ...snapshot(row), current: Boolean(active), values };
     }));
     const definitions = Object.fromEntries(groups.flatMap((group) => METRIC_GROUPS[group]).map((key) => [key, getMetricDefinition(key) || null]));

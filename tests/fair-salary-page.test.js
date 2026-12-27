@@ -20,7 +20,11 @@ test('fair salary explainer documents the published calculation and fields', () 
 	assert.match(fairSalaryPage, /Kalman-smoothed/);
 	assert.match(fairSalaryPage, /sal_market_fixed - actual_salary/);
 	assert.match(fairSalaryPage, /surplus_value/);
+	assert.match(fairSalaryPage, /salary_source/);
+	assert.match(fairSalaryPage, /est_minimum/);
+	assert.match(fairSalaryPage, /est_two_way/);
 	assert.match(fairSalaryPage, /not a prediction of what contract the player will sign/);
+	assert.doesNotMatch(fairSalaryPage, /never filled in with the league minimum/i);
 });
 
 test('public entry points link to the fair salary explainer', () => {
