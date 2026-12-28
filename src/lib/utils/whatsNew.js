@@ -12,6 +12,14 @@ const DAY_MS = 86_400_000;
 
 export const WHATS_NEW = Object.freeze([
 	{
+		key: 'player-props',
+		title: 'Player Props',
+		launched: '2026-12-27T01:47:32Z',
+		text: "DARKO's projections for players' next games: minutes, points, rebounds, assists, threes, steals and blocks against that opponent. Filter by day, game, team or position, sort by any stat, and download the table as a CSV.",
+		cta: 'See the projections',
+		href: '/props'
+	},
+	{
 		key: 'season-age',
 		title: 'Compare careers by season age',
 		launched: '2026-11-06T18:45:33.692Z',
