@@ -17,7 +17,8 @@ function normalizeFilename(filename) {
 /**
  * The CSV text for `rows`. Each column's `format` gets the value alone: the formatters take
  * options as their second argument (formatSignedMetric's decimals, formatNullable's fallback),
- * and passing the row there rounded every signed metric to a whole number.
+ * and passing the row there rounded every signed metric to a whole number. Columns that depend
+ * on another field on the row (such as salary_source) use `formatRow(value, row)`.
  */
 export function csvText({ rows = [], columns = [] }) {
     const header = columns.map((col) => escapeCsv(col.header || '')).join(',');
@@ -26,7 +27,7 @@ export function csvText({ rows = [], columns = [] }) {
             const raw = typeof col.accessor === 'function'
                 ? col.accessor(row)
                 : row[col.accessor];
-            const value = col.format ? col.format(raw) : raw;
+            const value = col.formatRow ? col.formatRow(raw, row) : col.format ? col.format(raw) : raw;
             return escapeCsv(value);
         }).join(',');
     }).join('\r\n');

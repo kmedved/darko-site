@@ -51,18 +51,25 @@
 			<div>
 				<dt>Salary <code>actual_salary</code></dt>
 				<dd>
-					Reported salary expressed in 2026&ndash;27 cap dollars by preserving the player's
-					salary as a share of that season's cap. Blank when no contract was reported, never
-					filled in with the league minimum. A team's payroll then covers only its reported
-					contracts, and the team page says how many.
+					Reported or documented contract salary expressed in 2026&ndash;27 cap dollars by
+					preserving the player's salary as a share of that season's cap. When no contract
+					figure is reported or documented, DARKO estimates pay from the player's deal terms
+					&mdash; the league minimum for the player's years of service or the season's two-way
+					rate, prorated by days under contract &mdash; and marks the figure <strong>est.</strong>
+					(<code>salary_source</code> is <code>est_minimum</code> or <code>est_two_way</code>).
+					Pay stays blank when the deal terms or days under contract are unknown, or when the
+					player was on no team that season. Team payroll totals include estimated salaries and
+					note how many are estimated or missing.
 				</dd>
 			</div>
 			<div>
 				<dt>Surplus <code>surplus_value</code></dt>
 				<dd>
-					<code>sal_market_fixed - actual_salary</code>. A positive number means DARKO's
-					fair-salary estimate is above the player's Salary; a negative number means it is below.
-					Blank when Salary is.
+					<code>sal_market_fixed - actual_salary</code> for reported or documented contracts.
+					On estimated salaries, fair value is prorated by the same season share before
+					subtracting estimated pay, and the figure is marked <strong>est.</strong> A positive
+					number means DARKO's fair-salary estimate is above the player's Salary; a negative
+					number means it is below. Blank when Salary is.
 				</dd>
 			</div>
 		</dl>

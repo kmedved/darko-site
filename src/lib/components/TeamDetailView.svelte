@@ -149,8 +149,8 @@
         return [
             { text: row.name, head: true },
             { text: `${formatDollarsMillions(row.value)} DARKO value` },
-            { text: `${formatDollarsMillions(row.salary)} salary`, muted: true },
-            { text: `${formatSignedMoney(row.surplus)} surplus`, muted: true }
+            { text: `${formatDollarsMillions(row.salary)} salary${row.estimated ? ' (est.)' : ''}`, muted: true },
+            { text: `${formatSignedMoney(row.surplus)} surplus${row.estimated ? ' (est.)' : ''}`, muted: true }
         ];
     }
 
@@ -535,12 +535,12 @@
                         <h2 class="section-title" id="dna-pay-title">Payroll against DARKO value</h2>
                         <p class="dna-note">
                             {#if payroll.known === payroll.players}
-                                {formatDollarsMillions(payroll.payroll)} of salary for {formatDollarsMillions(payroll.value)} of DARKO
+                                {formatDollarsMillions(payroll.payroll)} of salary{#if payroll.estimated > 0} ({payroll.estimated} est.){/if} for {formatDollarsMillions(payroll.value)} of DARKO
                                 fair value. The {payroll.rows.length} best-paid players:
                             {:else}
                                 {formatDollarsMillions(payroll.payroll)} of known salary for {payroll.known} of {payroll.players} players
-                                ({payroll.players - payroll.known} without a reported contract), against {formatDollarsMillions(payroll.value)}
-                                of DARKO fair value for all {payroll.players}. The {payroll.rows.length} best-paid with a reported contract:
+                                ({payroll.players - payroll.known} without a salary{#if payroll.estimated > 0}, {payroll.estimated} est.{/if}), against {formatDollarsMillions(payroll.value)}
+                                of DARKO fair value for all {payroll.players}. The {payroll.rows.length} best-paid with a salary:
                             {/if}
                         </p>
                         <p class="dna-legend" aria-hidden="true">
@@ -559,7 +559,9 @@
                                             onfocus={(event) => tipAtRow(event, payrollTip(row))}
                                             onblur={hideTip}
                                         >
-                                            <span class="pay-name">{row.name}</span>
+                                            <span class="pay-name">
+                                                {row.name}{#if row.estimated}<span class="pay-est"> est.</span>{/if}
+                                            </span>
                                             <span class="pay-track" aria-hidden="true">
                                                 <span
                                                     class="pay-span"
@@ -570,7 +572,7 @@
                                                 <span class="pay-dot" style:left="{payrollScale.at(row.value)}%" style:background={valueColor}></span>
                                             </span>
                                             <span class="sr-only">
-                                                : salary {formatDollarsMillions(row.salary)}, DARKO value {formatDollarsMillions(row.value)}, surplus
+                                                : salary {formatDollarsMillions(row.salary)}{row.estimated ? ' est.' : ''}, DARKO value {formatDollarsMillions(row.value)}, surplus{row.estimated ? ' est.' : ''}
                                             </span>
                                             <span class="pay-surplus tint-cell" style={divergingTint(row.surplus, surplusTintLimit)}>{formatSignedMoney(row.surplus)}</span>
                                         </a>
@@ -1119,6 +1121,12 @@
         padding: 3px 6px;
         border-radius: 3px;
         font-weight: var(--figure-weight-strong);
+    }
+
+    .pay-est {
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 400;
     }
 
     .dna-legend .pay-key {

@@ -14,6 +14,7 @@ import { formatSigned } from './seismograph.js';
 import { dailyListed } from './daily.js';
 import { isRotationPlayer } from './leaderboardViews.js';
 import { searchByName } from './nameSearch.js';
+import { withEstimatedTag } from './salarySource.js';
 
 export const ASK_EXAMPLES = Object.freeze([
 	'best defenders under 25',
@@ -197,13 +198,13 @@ const ASK_SORTS = [
 			const surplus = toNumber(r.surplus_value);
 			return surplus === null ? null : -surplus;
 		},
-		format: (v) => formatMoney(-v, true)
+		format: (v, r) => withEstimatedTag(formatMoney(-v, true), r)
 	},
 	{
 		re: /\b(bargains?|underpaid|best contracts?|surplus|value)\b/,
 		label: 'surplus value',
 		value: (r) => toNumber(r.surplus_value),
-		format: (v) => formatMoney(v, true)
+		format: (v, r) => withEstimatedTag(formatMoney(v, true), r)
 	},
 	{ re: /\b(efficient|efficiency|true shooting)\b/, label: 'true shooting', value: trueShooting, format: pct }
 ];
@@ -298,7 +299,7 @@ export function runLeaderboardQuestion(filter, players, { season = null } = {}) 
 			name: row.player_name,
 			team: row.team_name,
 			age: toNumber(row.age),
-			value: sort ? sort.format(value(row)) : formatSigned(row.dpm, 1),
+			value: sort ? sort.format(value(row), row) : formatSigned(row.dpm, 1),
 			dpm: formatSigned(row.dpm, 1)
 		}))
 	};
@@ -462,7 +463,7 @@ export function interpretAsk(raw, { players = null, pool = [], calendar = [], se
 					['Defense', formatSigned(a.d_dpm, 1), formatSigned(b.d_dpm, 1), better(a.d_dpm, b.d_dpm)],
 					['Rank', `#${rank(a)}`, `#${rank(b)}`, better(-rank(a), -rank(b))],
 					['Age', ageText(a.age), ageText(b.age), 0],
-					['Surplus', formatMoney(a.surplus_value, true), formatMoney(b.surplus_value, true), better(a.surplus_value, b.surplus_value)]
+					['Surplus', withEstimatedTag(formatMoney(a.surplus_value, true), a), withEstimatedTag(formatMoney(b.surplus_value, true), b), better(a.surplus_value, b.surplus_value)]
 				]
 			});
 		}

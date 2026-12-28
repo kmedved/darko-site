@@ -23,7 +23,8 @@ const PLAYER_VIEW_FIELDS = Object.freeze({
         'x_fg3a_100',
         'x_fta_100',
         'x_fg3_pct',
-        'surplus_value'
+        'surplus_value',
+        'salary_source'
     ],
     percentiles: [
         'nba_id',
@@ -79,7 +80,8 @@ const PLAYER_VIEW_FIELDS = Object.freeze({
         'x_ft_pct',
         'sal_market_fixed',
         'actual_salary',
-        'surplus_value'
+        'surplus_value',
+        'salary_source'
     ],
     lab: [
         'nba_id',
@@ -93,7 +95,8 @@ const PLAYER_VIEW_FIELDS = Object.freeze({
         'd_dpm',
         'x_minutes',
         'x_pace',
-        'actual_salary'
+        'actual_salary',
+        'salary_source'
     ],
     fantasy: [
         'nba_id',
@@ -153,6 +156,7 @@ const PLAYER_VIEW_FIELDS = Object.freeze({
         'age',
         'sal_market_fixed',
         'surplus_value',
+        'salary_source',
         'date'
     ]
 });

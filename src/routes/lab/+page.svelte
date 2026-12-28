@@ -111,7 +111,7 @@
 		new Map(NBA_TEAMS.map((team) => [team.abbr, rateRoster(rosterFor(team.abbr), playersById)]))
 	);
 
-	// The reported salary and how many of the roster have one; a blank salary is unknown, never zero.
+	// The roster's salary total (reported, documented and estimated); a blank salary is unknown, never zero.
 	function salaryOf(roster) {
 		return knownPayroll(roster.map((row) => playersById.get(row.id)));
 	}
@@ -481,12 +481,13 @@
 							<span>
 								{#if state.salary.known === state.salary.players}
 									Rotation salary <b>{money(state.salary.payroll)}</b>
+									{#if state.salary.estimated > 0}<span class="lab-muted">({state.salary.estimated} est.)</span>{/if}
 									{#if state.baseSalary.known === state.baseSalary.players && Math.abs(state.salary.payroll - state.baseSalary.payroll) >= 50_000}
-										<span class="lab-muted">({money(state.salary.payroll - state.baseSalary.payroll, true)})</span>
+										<span class="lab-muted">({money(state.salary.payroll - state.baseSalary.payroll, true)}{#if state.salary.estimated === 0 && state.baseSalary.estimated > 0} est.{/if})</span>
 									{/if}
 								{:else}
 									Known rotation salary <b>{money(state.salary.payroll)}</b>
-									<span class="lab-muted">({state.salary.known} of {state.salary.players} rotation players)</span>
+									<span class="lab-muted">({state.salary.known} of {state.salary.players} rotation players{#if state.salary.estimated > 0}, {state.salary.estimated} est.{/if})</span>
 								{/if}
 							</span>
 						{/if}
