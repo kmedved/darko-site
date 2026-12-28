@@ -292,8 +292,8 @@ test('schema doc, API docs, and leaderboard/team/lab templates wire salary_sourc
         readFile('src/lib/components/TeamDetailView.svelte', 'utf8'),
         readFile('src/routes/lab/+page.svelte', 'utf8')
     ]);
-    assert.match(schemaDoc, /\*\*All 80 columns, in published order\.\*\*/);
-    assert.match(schemaDoc, /\|\s*80\s*\|\s*salary_source\s*\|\s*text\s*\|\s*salary\s*\|/);
+    assert.match(schemaDoc, /\*\*All 79 columns, in published order\.\*\*/);
+    assert.match(schemaDoc, /\|\s*79\s*\|\s*salary_source\s*\|\s*text\s*\|\s*salary\s*\|/);
     assert.match(apiDocs, /salary_source/);
     assert.match(leaderboardPage, /isEstimatedSalary\(player\)/);
     assert.match(teamDetail, /pay-est/);
