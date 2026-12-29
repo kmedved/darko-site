@@ -11,8 +11,9 @@
 
 import { formatSeasonEndYearLabel, getSeasonStartYear } from './seasonUtils.js';
 import { teamAbbrFromId } from './teamAbbreviations.js';
+import { OFFSEASON_TEAM_ID, isOffseasonRow } from './frozenRatings.js';
 
-export const OFFSEASON_TEAM_ID = -999;
+export { OFFSEASON_TEAM_ID };
 export const UPDATE_WINDOW_GAMES = 20;
 const MIN_WINDOW_GAMES = 5;
 
@@ -33,10 +34,6 @@ export function seasonOfRow(row) {
     if (Number.isInteger(season)) return season;
     const startYear = getSeasonStartYear(dateOnly(row?.date));
     return Number.isInteger(startYear) ? startYear + 1 : null;
-}
-
-function isOffseasonRow(row) {
-    return toNumber(row?.tm_id) === OFFSEASON_TEAM_ID;
 }
 
 function isUpcomingRow(row) {

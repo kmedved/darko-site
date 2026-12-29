@@ -515,17 +515,18 @@ function resolveTeamId(row, teamName, teamFallback) {
     return row?.tm_id ?? null;
 }
 
-function mergeWithPlayerDim(row, playerDim, teamFallback) {
-    const teamName =
-        normalizedTeamName(row.team_name) ??
-        normalizedTeamName(playerDim?.current_team) ??
-        normalizedTeamName(teamFallback?.team_name);
+function mergeWithPlayerDim(row, playerDim, teamFallback, { preserveRowTeam = false } = {}) {
+    const teamName = preserveRowTeam
+        ? normalizedTeamName(row.team_name)
+        : (normalizedTeamName(row.team_name) ??
+            normalizedTeamName(playerDim?.current_team) ??
+            normalizedTeamName(teamFallback?.team_name));
 
     return {
         ...row,
         player_name: row.player_name ?? playerDim?.player_name ?? null,
         team_name: teamName,
-        tm_id: resolveTeamId(row, teamName, teamFallback),
+        tm_id: resolveTeamId(row, teamName, preserveRowTeam ? null : teamFallback),
         position: normalizePosition(row.position ?? playerDim?.position ?? null),
         rookie_season: row.rookie_season ?? playerDim?.rookie_season ?? null
     };
@@ -1276,7 +1277,7 @@ export async function getSeasonStartPlayers(season) {
         const rows = Array.isArray(data) ? data : [];
         const playersMap = await getPlayersMapByIds(rows.map((row) => row?.nba_id));
         return sortByDpmDesc(
-            rows.map((row) => mergeWithPlayerDim(row, playersMap.get(row.nba_id)))
+            rows.map((row) => mergeWithPlayerDim(row, playersMap.get(row.nba_id), null, { preserveRowTeam: true }))
         );
     });
 }
@@ -1297,7 +1298,7 @@ export async function getSeasonTrends(ids, season, { through = null } = {}) {
         (options) => {
             let query = supabase
                 .from('player_ratings')
-                .select('nba_id, date, dpm, tm_id', options)
+                .select('nba_id, date, dpm, tm_id, future_game', options)
                 .in('nba_id', wanted)
                 .eq('season', seasonEndYear);
             if (through) query = query.lte('date', through);
@@ -1600,7 +1601,7 @@ function readPlayersAsOf(asOf, calendar, { key, columns, regularSeasonOnly = fal
         ]);
         const rows = chunks.flat();
         return {
-            rows: sortByDpmDesc(rows.map((row) => mergeWithPlayerDim(row, playersMap.get(row.nba_id)))),
+            rows: sortByDpmDesc(rows.map((row) => mergeWithPlayerDim(row, playersMap.get(row.nba_id), null, { preserveRowTeam: true }))),
             dataDate: windowRows[0]?.date ?? anchorDate,
             season,
             pastRegularSeason: isPastRegularSeason(asOf, calendarRow)
@@ -1631,7 +1632,7 @@ export async function getPlayerHistory(nbaId, limit = 500) {
         // One row more than asked, so the newest (an offseason row) has the game day before it.
         return freezeHistory((data || []).slice().reverse())
             .slice(-limit)
-            .map((row) => mergeWithPlayerDim(row, playerDim));
+            .map((row) => mergeWithPlayerDim(row, playerDim, null, { preserveRowTeam: true }));
     });
 }
 
@@ -1762,7 +1763,7 @@ export async function getFullPlayerHistory(nbaId, options = {}) {
         const playersMap = await getPlayersMapByIds([nbaId]);
         const playerDim = playersMap.get(nbaId);
         return {
-            rows: allData.map((row) => mergeWithPlayerDim(row, playerDim)),
+            rows: allData.map((row) => mergeWithPlayerDim(row, playerDim, null, { preserveRowTeam: true })),
             truncated,
             maxRows
         };
