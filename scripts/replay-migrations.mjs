@@ -104,7 +104,7 @@ const REPLACED_TABLE_STUBS = [
         s2 real, s3 real, s4 real, s5 real, s6 real, s7 real, s8 real, s9 real, s10 real,
         s11 real, s12 real, s13 real, s14 real, s15 real, game_value double precision,
         wins_pg double precision, warp double precision, sal_poolshare double precision,
-        sal_vetfloor double precision, sal_market double precision,
+        sal_vetfloor double precision,
         sal_market_fixed double precision, actual_salary double precision,
         surplus_value double precision, salary_source text, market_rating double precision,
         market_playoff_rating double precision, market_as_of date);
