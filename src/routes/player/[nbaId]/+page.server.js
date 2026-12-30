@@ -4,6 +4,7 @@ import { getPlayerComps } from '$lib/server/comps.js';
 import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getPaceImpact } from '$lib/server/paceImpact.js';
+import { getLateClockShare } from '$lib/server/lateClockShare.js';
 import { error } from '@sveltejs/kit';
 import { PLAYER_HISTORY_CACHE, loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { staticRelease } from '$lib/server/release/source.js';
@@ -63,6 +64,7 @@ export async function load({ params, url, setHeaders }) {
         dpmRank: dpmRank(nbaId, await active),
         // Ranked here against the list already loaded, not by the browser downloading it (#945).
         percentiles: playerPercentiles(displayedPlayer, await active),
+        lateClockShare: null,
         ratingsThrough: await ratingsThrough
     };
 }
@@ -77,17 +79,19 @@ export async function load({ params, url, setHeaders }) {
  */
 async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
-    const [panel, career, daily, paceImpact] = await Promise.all([
+    const [panel, career, daily, paceImpact, lateClock] = await Promise.all([
         release.panel(nbaId),
         asOf ? release.career(nbaId) : null,
         release.shared('daily'),
-        getPaceImpact().catch(partialFallback(null))
+        getPaceImpact().catch(partialFallback(null)),
+        getLateClockShare().catch(partialFallback(null))
     ]);
     if (!panel?.history.values[0]?.length) error(404, `Player ${nbaId} not found`);
     const name = panel.playerInfo?.player_name;
     const shareUrl = new URL(`/player/${nbaId}?ids=${nbaId}`, 'https://www.darko.app');
     const social = await careerShareMetadata(shareUrl, { title: `${name} — DARKO`, description: `Explore ${name}'s DARKO NBA ratings and career history.` });
     social.url = `https://www.darko.app/player/${nbaId}`;
+    const lateClockEntry = lateClock?.players.get(nbaId) ?? null;
     return {
         nbaId,
         playerInfo: panel.playerInfo,
@@ -98,6 +102,15 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
         // Which release this page came from, so a tab reading an older one reloads rather than mix.
         releaseId: release.index.releaseId,
         paceImpact: paceImpact?.get(nbaId) ?? null,
+        lateClockShare: lateClockEntry
+            ? {
+                  season: lateClock.season,
+                  through: lateClock.through,
+                  priorShare: lateClock.priorShare,
+                  priorWeight: lateClock.priorWeight,
+                  ...lateClockEntry
+              }
+            : null,
         comps: panel.comps,
         seasons: panel.seasons,
         currentComps: panel.currentComps,

@@ -6,6 +6,7 @@
 	import CompsFutures from '$lib/components/CompsFutures.svelte';
 	import CurrentPlayerComps from '$lib/components/CurrentPlayerComps.svelte';
 	import ProjectedBoxScore from '$lib/components/ProjectedBoxScore.svelte';
+	import LateClockStrip from '$lib/components/LateClockStrip.svelte';
 	import SeasonBySeason from '$lib/components/SeasonBySeason.svelte';
 	import LongevityCareerLengthChart from '$lib/components/LongevityCareerLengthChart.svelte';
 	import MetricTooltip from '$lib/components/MetricTooltip.svelte';
@@ -689,6 +690,9 @@
 								<p class="profile-section-lede">DPM going into each season's last game, since 1996-97.</p>
 							</div>
 						</header>
+						{#if data.lateClockShare && !asOfDate}
+							<LateClockStrip share={data.lateClockShare} playerName={playerInfo.player_name} />
+						{/if}
 						<SeasonBySeason rows={seasonsTable} playerName={playerInfo.player_name} />
 					</section>
 				{/if}

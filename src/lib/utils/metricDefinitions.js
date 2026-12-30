@@ -18,6 +18,7 @@ export const metricDefinitions = {
     pace_impact: 'How many possessions per 48 minutes he adds or takes away compared with an average player, given who he plays with and against. Positive is faster. Offensive rebounds keep a possession going, so strong offensive rebounders tend to look slower.',
     off_pace_impact: 'The part of his pace impact from his own team\'s possessions. Positive means they end sooner with him on the floor.',
     def_pace_impact: 'The part of his pace impact from opponents\' possessions. Positive means they end sooner with him on the floor.',
+    late_clock_shot_share: 'Share of his team\'s late-clock field-goal attempts (≤4 seconds left on a live shot clock) taken by this player while on the floor this regular season. Smoothed toward the 20% 1-of-5 baseline with 39 team late attempts of prior weight, shown alongside exact raw counts.',
     x_pts_100: 'Projected points per 100 possessions for the rest of the season, against an average opponent.',
     x_ast_100: 'Projected assists per 100 possessions for the rest of the season, against an average opponent.',
     x_fg_pct: 'Projected field-goal percentage for the rest of the season, against an average opponent.',
