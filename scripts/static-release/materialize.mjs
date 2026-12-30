@@ -369,6 +369,20 @@ export function validateSchema({ manifest, files }) {
             throw incompatible("the about dataset doesn't have the shape this site reads");
         }
     }
+    if (manifest.shared['late-clock-share']) {
+        const lateClock = parse(manifest.shared['late-clock-share']);
+        const sampleRow = Array.isArray(lateClock?.players) ? lateClock.players[0] : null;
+        const sampleOk =
+            sampleRow == null ||
+            (Number.isInteger(sampleRow.nba_id) &&
+                Number.isFinite(sampleRow.shrunk_share) &&
+                Number.isInteger(sampleRow.player_late_fga) &&
+                Number.isInteger(sampleRow.team_on_floor_late_fga) &&
+                sampleRow.team_on_floor_late_fga > 0);
+        if (!lateClock || typeof lateClock !== 'object' || !Number.isInteger(lateClock.season) || !Array.isArray(lateClock.players) || !sampleOk) {
+            throw incompatible("the late-clock-share dataset doesn't have the shape this site reads");
+        }
+    }
 }
 
 function decodes(id, career) {
