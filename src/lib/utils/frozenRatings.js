@@ -22,8 +22,13 @@ export const FROZEN_RATING_FIELDS = Object.freeze([
 	'on_off_ddpm'
 ]);
 
+/**
+ * An offseason or teamless-forecast row: team -999 AND a forecast row (`future_game = 1`).
+ * Unresolved historical trade days also carry `tm_id = -999` (`player_days.py`), but have
+ * `future_game = 0` and must keep their own published ratings instead of freezing to the day before.
+ */
 export function isOffseasonRow(row) {
-	return Number(row?.tm_id) === OFFSEASON_TEAM_ID;
+	return Number(row?.tm_id) === OFFSEASON_TEAM_ID && Number(row?.future_game) === 1;
 }
 
 /** An offseason `row` with its ratings from `lastGame`; any other row, or no last game, as it is. */
