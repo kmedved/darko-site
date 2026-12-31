@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 
 import {
     arcHeadline,
+    bestAheadAge,
+    bestSoFar,
     becomes,
     bestTierOdds,
     biggestCareers,
@@ -27,7 +29,6 @@ import {
     outcomeDetail,
     outcomeSeasons,
     parseCareerArcsPlayerKey,
-    peakAgeAhead,
     ratherHave,
     similarArcs,
     tierOdds,
@@ -127,14 +128,24 @@ test('a release without past seasons or simulated careers still draws the foreca
     assert.equal(arcHeadline(player), 'Projected at +3.0 next season, with about 15 more seasons after this one.');
 });
 
-test('a peak is only named while it is probably still ahead', () => {
+test('the headline gives the chance of a new best, never a verdict, and his best season ahead has an age either way', () => {
     const player = unpackCareerArcsPlayer(flagg);
-    assert.equal(Math.floor(peakAgeAhead(player.meta)), 26);
-    assert.equal(arcHeadline(player), 'Most likely peaks around 2032-33, at 26, with about 15 more seasons after this one.');
+    assert.equal(Math.floor(bestAheadAge(player.meta)), 26);
+    assert.equal(arcHeadline(player), '96% chance of a season rated above today’s +2.5. About 15 more seasons after this one.');
     // His best season to come is his second, but he has already had a better one.
-    const veteran = { ...player, meta: { ...player.meta, peak_h: 2, p_best_ahead: 0.1, remaining_qual_seasons: 1.3 } };
-    assert.equal(peakAgeAhead(veteran.meta), null);
-    assert.equal(arcHeadline(veteran), 'Likely at or past his peak, with about 1 more season after this one.');
+    // A past season above today's rating is the one to beat, and next season can be the best he has left.
+    const veteran = {
+        ...player,
+        meta: { ...player.meta, peak_h: 1, p_best_ahead: 0.1, remaining_qual_seasons: 0.6 },
+        history: [...player.history, { season: 2025, games: 70, minutes: 2500, o: 4, d: 0.8 }]
+    };
+    assert.equal(Math.floor(bestAheadAge(veteran.meta)), 21);
+    assert.equal(bestSoFar(veteran), 'his best so far, +4.8 in 2024-25');
+    assert.equal(arcHeadline(veteran), '10% chance of a season rated above his best so far, +4.8 in 2024-25. About 1 more season after this one.');
+    // Nobody has rated him yet, so there's no best to beat, but one of his seasons will still be his best.
+    const { p_best_ahead, ...unrated } = player.meta;
+    assert.equal(arcHeadline({ ...player, meta: unrated }), 'Projected at +3.0 next season, with about 15 more seasons after this one.');
+    assert.equal(Math.floor(bestAheadAge(unrated)), 26);
 });
 
 test('simulated odds never read as certain', () => {
@@ -205,6 +216,10 @@ test('who you would rather have can depend on for how long', () => {
     assert.equal(ratherHave(['Jokic', 'Flagg'], [[10, 18, 20], [5, 12, 25]], 2028), 'Jokic if you keep him through 2028-29. Flagg if it’s any longer.');
     assert.equal(ratherHave(['A', 'B', 'C'], [[9, 10, 11, 12], [5, 12, 13, 13], [1, 2, 9, 20]], 2028), 'A if you keep him through 2027-28. B through 2029-30. C if it’s any longer.');
     assert.equal(ratherHave(['Wembanyama', 'Flagg'], [[9, 18], [3, 6]], 2028), 'Wembanyama, however long you keep him.');
+    // Totals that print the same have no leader, however the decimals fall.
+    assert.equal(ratherHave(['Harper', 'Doncic'], [[882.1, 938.83, 984], [907, 938.66, 951]], 2028), 'Doncic if you keep him through 2027-28. About even through 2028-29. Harper if it’s any longer.');
+    assert.equal(ratherHave(['A', 'B'], [[3.4, 9], [2.6, 5]], 2028), 'About even through 2027-28. A if it’s any longer.');
+    assert.equal(ratherHave(['A', 'B'], [[3.4], [2.6]], 2028), 'About even, however long you keep them.');
 });
 
 test('featured matchups pair players whose lead changes hands, each in one pair at most', () => {

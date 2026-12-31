@@ -10,6 +10,7 @@
 		CAREER_TIERS,
 		OUT_TIER,
 		arcHeadline,
+		bestAheadAge,
 		bestTierOdds,
 		careerPaths,
 		careerPoints,
@@ -21,7 +22,6 @@
 		formatArcSigned,
 		lastSeasonOdds,
 		likelyTier,
-		peakAgeAhead,
 		tierOdds,
 		unbroken
 	} from '$lib/utils/careerArcs.js';
@@ -67,13 +67,21 @@
 	const paths = $derived(arcs[0].paths);
 	const view = $derived(paths.length && !rivals.length ? wantedView : 'range');
 	const next = $derived(points.find((point) => point.kind === 'future') ?? null);
-	const peakAge = $derived(side === 'total' && next?.play >= 0.5 ? peakAgeAhead(meta) : null);
+	const bestAge = $derived(bestAheadAge(meta));
+	// The chart marks his best season ahead only when his line climbs to it. On a falling line it can sit
+	// partway down, because it's the middle of careers that peak early and late.
+	const climbsTo = $derived.by(() => {
+		if (side !== 'total' || bestAge === null || !(next?.play >= 0.5)) return null;
+		const best = closest(points.filter((point) => point.kind === 'future'), bestAge);
+		const now = points.find((point) => point.kind === 'now');
+		return best.value > Math.max(next.value, now?.value ?? -Infinity) ? best.age : null;
+	});
 
-	const shownAge = $derived(pickedAge ?? peakAge ?? next?.age ?? points.at(-1)?.age ?? null);
+	const shownAge = $derived(pickedAge ?? climbsTo ?? next?.age ?? points.at(-1)?.age ?? null);
 	const season = $derived(closest(points, shownAge));
 	const compared = $derived(arcs.map((arc) => ({ ...arc, point: closest(arc.points, season?.age ?? shownAge, 0.75) })));
 
-	// A new player starts from his own peak, with no career played out.
+	// A new player starts from his own best season ahead, with no career played out.
 	let shownKey = null;
 	$effect.pre(() => {
 		if (meta.player_key === shownKey) return;
@@ -112,7 +120,7 @@
 	}
 
 	const age = (value) => Math.floor(value);
-	const peakRange = $derived.by(() => {
+	const bestRange = $derived.by(() => {
 		if (meta.peak_h_p25 == null) return '';
 		const [low, high] = [meta.peak_h_p25, meta.peak_h_p75].map((h) => age(meta.age_at_first_season + Math.round(h) - 1));
 		return low === high ? '' : `Usually between ${low} and ${high}`;
@@ -295,7 +303,7 @@
 		</div>
 
 		<div class="arc-plot">
-			<CareerArcChart {arcs} {view} {peakAge} {focus} levels={side === 'total' ? levels : []} selectedAge={shownAge} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
+			<CareerArcChart {arcs} {view} bestAge={climbsTo} {focus} levels={side === 'total' ? levels : []} selectedAge={shownAge} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
 		</div>
 	</div>
 
@@ -319,12 +327,8 @@
 	{@render flow()}
 {:else}
 	<div class="stat-strip arc-tiles">
-		{#if meta.peak_h != null}
-			{#if peakAgeAhead(meta) !== null}
-				<StatTile label="Typical peak" value="Age {age(peakAgeAhead(meta))}" detail={peakRange} />
-			{:else}
-				<StatTile label="Typical peak" value="Reached" detail={meta.p_best_ahead == null ? '' : `${formatArcOdds(meta.p_best_ahead)} chance his best season is still ahead`} />
-			{/if}
+		{#if bestAge !== null}
+			<StatTile label="Best season ahead" value="Age {age(bestAge)}" detail={bestRange} />
 		{/if}
 		{#if behind !== null}
 			<StatTile label="Career so far" value="{Math.round(behind * 100)}%" detail="of his minutes are behind him">

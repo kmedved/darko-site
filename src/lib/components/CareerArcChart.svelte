@@ -17,7 +17,7 @@
 	 * each, with `focus` naming the one being played out). `levels` are ratings to measure him
 	 * against: { rank, rating }, the league's Nth-best player today.
 	 */
-	let { arcs = [], view = 'range', selectedAge = null, focus = null, peakAge = null, levels = [], onselect = () => {}, onfollow = () => {} } = $props();
+	let { arcs = [], view = 'range', selectedAge = null, focus = null, bestAge = null, levels = [], onselect = () => {}, onfollow = () => {} } = $props();
 
 	const uid = $props.id();
 	const M = { top: 26, right: 14, left: 42 };
@@ -159,7 +159,7 @@
 	const evenOdds = $derived(single && main?.points.find((point) => point.kind === 'future')?.play >= 0.5 ? evenOddsPoint(main.points) : null);
 	const selected = $derived(selectedAge === null ? [] : arcs.map((arc) => nearest(arc.points, selectedAge)).filter(Boolean));
 	const cursorAge = $derived(selected[0]?.age ?? null);
-	const peak = $derived(single && peakAge !== null ? nearest(main.points.filter((point) => point.kind === 'future'), peakAge) : null);
+	const peak = $derived(single && bestAge !== null ? nearest(main.points.filter((point) => point.kind === 'future'), bestAge) : null);
 	const focused = $derived(chart?.paths.find((path) => path.index === focus) ?? null);
 
 	// The best season behind him, named when it's far enough from "Now" to read apart.
@@ -382,7 +382,7 @@
 
 			{#if peak && view === 'range' && reveal.current > 0.9}
 				<circle class="peak" cx={chart.x(peak.age)} cy={chart.y(peak.value)} r="5" style:stroke={main.color} />
-				<text class="note" x={chart.x(peak.age)} y={Math.max(M.top + 4, chart.y(peak.high) - 9)} text-anchor="middle">Typical peak, {peak.seasonLabel}</text>
+				<text class="note" x={chart.x(peak.age)} y={Math.max(M.top + 4, chart.y(peak.high) - 9)} text-anchor="middle">Best season ahead, {peak.seasonLabel}</text>
 			{/if}
 
 			{#each selected as point, index (index)}

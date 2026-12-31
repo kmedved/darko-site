@@ -225,14 +225,20 @@ export function lastSeasonOdds(careers, firstSeason) {
 }
 
 /**
- * The age he most likely peaks at, or null once his best season has probably already happened. It
- * comes from each simulated career's own best season (`peak_h`, published with the careers): the
- * projected line can't show it, because the weaker careers end first and lift the average of those
- * still going.
+ * His typical age in the best season he has left, whether or not it beats his best so far; that chance
+ * is `p_best_ahead`. It comes from each simulated career's own best season (`peak_h`, 1 for next season,
+ * published with the careers): the projected line can't show it, because the weaker careers end first
+ * and lift the average of those still going.
  */
-export function peakAgeAhead(row) {
-    if (row.peak_h == null || row.peak_h < 2 || row.p_best_ahead < 0.5) return null;
-    return row.age_at_first_season + Math.round(row.peak_h) - 1;
+export function bestAheadAge(row) {
+    return row.peak_h == null ? null : row.age_at_first_season + Math.round(row.peak_h) - 1;
+}
+
+/** The rating `p_best_ahead` is measured against, in words: today's, or a past season's average if that was higher. */
+export function bestSoFar({ meta, history }) {
+    const now = meta.o_now + meta.d_now;
+    const past = history.reduce((top, row) => (row.o + row.d > (top ? top.o + top.d : now) ? row : top), null);
+    return past ? `his best so far, ${formatArcSigned(past.o + past.d)} in ${seasonLabelFromEndYear(past.season)}` : `today’s ${formatArcSigned(now)}`;
 }
 
 /** The share of his career minutes already played, this season's included, or null without past seasons. */
@@ -250,11 +256,9 @@ export function arcHeadline(player) {
     if (next.p_play < 0.5) return `${formatArcOdds(next.p_play)} chance of playing in ${next.seasonLabel}.`;
     const seasons = Math.round(meta.remaining_qual_seasons);
     const left = seasons < 1 ? 'less than one more season' : `about ${seasons} more season${seasons === 1 ? '' : 's'}`;
-    const after = `with ${left} after this one.`;
-    if (meta.peak_h == null) return `Projected at ${formatArcSigned(next.total_display)} next season, ${after}`;
-    const peak = peakAgeAhead(meta);
-    if (peak === null) return `Likely at or past his peak, ${after}`;
-    return `Most likely peaks around ${seasonLabelFromEndYear(next.target_season + Math.round(meta.peak_h) - 1)}, at ${Math.floor(peak)}, ${after}`;
+    // Someone who hasn't been rated yet has no best to beat.
+    if (meta.p_best_ahead == null) return `Projected at ${formatArcSigned(next.total_display)} next season, with ${left} after this one.`;
+    return `${formatArcOdds(meta.p_best_ahead)} chance of a season rated above ${bestSoFar(player)}. ${left[0].toUpperCase()}${left.slice(1)} after this one.`;
 }
 
 /** Points above average he's expected to add up over the next 1, 2, 3… seasons. */
@@ -263,11 +267,16 @@ export function cumulativeValue(player, seasons = LEAGUE_SEASONS) {
     return player.years.slice(0, seasons).map((year) => (sum += year.expected_value ?? 0));
 }
 
-/** Who has added up the most after each number of seasons, as runs: { index, from, to } in seasons. */
-export function valueLeaders(series) {
+/**
+ * Who has added up the most after each number of seasons, as runs: { index, from, to } in seasons.
+ * With `ties`, a season whose top two print as the same whole number has no leader: its index is null.
+ */
+export function valueLeaders(series, { ties = false } = {}) {
     const runs = [];
     for (let season = 0; season < series[0].length; season += 1) {
-        const index = series.reduce((top, values, item) => (values[season] > series[top][season] ? item : top), 0);
+        const leader = series.reduce((top, values, item) => (values[season] > series[top][season] ? item : top), 0);
+        const tied = ties && series.some((values, item) => item !== leader && formatArcSigned(values[season], 0) === formatArcSigned(series[leader][season], 0));
+        const index = tied ? null : leader;
         if (runs.at(-1)?.index === index) runs.at(-1).to = season + 1;
         else runs.push({ index, from: season + 1, to: season + 1 });
     }
@@ -276,11 +285,12 @@ export function valueLeaders(series) {
 
 /** The answer to "who would you rather have?", which often depends on for how long. */
 export function ratherHave(names, series, firstSeason) {
-    const runs = valueLeaders(series);
-    if (runs.length === 1) return `${names[runs[0].index]}, however long you keep him.`;
+    const runs = valueLeaders(series, { ties: true });
+    if (runs.length === 1) return runs[0].index === null ? 'About even, however long you keep them.' : `${names[runs[0].index]}, however long you keep him.`;
     return runs.map(({ index, to }, item) => {
-        if (item === runs.length - 1) return `${names[index]} if it’s any longer.`;
-        return `${names[index]} ${item ? '' : 'if you keep him '}through ${seasonLabelFromEndYear(firstSeason + to - 1)}.`;
+        const name = names[index] ?? 'About even';
+        if (item === runs.length - 1) return `${name} if it’s any longer.`;
+        return `${name} ${item || index === null ? '' : 'if you keep him '}through ${seasonLabelFromEndYear(firstSeason + to - 1)}.`;
     }).join(' ');
 }
 
@@ -288,12 +298,12 @@ export function ratherHave(names, series, firstSeason) {
  * Pairs of players worth arguing over, from their published files: one is worth more at first and the
  * other in the long run. The best pairs are two big futures, far apart in age; nobody is in two.
  * Each is { keys, values, careers }, whoever wins the long run first: what both have added up after
- * each season, and their whole careers as [season, rating], a future rating shrunk by the chance he's
+ * each season, in whole points as the comparison prints them, and their whole careers as [season, rating], a future rating shrunk by the chance he's
  * done by then.
  */
 export function careerMatchups(payloads, count = 3) {
     const entries = payloads
-        .map((payload) => ({ payload, meta: payload.meta, values: cumulativeValue({ years: unpackRows(payload.years) }).map((value) => Number(value.toFixed(1))) }))
+        .map((payload) => ({ payload, meta: payload.meta, values: cumulativeValue({ years: unpackRows(payload.years) }) }))
         .sort((a, b) => b.values.at(-1) - a.values.at(-1))
         .slice(0, 30);
     const pairs = entries.flatMap((later, index) => entries.slice(index + 1).flatMap((first) => {
@@ -309,7 +319,7 @@ export function careerMatchups(payloads, count = 3) {
         if (chosen.some((matchup) => matchup.keys.some((key) => keys.includes(key)))) continue;
         const league = buildCareerArcsLeague(both.map(({ payload }) => payload));
         const careers = keys.map((key) => leagueCareer(league, key).map(({ season, rating, play }) => [season, Number((rating * play).toFixed(2))]));
-        chosen.push({ keys, values: both.map(({ values }) => values), careers });
+        chosen.push({ keys, values: both.map(({ values }) => values.map(Math.round)), careers });
     }
     return chosen;
 }
@@ -484,7 +494,8 @@ export const CAREER_ARCS_SORT_CONFIG = Object.freeze({
     player_name: { type: 'text' },
     age_at_first_season: { type: 'number' },
     y1_total: { type: 'number' },
-    peak_age: { type: 'number' },
+    best_age: { type: 'number' },
+    p_best_ahead: { type: 'number' },
     remaining_qual_seasons: { type: 'number' },
     s5: { type: 'number' },
     all_star: { type: 'number' },
@@ -505,8 +516,8 @@ export const CAREER_ARCS_CSV_COLUMNS = Object.freeze([
     { header: '3-Yr Mean Total', accessor: 'total_1_3', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'P(Total > 0, Y1)', accessor: 'p_positive_total', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'P(Total > 0, Y1-3)', accessor: 'p_positive_total_1_3', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
-    { header: 'Typical Peak Age (blank if reached)', accessor: 'peak_age', format: (v) => (v == null ? '' : Number(v).toFixed(1)) },
-    { header: 'P(Best Season Ahead)', accessor: 'p_best_ahead', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
+    { header: 'Typical Age in Best Season Ahead', accessor: 'best_age', format: (v) => (v == null ? '' : Number(v).toFixed(1)) },
+    { header: 'P(Season Rated Above Best So Far)', accessor: 'p_best_ahead', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'P(Ever All-Star Level)', accessor: 'all_star', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'Exp. Qualifying Seasons', accessor: 'remaining_qual_seasons', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'Future Minutes', accessor: 'future_minutes', format: (v) => (v == null ? '' : Number(v).toFixed(1)) },

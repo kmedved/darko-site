@@ -1,11 +1,11 @@
 <script>
 	import * as d3 from 'd3';
 	import {
+		bestAheadAge,
 		CAREER_TIERS,
 		cumulativeValue,
 		formatArcOdds,
 		formatArcSigned,
-		peakAgeAhead,
 		ratherHave,
 		unbroken,
 		valueLeaders
@@ -41,10 +41,10 @@
 	const ranked = $derived(series.map((values, index) => ({ index, value: values[span - 1] })).sort((a, b) => b.value - a.value));
 
 	const facts = $derived([
-		...(players.some(({ meta }) => meta.peak_h != null) ? [{
-			label: 'Typical peak',
-			value: ({ meta }) => (meta.peak_h == null ? '—' : peakAgeAhead(meta) === null ? 'Reached' : `Age ${Math.floor(peakAgeAhead(meta))}`)
-		}] : []),
+		...(players.some(({ meta }) => meta.peak_h != null) ? [
+			{ label: 'Best season ahead', value: ({ meta }) => (meta.peak_h == null ? '—' : `Age ${Math.floor(bestAheadAge(meta))}`) },
+			{ label: 'Chance it’s a new best', value: ({ meta }) => formatArcOdds(meta.p_best_ahead) }
+		] : []),
 		{ label: 'Seasons left', value: ({ meta }) => meta.remaining_qual_seasons.toFixed(1) },
 		...(players.every(({ meta }) => meta.tier_odds) ? [0, 2] : []).map((tier) => ({
 			label: `${CAREER_TIERS[tier].name}${tier === 0 ? '' : ' or better'} odds`,
