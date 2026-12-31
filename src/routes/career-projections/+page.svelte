@@ -147,7 +147,7 @@
 </script>
 
 <svelte:head>
-    <title>{player ? `${player.meta.player_name} · ` : ''}Career Arcs — DARKO</title>
+    <title>{player ? `${player.meta.player_name} · ` : ''}Career Projections — DARKO</title>
     <meta
         name="description"
         content="Where every NBA player's career could go from here: how good he gets, when he peaks and how long he lasts."
@@ -155,7 +155,7 @@
 </svelte:head>
 
 <div class="container career-arcs-page" data-shiny-page="career-arcs" data-shiny-surface="page">
-    <PageHeader title="Career Arcs">
+    <PageHeader title="Career Projections">
         <p class="arc-lede">
             <span class="arc-slogan">Where every NBA career could go from here.</span>
             {#if metadata}<span class="arc-beta">Beta {metadata.modelVersion}</span>{/if}
@@ -172,7 +172,7 @@
 
     {#if !data.available || !player}
         <div class="arc-panel" data-shiny-surface="panel">
-            <p>Career Arcs isn’t available right now.</p>
+            <p>Career Projections isn’t available right now.</p>
         </div>
     {:else}
         <div class="arc-picks" data-shiny-surface="controls">
@@ -191,7 +191,7 @@
         </div>
 
         {#if data.asOfDate}
-            <p class="arc-notice" role="status">Career Arcs always looks ahead from the latest update, so the Time Machine date doesn’t change it.</p>
+            <p class="arc-notice" role="status">Career Projections always looks ahead from the latest update, so the Time Machine date doesn’t change it.</p>
         {/if}
         {#if failed}
             <p class="arc-notice" role="alert">That player didn’t load. Please try again.</p>

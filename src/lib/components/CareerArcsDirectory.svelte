@@ -57,7 +57,7 @@
 		downloadCsv({
 			rows: sorted,
 			columns: CAREER_ARCS_CSV_COLUMNS,
-			filename: `darko-career-arcs-${metadata?.modelVersion ?? 'beta'}-${metadata?.issueDate ?? 'snapshot'}.csv`
+			filename: `darko-career-projections-${metadata?.modelVersion ?? 'beta'}-${metadata?.issueDate ?? 'snapshot'}.csv`
 		});
 	}
 </script>
@@ -100,7 +100,7 @@
 					<tr class:selected={String(row.player_key) === selectedKey} onclick={(event) => select(event, row)}>
 						<td class="player-col">
 							<span class="player-cell">
-								<a href="/career-arcs?player={row.player_key}">{row.player_name}</a>
+								<a href="/career-projections?player={row.player_key}">{row.player_name}</a>
 								{#if row.nba_id == null}<span class="tag">{row.draft_year} draft</span>{/if}
 							</span>
 						</td>

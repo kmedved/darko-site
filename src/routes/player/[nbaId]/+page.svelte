@@ -737,10 +737,10 @@
 									{#if data.careerArc}
 										<p class="career-arc-link-row">
 											<span>
-												Forward Career Arcs ({data.careerArcMeta?.modelVersion ?? 'Beta'}):
+												Career Projections ({data.careerArcMeta?.modelVersion ?? 'Beta'}):
 												<strong>{data.careerArc.remaining_qual_seasons?.toFixed(1) ?? '—'}</strong> expected qualifying seasons.
 											</span>
-											<a href="/career-arcs?player={nbaId}">Explore full Career Arcs &rarr;</a>
+											<a href="/career-projections?player={nbaId}">Open Career Projections &rarr;</a>
 										</p>
 									{/if}
 								</div>

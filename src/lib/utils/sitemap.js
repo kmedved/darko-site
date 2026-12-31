@@ -6,7 +6,7 @@ import { NBA_TEAMS } from './teamAbbreviations.js';
 // crawlers off it.
 export const NIGHTLY_PAGES = [
 	'/', '/daily', '/trajectories', '/teams', '/standings', '/wowy', '/lineups', '/lab', '/projections', '/props',
-	'/rewind', '/career-arcs', '/scatterplot'
+	'/rewind', '/career-projections', '/scatterplot'
 ];
 export const OTHER_PAGES = [
 	'/research', '/about', '/about/fair-salary', '/wowy/about', '/new', '/rate', '/assistant', '/assistant-demo',

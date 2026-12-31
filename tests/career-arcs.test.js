@@ -324,16 +324,18 @@ test('server careerArcs helper reads from staticRelease when present and degrade
     }
 });
 
-test('Career Arcs replaces Longevity in navigation and redirects /longevity while keeping Comps & futures intact', async () => {
+test('Career Projections is in the navigation, and /longevity and /career-arcs redirect to it, while keeping Comps & futures intact', async () => {
     const [layout, redirectRoute, playerPage, clientJs] = await Promise.all([
         read('src/routes/+layout.svelte'),
         read('src/routes/longevity/+page.server.js'),
         read('src/routes/player/[nbaId]/+page.svelte'),
         read('src/lib/release/client.js')
     ]);
-    assert.match(layout, /href: '\/career-arcs', label: 'Career Arcs'/);
+    assert.match(layout, /href: '\/career-projections', label: 'Career Projections'/);
     assert.doesNotMatch(layout, /href: '\/longevity'/);
     assert.match(redirectRoute, /redirect\(307,/);
+    const { load } = await import('../src/routes/career-arcs/+page.server.js');
+    assert.throws(() => load({ url: new URL('https://www.darko.app/career-arcs?player=1642843&vs=203999') }), { status: 307, location: '/career-projections?player=1642843&vs=203999' });
     assert.match(playerPage, /careerArcsLongevityProfile\(data\.careerArc, data\.careerArcMeta\)/);
     assert.match(playerPage, /id="comps"/);
     // Independent Career Arcs hot-swap changes client manifest even with the same daily releaseId.
@@ -373,9 +375,9 @@ test('contractTiles uses Career Arcs remaining seasons when available instead of
         careerArc: { remaining_qual_seasons: 14.55, age_at_first_season: 24.1 }
     });
     assert.equal(withArc.find((t) => t.key === 'seasons').value, '14.6');
-    assert.equal(withArc.find((t) => t.key === 'seasons').note, 'Career Arcs (30-yr sim)');
+    assert.equal(withArc.find((t) => t.key === 'seasons').note, 'Career Projections (30-yr sim)');
     assert.equal(withArc.find((t) => t.key === 'retires').value, '37.4');
-    assert.equal(withArc.find((t) => t.key === 'retires').note, 'From Career Arcs');
+    assert.equal(withArc.find((t) => t.key === 'retires').note, 'From Career Projections');
 
     const fallback = contractTiles(info, { inSeason: true, careerArc: null });
     assert.equal(fallback.find((t) => t.key === 'seasons').value, '11.1');
