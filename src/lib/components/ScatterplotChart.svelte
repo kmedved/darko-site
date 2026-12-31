@@ -87,6 +87,30 @@
 		return Math.min(Math.max(value, min), max);
 	}
 
+	// Fit a label in the nearest open space. Try the dot's row first, then
+	// work outwards. Each occupied box can bound a free space on either side.
+	function labelPosition(px, py, length, w, h, gap, occupied) {
+		let best = null;
+		const step = 20;
+		for (let dy = 0; dy < h && dy < (best?.distance ?? Infinity); dy += step) {
+			for (const cy of dy ? [py - dy, py + dy] : [py]) {
+				const top = cy - 8, bottom = cy + 8;
+				if (top < 0 || bottom > h) continue;
+				const row = occupied.filter((b) => top < b.bottom && bottom > b.top);
+				const starts = [px + gap, px - gap - length, ...row.flatMap((b) => [b.right, b.left - length])];
+				if (dy) starts.push(clamp(px - length / 2, 0, w - length));
+				for (const left of starts) {
+					const right = left + length;
+					if (left < 0 || right > w || row.some((b) => left < b.right && right > b.left)) continue;
+					const end = clamp(px, left, right);
+					const distance = Math.hypot(px - end, dy);
+					if (!best || distance < best.distance) best = { left, right, top, bottom, cy, end, distance };
+				}
+			}
+		}
+		return best;
+	}
+
 	function toContainerPoint(px, py) {
 		if (!svgEl || !containerEl) return { px, py };
 		const svgRect = svgEl.getBoundingClientRect();
@@ -138,7 +162,9 @@
 		const layout = getChartLayout(width);
 		const { isMobile, margin } = layout;
 		const w = width - margin.left - margin.right;
-		const h = HEIGHT - margin.top - margin.bottom;
+		const height = svgEl.clientHeight;
+		const h = height - margin.top - margin.bottom;
+		const yTicks = Math.min(layout.yTicks, Math.max(2, Math.floor(h / 26)));
 
 		const g = svg
 			.append('g')
@@ -178,7 +204,7 @@
 			g.append('g')
 			.call(
 				d3.axisLeft(y)
-					.ticks(layout.yTicks)
+					.ticks(yTicks)
 					.tickSize(-w)
 					.tickFormat(() => '')
 			)
@@ -253,7 +279,12 @@
 			.attr('stroke', 'var(--bg-surface)')
 			.attr('stroke-width', isShinyView ? 0.5 : 1);
 
-		// The highlighted players on top, larger and named, the name turning inward near the edge.
+		// Keep the legend clear of highlighted dots, especially near the top of a short plot.
+		const legendWidth = isShinyView ? 90 : 120;
+		const legendHeight = isShinyView ? 90 : 56;
+		const crowded = (left) => picks.some((d) => y(d.yVal) < legendHeight + dotRadius &&
+			x(d.xVal) >= left - 12 && x(d.xVal) <= left + legendWidth + 12);
+		const legendX = crowded(w - legendWidth) && !crowded(10) ? 10 : w - legendWidth;
 		if (picks.length > 0) {
 			const pickG = g.append('g').attr('class', 'scatter-picks');
 			pickG.selectAll('circle')
@@ -265,13 +296,10 @@
 				.attr('fill', dotFill)
 				.attr('stroke', 'var(--text)')
 				.attr('stroke-width', 1.5);
-			pickG.selectAll('text')
-				.data(picks)
+			const labels = pickG.selectAll('text')
+				.data([...picks].sort((a, b) => b.yVal - a.yVal))
 				.join('text')
-				.attr('x', (d) => (x(d.xVal) > w - 130 ? x(d.xVal) - dotRadius - 7 : x(d.xVal) + dotRadius + 7))
-				.attr('y', (d) => y(d.yVal))
 				.attr('dy', '0.35em')
-				.attr('text-anchor', (d) => (x(d.xVal) > w - 130 ? 'end' : 'start'))
 				.attr('font-size', '12px')
 				.attr('font-weight', 700)
 				.style('fill', 'var(--text)')
@@ -279,6 +307,24 @@
 				.style('stroke', 'var(--bg-surface)')
 				.style('stroke-width', '3px')
 				.text((d) => d.player.player_name);
+
+			// Up to eight picks. Try either side of each dot, then nearby rows.
+			// A leader keeps a displaced name tied to the right player.
+			const gap = dotRadius + 7;
+			const occupied = picks.map((d) => ({
+				left: x(d.xVal) - gap, right: x(d.xVal) + gap, top: y(d.yVal) - gap, bottom: y(d.yVal) + gap
+			}));
+			if (colorByPosition) occupied.push({ left: legendX - 8, right: legendX + legendWidth, top: 0, bottom: legendHeight });
+			labels.each(function (d) {
+				const px = x(d.xVal), py = y(d.yVal);
+				const label = labelPosition(px, py, this.getComputedTextLength(), w, h, gap, occupied);
+				if (!label) return this.remove(); // All picks are also listed above the chart.
+				occupied.push({ ...label, left: label.left - 8, right: label.right + 8 });
+				d3.select(this).attr('x', label.left).attr('y', label.cy);
+				if (label.distance > gap + 1) pickG.insert('line', ':first-child')
+					.attr('x1', px).attr('y1', py).attr('x2', label.end).attr('y2', label.cy)
+					.attr('stroke', 'var(--text-muted)');
+			});
 		}
 
 		// X axis
@@ -315,7 +361,7 @@
 			.text('@kmedved | www.darko.app | @anpatt7');
 
 		// Y axis
-		const yAxisCall = d3.axisLeft(y).ticks(layout.yTicks);
+		const yAxisCall = d3.axisLeft(y).ticks(yTicks);
 		const yFmt = tickFormat(yMetric);
 		if (yFmt) yAxisCall.tickFormat(yFmt);
 		const yAxisG = g.append('g').call(yAxisCall);
@@ -351,9 +397,8 @@
 		// Position legend (inside SVG when coloring)
 		if (colorByPosition) {
 			// Room for the longest label ("Wings & forwards") at 11px.
-			const legendWidth = isShinyView ? 90 : 120;
 			const legendG = g.append('g')
-				.attr('transform', `translate(${w - legendWidth}, ${isMobile ? 10 : 5})`);
+				.attr('transform', `translate(${legendX}, ${isMobile ? 10 : 5})`);
 
 			const legendItems = isShinyView
 				? SHINY_POSITION_LEGEND_LABELS.map((label, i) => ({ label, color: SHINY_SET1[i] }))
@@ -399,7 +444,9 @@
 		let nearest = null;
 		let minDist = Infinity;
 
-		for (const point of pointsForTooltip) {
+		// A displaced name still belongs to its player, even over a different dot.
+		const named = e.target.matches('.scatter-picks text') ? d3.select(e.target).datum() : null;
+		for (const point of named ? [named] : pointsForTooltip) {
 			const px = xScale(point.xVal);
 			const py = yScale(point.yVal);
 			const dist = Math.sqrt((px - mouseX) ** 2 + (py - mouseY) ** 2);
@@ -409,7 +456,7 @@
 			}
 		}
 
-		if (nearest && minDist < 40) {
+		if (nearest && (named || minDist < 40)) {
 			const tooltipPoint = toContainerPoint(nearest.px + m.left, nearest.py + m.top);
 			tooltipData = {
 				player: nearest.point.player,
@@ -440,11 +487,12 @@
 		bind:this={containerEl}
 		class="scatterplot-chart-container"
 		onmousemove={handleMouseMove}
+		onpointerdown={handleMouseMove}
 		onmouseleave={handleMouseLeave}
 		role="img"
 		aria-label="Player scatterplot"
 	>
-		<svg bind:this={svgEl} width="100%" height={HEIGHT}></svg>
+		<svg bind:this={svgEl} class="viewport-chart" width="100%" height={HEIGHT}></svg>
 
 		{#if tooltipData}
 			<div

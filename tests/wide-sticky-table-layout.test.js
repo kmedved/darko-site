@@ -6,6 +6,10 @@ import { getSortAriaValue } from '../src/lib/utils/sortableTable.js';
 
 const DETACHED_HEADER_FILES = [
     {
+        file: 'src/lib/components/ProjectionTable.svelte',
+        wrapperSelector: '.table-wrapper'
+    },
+    {
         file: 'src/routes/+page.svelte',
         wrapperSelector: '.table-wrapper'
     },

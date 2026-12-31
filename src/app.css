@@ -98,7 +98,7 @@
     --radius: 10px;
     --radius-sm: 6px;
     --nav-bar-height: 64px;
-    --time-machine-height: 36px;
+    --time-machine-height: calc(36px + var(--timeline-height, 0px));
     --nav-sticky-offset: calc(var(--nav-bar-height) + var(--time-machine-height));
     /* Each theme's page colour (its --bg below), for the theme swatches in the Display menu.
        They preview the other themes too, so no theme block redefines them. */
@@ -111,6 +111,24 @@
 /* A folded Time Machine takes no height; app.html restores the choice before first paint. */
 :root[data-time-machine='collapsed'] {
     --time-machine-height: 0px;
+}
+
+/* On small screens the timeline opens in a second row. All sticky bars and
+   anchor offsets follow the same height, including when the phone unfolds. */
+@media (max-width: 720px) {
+    :root:has(#time-machine.expanded) {
+        --timeline-height: 44px;
+    }
+}
+
+/* Small editable controls make iOS Safari zoom in and leave the page enlarged
+   after the keyboard closes. Keep the compact typography elsewhere. */
+@media (pointer: coarse) {
+    input:is(:not([type]), [type='search'], [type='text'], [type='date'], [type='number']),
+    textarea,
+    select {
+        font-size: 16px !important;
+    }
 }
 
 :root[data-theme='black'] {
@@ -659,6 +677,13 @@ a:hover { color: var(--accent-hover); }
     margin: 0 -16px -14px -4px;
     object-fit: contain;
     object-position: bottom;
+}
+
+/* D3 reads the rendered height when a chart resizes. Use the stable viewport
+   so showing or hiding Safari's toolbar doesn't redraw a chart mid-gesture. */
+.viewport-chart {
+    display: block;
+    max-height: max(180px, calc(100svh - var(--nav-sticky-offset) - var(--section-clearance, 16px)));
 }
 
 /* ── Table numbers ───────────────────────────────────── */

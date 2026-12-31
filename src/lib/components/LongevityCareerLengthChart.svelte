@@ -70,7 +70,8 @@
 
         const isMobile = width < 500;
         const isShinyView = displayMode.view === 'shiny';
-        const height = isShinyView ? (isMobile ? 340 : 330) : (isMobile ? 260 : 290);
+        svg.attr('height', isShinyView ? (isMobile ? 340 : 330) : (isMobile ? 260 : 290));
+        const height = svgEl.clientHeight;
         const margin = {
             top: isMobile ? 24 : 28,
             right: isMobile ? 12 : 20,
@@ -177,26 +178,47 @@
             .attr('r', isShinyView ? 4.2 : 3.8)
             .attr('fill', isShinyView ? 'var(--shiny-chart-line)' : 'var(--accent)');
 
-        if (!isMobile && !isShinyView) {
-            // A run of equal values gets one label, at its start, and the last point always has
-            // one: nine "100%"s in a row say no more than the first. The first label starts at its
-            // point rather than centring on it, clear of the axis.
+        if (!isShinyView) {
+            // Always show the ends of the curve. Use the actual label widths to
+            // leave out repeated or overlapping values, including on phones.
             const pointLabel = (point) => `${point.value.toFixed(point.value >= 99.95 ? 0 : 1)}%`;
-            const labelled = data.filter(
-                (point, index) => index === 0 || index === data.length - 1 || pointLabel(point) !== pointLabel(data[index - 1])
-            );
-            chartGroup
-                .selectAll('.point-label')
-                .data(labelled)
+            const labels = chartGroup.selectAll('.point-label')
+                .data(data)
                 .join('text')
                 .attr('class', 'point-label')
-                .attr('x', (point) => x(point.horizon) - (point === data[0] ? 2 : 0))
+                .attr('x', (point) => Math.min(x(point.horizon), innerWidth + margin.right - 38))
                 .attr('y', (point) => y(point.value) - 10)
-                .attr('text-anchor', (point) => (point === data[0] ? 'start' : 'middle'))
+                .attr('paint-order', 'stroke')
+                .attr('stroke', 'var(--bg-surface)')
+                .attr('stroke-width', 3)
                 .attr('fill', 'var(--text)')
                 .attr('font-size', '11px')
                 .attr('font-weight', '700')
                 .text(pointLabel);
+            const boxes = labels.nodes().map((label) => label.getBBox());
+            const last = data.length - 1;
+            const shown = [0, last];
+            const overlaps = (i, j) => boxes[i].x < boxes[j].x + boxes[j].width + 4 &&
+                boxes[j].x < boxes[i].x + boxes[i].width + 4 && Math.abs(boxes[i].y - boxes[j].y) < 15;
+            for (let i = 1; i < last; i++) {
+                if (pointLabel(data[i]) !== pointLabel(data[i - 1]) && !shown.some((j) => overlaps(i, j))) shown.push(i);
+            }
+
+            // Tapping anywhere in a season's column reveals its exact value.
+            function show(active = -1) {
+                labels.attr('visibility', (_, i) => i === active || (shown.includes(i) && (active < 0 || !overlaps(i, active))) ? 'visible' : 'hidden')
+                    .attr('fill', (_, i) => i === active ? 'var(--accent)' : 'var(--text)');
+                chartGroup.selectAll('circle').attr('r', (_, i) => i === active ? 5 : 3.8);
+            }
+            show();
+            chartGroup.append('rect')
+                .attr('width', innerWidth).attr('height', innerHeight)
+                .attr('fill', 'transparent')
+                .on('mousemove click', (event) => {
+                    const [px] = d3.pointer(event, chartGroup.node());
+                    show(d3.leastIndex(data, (point) => Math.abs(x(point.horizon) - px)));
+                })
+                .on('mouseleave', () => show());
         }
 
         chartGroup
@@ -265,18 +287,13 @@
         />
     </div>
     <div class="chart-shell">
-        <svg bind:this={svgEl} class="chart-svg" role="img" aria-label="Roster longevity projection chart"></svg>
+        <svg bind:this={svgEl} class="chart-svg viewport-chart" role="img" aria-label="Roster longevity projection chart"></svg>
     </div>
 </div>
 
 <style>
-    .chart-shell {
-        width: 100%;
-    }
-
+    .chart-shell,
     .chart-svg {
         width: 100%;
-        height: auto;
-        display: block;
     }
 </style>

@@ -2893,53 +2893,6 @@
     /* Touch/mobile scroll mode */
     @media (hover: none) and (pointer: coarse) and (max-width: 1024px),
         (any-hover: none) and (any-pointer: coarse) and (max-width: 1024px) {
-        .sticky-header-shell {
-            display: none;
-        }
-
-        .table-body-scroll {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        .table-semantic-row {
-            display: none;
-        }
-
-        .table-sizing-head .table-sizing-row th {
-            visibility: visible;
-            pointer-events: auto;
-        }
-
-        th {
-            position: static;
-            left: auto;
-            box-shadow: none;
-        }
-
-        /* The rank and the name stay put while the rest of the row scrolls sideways under them,
-           and so do their header cells, which here are the table's own. */
-        .table-sizing-head :is(.group-row, .header-row, .column-filter-row) th:nth-child(1),
-        .table-sizing-head :is(.group-row, .header-row, .column-filter-row) th:nth-child(2) {
-            position: sticky;
-            z-index: 2;
-            background: color-mix(in srgb, var(--bg-elevated) 86%, var(--bg));
-        }
-
-        .table-sizing-head :is(.group-row, .header-row, .column-filter-row) th:nth-child(1) {
-            left: 0;
-        }
-
-        .table-sizing-head :is(.group-row, .header-row, .column-filter-row) th:nth-child(2) {
-            left: var(--frozen-rank-width);
-            box-shadow: 1px 0 0 var(--border-subtle);
-        }
-
-        table {
-            width: max-content;
-            min-width: 100%;
-        }
-
         .btn,
         .tool-action--csv {
             display: none;
@@ -3042,27 +2995,8 @@
         }
     }
 
-    /* A phone: season and team side by side, the search, then Filters and the watchlist with the
-       actions as icons on one line; the column tabs scroll sideways. */
-    @media (max-width: 640px) {
-        .tool-label {
-            display: none;
-        }
-
-        /* Compare keeps its word: the box alone reads as a checkbox. */
-        .tool-action--compare {
-            gap: 4px;
-        }
-
-        .tool-action--compare .tool-label {
-            display: inline;
-            font-size: 12px;
-        }
-
-        .tool-action {
-            padding: 0 6px;
-        }
-
+    /* Keep Insights reachable between phone and tablet widths, including split view. */
+    @media (max-width: 768px) {
         .view-bar {
             margin-right: -12px;
             padding-right: 12px;
@@ -3089,6 +3023,28 @@
             left: 100%;
             width: 12px;
             background: var(--bg);
+        }
+    }
+
+    /* A phone: season and team side by side, the search, then Filters and the watchlist with the
+       actions as icons on one line; the column tabs scroll sideways. */
+    @media (max-width: 640px) {
+        .tool-label {
+            display: none;
+        }
+
+        /* Compare keeps its word: the box alone reads as a checkbox. */
+        .tool-action--compare {
+            gap: 4px;
+        }
+
+        .tool-action--compare .tool-label {
+            display: inline;
+            font-size: 12px;
+        }
+
+        .tool-action {
+            padding: 0 6px;
         }
 
         .filters-ranges {

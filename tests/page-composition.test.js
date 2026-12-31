@@ -85,7 +85,8 @@ test("a phone's leaderboard shows the DPM beside the name, and the name stays wh
 	// On a touch screen the rank and name columns, and their header cells, stay pinned.
 	const touch = board.slice(board.indexOf('/* Touch/mobile scroll mode */'), board.indexOf('/* End touch/mobile scroll mode */'));
 	assert.doesNotMatch(touch, /\.leaderboard-cell--player \{\s*position: static;/);
-	assert.match(touch, /\.table-sizing-head :is\(\.group-row, \.header-row, \.column-filter-row\) th:nth-child\(2\) \{\s*left: var\(--frozen-rank-width\);/);
+	assert.doesNotMatch(touch, /\.sticky-header-shell\s*\{[^}]*display:\s*none/);
+	assert.match(board, /\.table-header-scroll :is\(\.group-row, \.header-row, \.column-filter-row\) th:nth-child\(2\) \{\s*position: sticky;\s*left: var\(--frozen-rank-width\);/);
 	// The scroll fade starts after the pinned columns instead of covering them.
 	assert.match(board, /--pinned-width: calc\(var\(--frozen-rank-width\) \+ var\(--frozen-player-width\)\);/);
 	assert.match(await read('src/app.css'), /\[data-overflow-left\]::before \{\s*left: var\(--pinned-width, 0px\);/);

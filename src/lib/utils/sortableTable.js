@@ -45,7 +45,8 @@ function normalizeValue(value, type = 'text') {
 }
 
 export function getSortGlyph(sortColumn, sortDirection, column) {
-    if (sortColumn !== column) return '↕';
+    // Request a text glyph. Safari otherwise shows a coloured emoji in every heading.
+    if (sortColumn !== column) return '↕\uFE0E';
     return sortDirection === 'asc' ? '↑' : '↓';
 }
 

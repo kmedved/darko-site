@@ -16,11 +16,6 @@
 		return `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
 	}
 
-	function shortName(name) {
-		const last = lastName(name);
-		return last.length > 13 ? `${last.slice(0, 12)}…` : last;
-	}
-
 	function render(animate) {
 		const width = containerEl?.clientWidth ?? 0;
 		if (!svgEl || width === 0) return;
@@ -87,8 +82,19 @@
 				`${names[d.id] ?? d.id}, ${teamAbbrFromId(d.teamId)}: DPM ${signed(d.dpm)} (offense ${signed(d.offense)}, defense ${signed(d.dpm - d.offense)})`
 		);
 		merged.select('.race-rank').text((d) => d.index + 1);
-		merged.select('.race-name').text((d) => (narrow ? shortName(names[d.id]) : (names[d.id] ?? d.id)));
 		merged.select('.race-team').text((d) => (narrow ? '' : teamAbbrFromId(d.teamId)));
+		// Leave a gap before the team (or the bar on a phone). A character count
+		// can't tell whether a surname fits in the current display font.
+		const nameSpace = labelWidth - 26 - (narrow ? 8 : 44);
+		const labels = merged.select('.race-name').text((d) => names[d.id] ?? d.id);
+		labels.filter(function () { return this.getComputedTextLength() > nameSpace; })
+			.text((d) => lastName(names[d.id] ?? d.id))
+			.each(function () {
+				if (this.getComputedTextLength() <= nameSpace) return;
+				let end = this.textContent.length;
+				while (end > 1 && this.getSubStringLength(0, end) > nameSpace - 14) end--;
+				this.textContent = this.textContent.slice(0, end) + '…';
+			});
 		step(merged).attr('transform', (d) => `translate(0,${d.index * rowHeight})`);
 		const barEnd = (d) => x(Math.min(Math.max(d.dpm, 0), SCALE_MAX));
 		step(merged.select('rect')).attr('width', (d) => Math.max(0, barEnd(d) - labelWidth));

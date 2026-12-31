@@ -4,8 +4,8 @@
 	import { exportCsvRows, propsCsvColumns } from '$lib/utils/csvPresets.js';
 	import { searchByName } from '$lib/utils/nameSearch.js';
 	import { getPositionCategory } from '$lib/utils/positionCategories.js';
-	import { scrollEdges } from '$lib/utils/scrollEdges.js';
-	import { getNextSortState, getSortAriaValue, getSortGlyph, getSortedRows } from '$lib/utils/sortableTable.js';
+	import ProjectionTable from '$lib/components/ProjectionTable.svelte';
+	import { getNextSortState, getSortedRows } from '$lib/utils/sortableTable.js';
 	import { teamLogoUrl } from '$lib/utils/teamLogos.js';
 	import { NBA_TEAMS } from '$lib/utils/teamAbbreviations.js';
 	import { formatAsOfDate } from '$lib/utils/timeMachine.js';
@@ -46,8 +46,12 @@
 	let sortColumn = $state('pts');
 	let sortDirection = $state('desc');
 	let page = $state(1);
-	// Pinned at the left on phones, the name column's width puts the scroll fade beside it.
-	let playerColumnWidth = $state(0);
+	const columns = [
+		{ key: 'player_name', label: 'Player', text: true },
+		{ key: 'team', label: 'Team', text: true },
+		{ key: 'date', label: 'Game', text: true },
+		...STAT_COLUMNS
+	];
 
 	onMount(() => {
 		browserToday = easternDate();
@@ -126,12 +130,6 @@
 		event.currentTarget.hidden = true;
 	}
 </script>
-
-{#snippet sortHeader(key, label, title = undefined)}
-	<button type="button" class="sort-button" {title} onclick={() => toggleSort(key)}>
-		{label}<span class="sort-indicator">{getSortGlyph(sortColumn, sortDirection, key)}</span>
-	</button>
-{/snippet}
 
 <svelte:head>
 	<title>Player Props — DARKO DPM</title>
@@ -228,71 +226,37 @@
 				</label>
 			</div>
 
-			<div class="table-scroll-host" style:--player-col-width="{playerColumnWidth}px" use:scrollEdges={'.table-wrapper'}>
-				<div class="table-wrapper" data-shiny-table>
-					<table>
-						<thead>
-							<tr class="header-row">
-								<th
-									scope="col"
-									class="player-col"
-									bind:clientWidth={playerColumnWidth}
-									aria-sort={getSortAriaValue(sortColumn, sortDirection, 'player_name')}
-								>
-									{@render sortHeader('player_name', 'Player')}
-								</th>
-								<th scope="col" aria-sort={getSortAriaValue(sortColumn, sortDirection, 'team')}>
-									{@render sortHeader('team', 'Team')}
-								</th>
-								<th scope="col" aria-sort={getSortAriaValue(sortColumn, sortDirection, 'date')}>
-									{@render sortHeader('date', 'Game')}
-								</th>
-								{#each STAT_COLUMNS as column (column.key)}
-									<th
-										scope="col"
-										class="align-right"
-										class:active={sortColumn === column.key}
-										aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
-									>
-										{@render sortHeader(column.key, column.label, column.title)}
-									</th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#each pageRows as row (row.nba_id)}
-								<tr>
-									<td class="player-col">
-										<span class="player-cell">
-											<a href="/player/{row.nba_id}">{row.player_name}</a>
-											{#if row.position}<span class="position-tag">{row.position}</span>{/if}
-										</span>
-									</td>
-									<td>
-										<span class="team-cell">
-											<span class="team-mark">
-												<img src={teamLogoUrl(TEAM_IDS.get(row.team))} alt="" loading="lazy" onerror={hideBrokenImage} />
-											</span>
-											{row.team}
-										</span>
-									</td>
-									<td class="game-cell">
-										{row.home ? 'vs' : '@'} {row.opponent}
-										<span class="game-time">{shortDay(row.date)} {tipTime(row.tip)}</span>
-									</td>
-									{#each STAT_COLUMNS as column (column.key)}
-										<td class="align-right" class:sorted={sortColumn === column.key}>{row[column.key].toFixed(1)}</td>
-									{/each}
-								</tr>
-							{:else}
-								<tr>
-									<td class="empty-row" colspan={STAT_COLUMNS.length + 3}>No players match these filters.</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</div>
+			<ProjectionTable {columns} {sortColumn} {sortDirection} onSort={toggleSort}>
+				{#each pageRows as row (row.nba_id)}
+					<tr>
+						<td class="player-col">
+							<span class="player-cell">
+								<a href="/player/{row.nba_id}">{row.player_name}</a>
+								{#if row.position}<span class="position-tag">{row.position}</span>{/if}
+							</span>
+						</td>
+						<td>
+							<span class="team-cell">
+								<span class="team-mark">
+									<img src={teamLogoUrl(TEAM_IDS.get(row.team))} alt="" loading="lazy" onerror={hideBrokenImage} />
+								</span>
+								{row.team}
+							</span>
+						</td>
+						<td class="game-cell">
+							{row.home ? 'vs' : '@'} {row.opponent}
+							<span class="game-time">{shortDay(row.date)} {tipTime(row.tip)}</span>
+						</td>
+						{#each STAT_COLUMNS as column (column.key)}
+							<td class="align-right" class:sorted={sortColumn === column.key}>{row[column.key].toFixed(1)}</td>
+						{/each}
+					</tr>
+				{:else}
+					<tr>
+						<td class="empty-row" colspan={STAT_COLUMNS.length + 3}>No players match these filters.</td>
+					</tr>
+				{/each}
+			</ProjectionTable>
 
 			{#if totalPages > 1}
 				<div class="table-footer">
@@ -411,66 +375,7 @@
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 	}
 
-	.table-wrapper {
-		width: 100%;
-		overflow: visible;
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		background: var(--bg-surface);
-	}
 
-	table {
-		border-collapse: separate;
-		border-spacing: 0;
-		width: 100%;
-		font-size: 13px;
-	}
-
-	th {
-		position: sticky;
-		top: var(--nav-sticky-offset);
-		z-index: 2;
-		height: 40px;
-		background: var(--bg);
-		border-bottom: 1px solid var(--border);
-		color: var(--text-secondary);
-		font-size: 11px;
-		font-weight: 850;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		padding: 0 8px;
-		white-space: nowrap;
-		text-align: left;
-	}
-
-	th.active,
-	th.active .sort-button {
-		color: var(--accent);
-	}
-
-	.sort-button {
-		appearance: none;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
-		letter-spacing: inherit;
-		text-transform: inherit;
-		padding: 0;
-		cursor: pointer;
-	}
-
-	.sort-button:hover {
-		color: var(--text);
-	}
-
-	.sort-indicator {
-		margin-left: 4px;
-		font-size: 11px;
-		opacity: 0.75;
-	}
-
-	th.align-right,
 	td.align-right {
 		text-align: right;
 	}
@@ -490,11 +395,11 @@
 		font-weight: var(--figure-weight-strong);
 	}
 
-	tbody tr:last-child td {
+	tr:last-child td {
 		border-bottom: none;
 	}
 
-	tbody tr:hover td {
+	tr:hover td {
 		background: var(--bg-hover);
 	}
 
@@ -572,37 +477,6 @@
 		display: inline-flex;
 		gap: 10px;
 	}
-
-	/* Touch/mobile scroll mode: the table scrolls sideways with the player's name in view. */
-	@media (max-width: 1024px) {
-		.table-wrapper {
-			overflow-x: auto;
-			-webkit-overflow-scrolling: touch;
-		}
-
-		table {
-			width: max-content;
-			min-width: 100%;
-		}
-
-		th {
-			position: static;
-			top: auto;
-		}
-
-		.table-scroll-host {
-			--pinned-width: var(--player-col-width, 0px);
-		}
-
-		th.player-col,
-		td.player-col {
-			position: sticky;
-			left: 0;
-			z-index: 1;
-			box-shadow: 1px 0 0 var(--border-subtle);
-		}
-	}
-	/* End touch/mobile scroll mode */
 
 	@media (max-width: 768px) {
 		.props-panel {

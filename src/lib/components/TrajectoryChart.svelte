@@ -202,7 +202,9 @@
 			bottom: baseMargin.bottom + (showBurnIn ? 15 : 0)
 		};
 		const w = width - margin.left - margin.right;
-		const h = HEIGHT - margin.top - margin.bottom;
+		const height = svgEl.clientHeight;
+		const h = height - margin.top - margin.bottom;
+		const yTicks = Math.min(layout.yTicks, Math.max(2, Math.floor(h / 26)));
 
 		const g = svg
 			.append('g')
@@ -241,7 +243,7 @@
 			.call(
 				d3
 					.axisLeft(y)
-					.ticks(8)
+					.ticks(yTicks)
 					.tickSize(-w)
 					.tickFormat(() => '')
 			)
@@ -379,7 +381,7 @@
 			.text('@kmedved | www.darko.app | @anpatt7');
 
 		// Y axis
-		const yAxis = d3.axisLeft(y).ticks(layout.yTicks);
+		const yAxis = d3.axisLeft(y).ticks(yTicks);
 		if (MONEY_METRICS.has(talentType)) {
 			yAxis.tickFormat((d) => formatDollarsMillions(d, 0));
 		} else if (PERCENT_METRICS.has(talentType)) {
@@ -422,7 +424,7 @@
 			.text(title);
 
 		if (showBurnIn) {
-			svg.append('text').attr('x', width / 2).attr('y', HEIGHT - 4)
+			svg.append('text').attr('x', width / 2).attr('y', height - 4)
 				.attr('text-anchor', 'middle').attr('font-size', '11px').style('fill', 'var(--text-muted)')
 				.text('1996–97 blends WOWY RAPM into DPM');
 		}
@@ -538,7 +540,7 @@
 		role="img"
 		aria-label={title}
 	>
-		<svg bind:this={svgEl} width="100%" height={HEIGHT}></svg>
+		<svg bind:this={svgEl} class="viewport-chart" width="100%" height={HEIGHT}></svg>
 
 		{#if tooltipData}
 			<div
