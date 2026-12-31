@@ -53,6 +53,7 @@
     let player = $derived(data.initialPlayer ? unpackCareerArcsPlayer(data.initialPlayer) : null);
     let rivals = $state([]);
     let league = $state(null);
+    let initialDraw = $state(null);
     let playerQuery = $state('');
     let leagueLoading = $state(true);
     let pending = $state.raw(null);
@@ -71,14 +72,19 @@
 
     onMount(() => {
         if (!data.available) return;
-        const vs = new URL(window.location.href).searchParams.get('vs') ?? '';
+        const params = new URL(window.location.href).searchParams;
+        const vs = params.get('vs') ?? '';
         const wanted = player ? vs.split(',').map(parseCareerArcsPlayerKey).filter(Boolean).slice(0, MAX_RIVALS) : [];
         // Let the charts and the table take their places before jumping to a linked player.
         const initial = selectedKey;
         const loadLeague = pinnedRelease() ? releaseCareerArcsLeague() : Promise.resolve(null);
-        loadLeague.then((file) => (league = file)).catch(() => {}).finally(async () => {
+        loadLeague.then((file) => {
+            const draw = Number(params.get('replay'));
+            if (Number.isInteger(draw) && draw >= 1 && draw <= file?.replays?.count) initialDraw = draw;
+            league = file;
+        }).catch(() => {}).finally(async () => {
             leagueLoading = false;
-            if (initial && initial === selectedKey && !window.location.hash) {
+            if (initial && initial === selectedKey && !window.location.hash && !initialDraw) {
                 await showPlayer('instant');
             }
         });
@@ -115,6 +121,7 @@
     function syncAddress() {
         const url = new URL(window.location.href);
         url.hash = '';
+        url.searchParams.delete('replay');
         if (player) url.searchParams.set('player', player.meta.player_key);
         else url.searchParams.delete('player');
         if (rivals.length) url.searchParams.set('vs', rivals.map((rival) => rival.meta.player_key).join(','));
@@ -208,7 +215,7 @@
         {/if}
 
         {#if league}
-            <CareerArcsOverview bind:this={overview} {league} {rows} {metadata} {selectedKey} onSelect={select} />
+            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} {metadata} {selectedKey} onSelect={select} />
         {:else if leagueLoading}
             <div class="arc-loading" role="status">Loading league projections…</div>
         {/if}
@@ -216,14 +223,6 @@
         <section class="arc-section" id="all-players" aria-labelledby="arc-directory-title">
             <CareerArcsDirectory {rows} {league} {metadata} {selectedKey} onSelect={select} />
         </section>
-
-        {#if matchups.length}
-            <section class="arc-section" aria-labelledby="arc-matchups-title">
-                <h2 id="arc-matchups-title">{rivals.length ? 'More matchups' : 'Who would you rather have?'}</h2>
-                <p class="arc-sub">Each line shows impact in that season. Pick a pair to compare their careers by age and total value from today.</p>
-                <CareerArcsMatchups {matchups} firstSeason={metadata.firstSeason} selectedKeys={shownKeys} onSelect={([key, vs]) => void select(key, vs)} />
-            </section>
-        {/if}
 
         <section id="player-explorer" class="arc-section" aria-labelledby="player-explorer-title">
             <div class="explorer-head">
@@ -262,6 +261,14 @@
                 {/if}
             </div>
         </section>
+
+        {#if matchups.length}
+            <section class="arc-section" aria-labelledby="arc-matchups-title">
+                <h2 id="arc-matchups-title">{rivals.length ? 'More matchups' : 'Who would you rather have?'}</h2>
+                <p class="arc-sub">Each line shows impact in that season. Pick a pair to compare their careers by age and total value from today.</p>
+                <CareerArcsMatchups {matchups} firstSeason={metadata.firstSeason} selectedKeys={shownKeys} onSelect={([key, vs]) => void select(key, vs)} />
+            </section>
+        {/if}
 
         <details class="arc-how arc-panel">
             <summary>How this works</summary>

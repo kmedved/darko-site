@@ -146,6 +146,40 @@ export function tierAt(career, h) {
     return code === undefined || code === '-' ? OUT_TIER : Number(code);
 }
 
+/**
+ * Three moments from this draw: the longest MVP-level streak, the least likely player
+ * to reach an All-Star or higher tier, and the highest level on returning after a gap.
+ * tier_odds counts careers reaching that tier or better at any point, not that season.
+ */
+export function replayMoments(rows, paths) {
+    let streak, surprise, comeback;
+    for (const row of rows) {
+        const path = paths[row.player_key];
+        let run = 0;
+        let previous = -1;
+        for (let season = 0; season < path.length; season++) {
+            const tier = tierAt(path, season + 1);
+            run = tier === 0 ? run + 1 : 0;
+            if (tier === OUT_TIER) continue;
+            if (run > (streak?.length ?? 1)) {
+                streak = { kind: 'streak', row, tier, season: season - run + 1, length: run };
+            }
+            const chance = row.tier_odds?.[tier];
+            if (tier <= 2 && chance != null && chance < (surprise?.chance ?? 1)) {
+                surprise = { kind: 'surprise', row, tier, season, chance };
+            }
+            const missed = season - previous - 1;
+            if (previous >= 0 && missed > 0 && tier < (comeback?.tier ?? OUT_TIER)) {
+                comeback = { kind: 'return', row, tier, season, missed };
+            }
+            previous = season;
+        }
+    }
+    return [streak, surprise, comeback].filter(Boolean)
+        .filter((moment, index, all) => all.findIndex((m) => m.row === moment.row && m.season === moment.season) === index)
+        .sort((a, b) => a.season - b.season);
+}
+
 /** Each tier's share of the simulated careers, `h` seasons after this one. */
 export function tierOdds(careers, h) {
     const odds = Array(CAREER_TIERS.length).fill(0);

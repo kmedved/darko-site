@@ -1,10 +1,11 @@
 <script>
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import CareerArcsLeague from './CareerArcsLeague.svelte';
 	import CareerArcsTorch from './CareerArcsTorch.svelte';
 	import CareerArcsReplay from './CareerArcsReplay.svelte';
 
-	let { league, rows, metadata, selectedKey, onSelect } = $props();
+	let { league, rows, metadata, selectedKey, onSelect, initialDraw } = $props();
 
 	const views = $derived([
 		...(Object.values(league.players).some((entry) => entry.past.length)
@@ -12,16 +13,36 @@
 		{ key: 'league', title: 'Fast-forward the league', short: 'Fast-forward' },
 		...(league.replays ? [{ key: 'replay', title: 'Replay a simulation', short: 'Replay' }] : [])
 	]);
-	let chosen = $state(null);
+	let chosen = $derived(initialDraw ? 'replay' : null);
 	const view = $derived(chosen ?? views[0].key);
 	let expanded = $state(false);
-	let simulation = $state(1);
-	let following = $derived(rows.slice(0, 4).map((row) => row.player_key));
+	let simulation = $derived(initialDraw ?? 1);
+	let replayRequest = $state(0);
+	const linkedKey = untrack(() => initialDraw ? selectedKey : null);
+	let following = $derived.by(() => {
+		const leaders = rows.slice(0, 4).map((row) => row.player_key);
+		return linkedKey ? [linkedKey, ...leaders.filter((key) => key !== linkedKey)] : leaders;
+	});
 	let season = $state(0);
 	let panel = $state(null);
 
+	// A numbered replay can be opened directly. Playing and scrubbing don't change the URL.
+	$effect(() => {
+		replayRequest;
+		const draw = view === 'replay' ? String(simulation) : null;
+		const url = new URL(window.location.href);
+		if (url.searchParams.get('replay') === draw) return;
+		if (draw) {
+			url.hash = '';
+			url.searchParams.set('replay', draw);
+		} else url.searchParams.delete('replay');
+		replaceState(url, {});
+	});
+
 	// A line in the rating chart and a path through the Sankey share the same draw number.
 	export async function replay(key, draw, horizon = 1) {
+		// Stop any previous playback and clear its selected tier or highlight.
+		replayRequest++;
 		chosen = 'replay';
 		simulation = draw;
 		season = horizon - 1;
@@ -63,7 +84,9 @@
 		</div>
 		<CareerArcsLeague {league} {rows} {selectedKey} {onSelect} />
 	{:else}
-		<CareerArcsReplay {league} {rows} {metadata} {onSelect} bind:simulation bind:season bind:following />
+		{#key replayRequest}
+			<CareerArcsReplay {league} {rows} {metadata} {onSelect} bind:simulation bind:season bind:following />
+		{/key}
 	{/if}
 </section>
 
