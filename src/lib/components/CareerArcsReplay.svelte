@@ -86,7 +86,6 @@
 		{#if linked}
 			<div class="linked">
 				<strong>{linked.player_name}</strong>
-				{#if linked.best_draw === simulation && linked.best_h === tick + 1}<span class="best">Best sim</span>{/if}
 				<span>{!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}</span>
 				{#if point?.[3] != null}<span>{formatMillions(point[3])} this season</span>{/if}
 				{#if careerValue != null}<span>{formatMillions(careerValue)} career value</span>{/if}
@@ -135,7 +134,6 @@
 	.count, .linked { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 	.linked { display: flex; gap: 5px 14px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
 	.linked strong { color: var(--text); font-size: 15px; }
-	.best { color: var(--accent); font-weight: 650; }
 	.linked a { margin-left: auto; font-weight: 600; }
 	.caption { font-size: 12px; color: var(--text-muted); line-height: 1.45; margin: 12px 0 0; }
 	.loading { min-height: 350px; }

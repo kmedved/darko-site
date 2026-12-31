@@ -16,7 +16,7 @@
     import { MAX_CHART_PLAYERS } from '$lib/utils/careerChartSpec.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
     import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
-    import { formatAsOfDate, seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
+    import { formatAsOfDate } from '$lib/utils/timeMachine.js';
 
     let { data } = $props();
 
@@ -29,7 +29,6 @@
             team_abbr: teamAbbr(row.team_name),
             rating_now: row.o_now == null || row.d_now == null ? null : row.o_now + row.d_now,
             best_age: bestAheadAge(row),
-            best_season: row.best_h == null ? null : seasonLabelFromEndYear(metadata.firstSeason + row.best_h - 1),
             mvp_odds: row.tier_odds?.[0] ?? null,
             all_star: row.tier_odds?.[2] ?? null
         })).sort((a, b) => (b.future_fair_salary ?? b.future_value) - (a.future_fair_salary ?? a.future_value))
@@ -60,7 +59,6 @@
     let leagueSelection = $derived(data.requestedPlayerKey);
     let league = $state(null);
     let initialDraw = $state(null);
-    let initialBest = $state(null);
     let playerQuery = $state('');
     let leagueLoading = $state(true);
     let pending = $state.raw(null);
@@ -89,11 +87,6 @@
         loadLeague.then((file) => {
             const draw = Number(params.get('replay'));
             if (Number.isInteger(draw) && draw >= 1 && draw <= file?.replays?.count) initialDraw = draw;
-            const best = rows.find((row) => row.player_key === params.get('best'));
-            if (best?.best_draw && best.best_draw <= file?.replays?.count && (!initialDraw || initialDraw === best.best_draw)) {
-                initialDraw = best.best_draw;
-                initialBest = best;
-            }
             league = file;
         }).catch(() => {}).finally(async () => {
             leagueLoading = false;
@@ -108,8 +101,8 @@
         if (initial && wanted.length) void choose([initial, ...wanted], { linked: true });
     });
 
-    function replay(key, draw, horizon, best = false) {
-        overview.replay(key, draw, horizon, best);
+    function replay(key, draw, horizon) {
+        overview.replay(key, draw, horizon);
     }
 
     async function showPlayer(behavior = 'smooth') {
@@ -223,13 +216,13 @@
         {/if}
 
         <section class="arc-section" id="all-players" aria-labelledby="arc-directory-title">
-            <CareerArcsDirectory {rows} {league} {metadata} selectedKey={leagueSelection} onSelect={select} onBest={(row) => replay(row.player_key, row.best_draw, row.best_h, true)} />
+            <CareerArcsDirectory {rows} {league} {metadata} selectedKey={leagueSelection} onSelect={select} />
         </section>
 
         {#if league || leagueLoading}
             <div class="arc-section" id="league-charts" bind:this={charts}>
                 {#if league}
-                    <CareerArcsOverview bind:this={overview} {initialDraw} {initialBest} {league} {rows} selectedKey={leagueSelection} onSelect={select} />
+                    <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} selectedKey={leagueSelection} onSelect={select} />
                 {:else}
                     <div class="arc-loading" role="status">Loading league projections…</div>
                 {/if}
@@ -308,9 +301,6 @@
                 <li>Late in the chart, only his better careers are still going, so the line can level off or rise even as he ages. It fades to show how few are left.</li>
                 {#if ranks.length}<li>The levels describe how he plays, not awards or contracts. An MVP candidate, a max player and an All-Star are as valuable per game as today’s top {ranks[0]}, {ranks[1]} and {ranks[2]} players. Starters and rotation players are in the top {ranks[3]} and {ranks[4]} for value or for minutes per game.</li>{/if}
                 <li>For each simulated career with a rated season, we find the highest remaining season rating and the age when he reaches it. Peak rating and peak age are the medians of those two sets of numbers.</li>
-                {#if rows[0]?.best_rating != null}
-                    <li>Best sim is the highest single-season rating in any of the {metadata.draws.toLocaleString('en-US')} simulations. It’s an extreme outcome that can change with the number of simulations. Select the rating to replay that season.</li>
-                {/if}
                 <li>MVP odds are the share of all simulations in which he reaches MVP candidate level at least once. We don’t simulate award voting.</li>
                 <li>“Today’s No. 25” is the rating of the 25th-best player in the league right now, by this measure.</li>
                 {#if metadata.fairSalary}

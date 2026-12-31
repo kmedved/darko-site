@@ -292,18 +292,19 @@ test('featured matchups pair players whose lead changes hands, each in one pair 
 
 test('filterCareerArcsRows searches draftees by name or key', () => {
     const rows = [
-        { player_key: '1641705', nba_id: 1641705, player_name: 'Victor Wembanyama', team_abbr: 'SAS', draft_year: 2023, draft_slot: 1, future_fair_salary: 522956654, best_rating: 17.5241 },
+        { player_key: '1641705', nba_id: 1641705, player_name: 'Victor Wembanyama', team_abbr: 'SAS', draft_year: 2023, draft_slot: 1, future_fair_salary: 522956654, peak_rating: 11.3241 },
         { player_key: '-2026060', nba_id: null, player_name: 'Malique Lewis', draft_slot: 60 }
     ];
     assert.equal(filterCareerArcsRows(rows, '').length, 2);
     assert.deepEqual(filterCareerArcsRows(rows, '-2026060').map((r) => r.player_name), ['Malique Lewis']);
     assert.deepEqual(filterCareerArcsRows(rows, 'malique').map((r) => r.player_key), ['-2026060']);
-    const filters = { team: 'SAS', draft: '2023', pick: '1-5', ranges: { future_fair_salary: { min: 523 }, best_rating: { max: 17.5 } } };
+    const filters = { team: 'SAS', draft: '2023', pick: '1-5', ranges: { future_fair_salary: { min: 523 }, peak_rating: { max: 11.3 } } };
     assert.deepEqual(filterProjectionTable(rows, filters), [rows[0]]);
     assert.deepEqual(filterProjectionTable(rows, { ...filters, pick: '2' }), []);
     assert.deepEqual(filterProjectionTable(rows, { team: 'none', draft: '', pick: '60', ranges: {} }), [rows[1]]);
     assert.equal(formatArcSigned(5054.6, 0), '+5,055');
     assert.ok(CAREER_ARCS_CSV_COLUMNS.some((c) => c.accessor === 's15'));
+    assert.ok(!CAREER_ARCS_CSV_COLUMNS.some((c) => ['best_rating', 'best_draw', 'best_season'].includes(c.accessor)));
 });
 
 test('loadCareerArcsRelease validates manifest, checksums, unlinked keys, and omits cleanly when absent', async () => {

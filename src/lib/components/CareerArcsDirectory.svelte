@@ -18,7 +18,7 @@
 	import { getNextSortState, getSortAriaValue, getSortedRows, getSortGlyph } from '$lib/utils/sortableTable.js';
 
 	/** Every projected player in one table. Clicking a row opens his career below. */
-	let { rows, league = null, metadata = null, selectedKey = null, onSelect = () => {}, onBest } = $props();
+	let { rows, league = null, metadata = null, selectedKey = null, onSelect = () => {} } = $props();
 
 	const PAGE_SIZE = 25;
 
@@ -26,11 +26,6 @@
 	const valueKey = $derived(dollars ? 'future_fair_salary' : 'future_value');
 	const hasPeaks = $derived(rows.some((row) => row.peak_h != null));
 	const hasPeakRating = $derived(rows.some((row) => row.peak_rating != null));
-	const hasBest = $derived(rows.some((row) => row.best_rating != null));
-	const bestColumn = $derived(hasBest ? [{
-		key: 'best_rating', label: 'Best sim', first: 'desc', format: formatArcSigned,
-		title: `Highest season rating across all ${metadata.draws.toLocaleString('en-US')} simulations. Choose a rating to replay that season.`
-	}] : []);
 	let width = $state(0);
 	// Keep the default sort next to the pinned name when the table scrolls sideways.
 	const narrow = $derived(width > 0 && width < 1120);
@@ -39,7 +34,7 @@
 	const arcAfter = $derived(narrow ? (hasPeaks ? 'mvp_odds' : 'y1_total') : 'age_at_first_season');
 	const columns = $derived([
 		{ key: 'player_name', label: 'Player', first: 'asc' },
-		...(narrow ? [valueColumn, ...bestColumn] : []),
+		...(narrow ? [valueColumn] : []),
 		{ key: 'age_at_first_season', label: 'Age', title: 'Age in the first projected season', first: 'asc', format: Math.floor },
 		{ key: 'rating_now', label: 'Now', title: 'Current NPI-RAPM per 100 possessions', first: 'desc', format: formatArcSigned },
 		{ key: 'y1_total', label: 'Next season', title: 'Projected NPI-RAPM next season', first: 'desc', format: formatArcSigned },
@@ -47,7 +42,6 @@
 			{ key: 'peak_rating', label: 'Peak rating', title: 'Median of the best remaining ratings in simulated careers with a rated season', first: 'desc', format: formatArcSigned }
 		] : []),
 		...(hasPeaks ? [{ key: 'best_age', label: 'Peak age', title: 'Typical age in his highest-rated remaining season', first: 'asc', format: Math.floor }] : []),
-		...(!narrow ? bestColumn : []),
 		...(hasPeaks ? [{ key: 'mvp_odds', label: 'MVP-level odds', title: 'Chance of at least one future season at MVP candidate level, independent of award voting', first: 'desc', format: formatArcOdds }] : []),
 		...(!narrow ? [valueColumn] : [])
 	]);
@@ -106,13 +100,6 @@
 		page = 1;
 	}
 
-	function showBest(event, row) {
-		event.stopPropagation();
-		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		event.preventDefault();
-		onBest(row);
-	}
-
 	function sortBy(column) {
 		({ sortColumn, sortDirection } = getNextSortState({ sortColumn, sortDirection, column: column.key, defaultDirection: column.first }));
 		page = 1;
@@ -146,7 +133,6 @@
 		<h2 id="arc-directory-title" aria-live="polite">{filtered ? `${sorted.length} of ${rows.length} players` : `All ${rows.length} players`}</h2>
 		<div class="basis">
 			{#if dollars}<span>Career value is total projected <a href="/about/fair-salary">fair salary</a> in 2026–27 dollars.</span>{/if}
-			{#if hasBest}<span>Best sim is the highest rating across {metadata.draws.toLocaleString('en-US')} simulations.</span>{/if}
 		</div>
 		{#if filtered}<button type="button" class="clear" onclick={clearFilters}>Clear filters</button>{/if}
 		<button type="button" class="btn btn-sm export" disabled={!sorted.length} onclick={exportCsv}>Download CSV</button>
@@ -241,14 +227,6 @@
 						{#each columns.slice(1) as column (column.key)}
 							{#if column.key === valueKey}
 								<td class="align-right tint-cell headline" style={divergingTint(row[valueKey], valueLimit)}>{dollars ? formatMillions(row.future_fair_salary) : formatArcSigned(row.future_value, 0)}</td>
-							{:else if column.key === 'best_rating' && row.best_draw && league?.replays}
-								{@const description = `Replay ${row.player_name} at ${formatArcSigned(row.best_rating)} in ${row.best_season}, simulation ${row.best_draw}`}
-								<td class="align-right">
-									<a class="best-link" href="?replay={row.best_draw}&best={row.player_key}" aria-label={description} title={description} onclick={(event) => showBest(event, row)}>
-										<svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><path d="M1 1Q1 0 2 .5L10 5.5Q11 6 10 6.5L2 11.5Q1 12 1 11Z" fill="currentColor"/></svg>
-										{formatArcSigned(row.best_rating)}
-									</a>
-								</td>
 							{:else}
 								<td class="align-right">{row[column.key] == null ? '—' : column.format(row[column.key])}</td>
 							{/if}
@@ -431,18 +409,6 @@
 	.player-cell:hover { color: var(--accent); }
 	.identity { display: grid; gap: 2px; line-height: 1.2; }
 	.identity small { color: var(--text-muted); font-size: 11px; font-weight: 500; }
-	.best-link {
-		display: inline-flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 6px;
-		min-height: 40px;
-		min-width: 58px;
-		color: var(--accent);
-		font-weight: var(--figure-weight-strong);
-	}
-	.best-link:hover { text-decoration: underline; }
-	.best-link svg { opacity: 0.8; }
 
 	.empty-row {
 		padding: 24px;
@@ -505,6 +471,5 @@
 	@media (max-width: 500px) {
 		.player-cell img { display: none; }
 		.identity { max-width: 112px; }
-		.best-link { gap: 4px; }
 	}
 </style>
