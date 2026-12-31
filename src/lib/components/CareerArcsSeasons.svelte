@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, outcomeValue, tierAt, unbroken } from '$lib/utils/careerArcs.js';
+	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, likelyTier, outcomeValue, tierAt, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -162,6 +162,16 @@
 	const label = (node) => (stops[node.stop] === 0 ? 'Now' : isAt(node, through) ? formatArcOdds(node.all / all.total) : percent(node.count));
 	const isAt = (node, spot) => spot !== null && node.stop === spot.stop && node.tier === spot.tier;
 
+	// The best level he'll probably hold next season, and the last season he probably still does.
+	const summary = $derived.by(() => {
+		const tier = likelyTier(tierOdds(careers, 1));
+		if (tier === OUT_TIER) return `More likely than not, he isn’t in the league in ${seasonLabelFromEndYear(firstSeason)}.`;
+		const holds = (h) => tierOdds(careers, h).slice(0, tier + 1).reduce((sum, share) => sum + share, 0) >= 0.5;
+		let h = 1;
+		while (holds(h + 1)) h += 1;
+		const level = `${tier === OUT_TIER - 1 ? 'in the league' : CAREER_TIERS[tier].is}${tier === 0 || tier === OUT_TIER - 1 ? '' : ' or better'}`;
+		return `More likely than not, he’s ${level} ${h === 1 ? 'in' : 'through'} ${seasonLabelFromEndYear(firstSeason + h - 1)}.`;
+	});
 	const story = $derived.by(() => {
 		if (!traced) return null;
 		const { stop, tier } = through;
@@ -292,7 +302,7 @@
 <div class="flow">
 	<div class="flow-lead">
 		<p aria-live="polite">
-			{unbroken(story ?? `Follow ${careers.length.toLocaleString('en-US')} possible careers.`)}
+			{unbroken(story ?? summary)}
 			{#if salary != null}
 				<span>Average career value <strong>{formatMillions(salary)}</strong>{#if through}{' · '}{formatMillions(meta.future_fair_salary)} overall{/if}</span>
 			{/if}

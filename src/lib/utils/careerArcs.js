@@ -265,6 +265,25 @@ export function lastSeasonOdds(careers, firstSeason) {
 }
 
 /**
+ * The shortest run of seasons that holds at least half of his careers' endings: `from` and `to` index
+ * the bars above. No one season stands out from its neighbors, so this is what the bars can answer.
+ */
+export function likelyEnding(bars) {
+    let best = null;
+    for (let from = 0; from < bars.length; from += 1) {
+        let odds = 0;
+        for (let to = from; to < bars.length; to += 1) {
+            odds += bars[to].odds;
+            if (odds < 0.5) continue;
+            const longer = best ? to - from - (best.to - best.from) : -1;
+            if (longer < 0 || (longer === 0 && odds > best.odds)) best = { from, to, odds };
+            break;
+        }
+    }
+    return best;
+}
+
+/**
  * His typical age in the best season he has left, whether or not it beats his best so far; that chance
  * is `p_best_ahead`. It comes from each simulated career's own best season (`peak_h`, 1 for next season,
  * published with the careers): the projected line can't show it, because the weaker careers end first
