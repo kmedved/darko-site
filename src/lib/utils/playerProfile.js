@@ -78,15 +78,25 @@ export function dpmRank(nbaId, activePlayers) {
  * the offseason's placeholder rows publish WARP at about a tenth of the season's (Jokic 1.7 on
  * 2026-07-26 against 15.8 at the season's end), so WARP waits for the season.
  */
-export function contractTiles(info, { inSeason = true } = {}) {
+export function contractTiles(info, { inSeason = true, careerArc = null } = {}) {
 	if (!info) return [];
 	const fair = toNumber(info.sal_market_fixed);
 	const salary = toNumber(info.actual_salary);
 	const surplus = toNumber(info.surplus_value);
 	const estimated = isEstimatedSalary(info);
 	const warp = inSeason ? toNumber(info.warp) : null;
-	const seasonsLeft = firstNumber(info.projected_years_remaining, info.projected_years_remaining_cal);
-	const retiresAt = firstNumber(info.x_retirement_age, info.x_retirement_age_cal);
+	const arcSeasons = toNumber(careerArc?.remaining_qual_seasons);
+	const arcAge =
+		arcSeasons !== null
+			? firstNumber(
+					toNumber(info.age) !== null ? toNumber(info.age) + arcSeasons : null,
+					toNumber(careerArc?.age_at_first_season) !== null
+						? toNumber(careerArc.age_at_first_season) - 1 + arcSeasons
+						: null
+				)
+			: null;
+	const seasonsLeft = arcSeasons !== null ? arcSeasons : firstNumber(info.projected_years_remaining, info.projected_years_remaining_cal);
+	const retiresAt = arcSeasons !== null ? arcAge : firstNumber(info.x_retirement_age, info.x_retirement_age_cal);
 	return [
 		fair === null ? null : { key: 'fair', label: 'Fair value', value: formatMillions(fair), note: "DARKO's market estimate" },
 		salary === null
@@ -107,8 +117,22 @@ export function contractTiles(info, { inSeason = true } = {}) {
 					tone: surplus >= 0 ? 'up' : 'down'
 				},
 		warp === null ? null : { key: 'warp', label: 'WARP', value: warp.toFixed(1), note: 'Wins above replacement' },
-		seasonsLeft === null ? null : { key: 'seasons', label: 'Seasons left', value: seasonsLeft.toFixed(1), note: 'Projected, within 15' },
-		retiresAt === null ? null : { key: 'retires', label: 'Age by then', value: retiresAt.toFixed(1), note: 'A minimum if young' }
+		seasonsLeft === null
+			? null
+			: {
+					key: 'seasons',
+					label: 'Seasons left',
+					value: seasonsLeft.toFixed(1),
+					note: arcSeasons !== null ? 'Career Arcs (30-yr sim)' : 'Projected, within 15'
+				},
+		retiresAt === null
+			? null
+			: {
+					key: 'retires',
+					label: 'Age by then',
+					value: retiresAt.toFixed(1),
+					note: arcSeasons !== null ? 'From Career Arcs' : 'A minimum if young'
+				}
 	].filter(Boolean);
 }
 

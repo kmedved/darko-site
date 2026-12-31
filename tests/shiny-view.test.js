@@ -81,11 +81,11 @@ test('app shell stamps the saved or query-selected view before hydration', async
 });
 
 test('Shiny longevity charts restore archived chart language without forking components', async () => {
-    const [chart, rosterChart, shinyCss, page, appCss] = await Promise.all([
+    const [chart, rosterChart, shinyCss, explorer, appCss] = await Promise.all([
         read('src/lib/components/LongevityCareerLengthChart.svelte'),
         read('src/lib/components/LongevityRosterChart.svelte'),
         read('src/shiny-view.css'),
-        read('src/routes/longevity/+page.svelte'),
+        read('src/lib/components/CareerArcsExplorer.svelte'),
         read('src/app.css')
     ]);
 
@@ -101,8 +101,8 @@ test('Shiny longevity charts restore archived chart language without forking com
     assert.match(rosterChart, /--shiny-longevity-points/);
     assert.match(rosterChart, /buildLoessConfidenceBand/);
     assert.match(rosterChart, /shinySinglePlayer\.pointOpacity/);
-    // Longevity's summary uses the shared tiles, whose labels wrap instead of truncating.
-    assert.match(page, /<StatTile label=\{card\.label\}/);
+    // Career Arcs (replacing Longevity) uses the shared tiles, whose labels wrap instead of truncating.
+    assert.match(explorer, /<StatTile/);
     const tileLabel = appCss.match(/\.stat-tile-label \{[\s\S]*?\n\}/)?.[0] ?? '';
     assert.ok(tileLabel, 'app.css should style the shared tile label');
     assert.doesNotMatch(tileLabel, /text-overflow:\s*ellipsis|white-space:\s*nowrap/);
@@ -217,10 +217,9 @@ test('Shiny leaderboard filters and trajectories reuse the existing page DOM', a
     assert.match(chart, /getChartTheme\(displayMode\.view, \{ isMobile \}\)/);
 });
 
-test('Shiny lineup and longevity tables use stable source-level quantile heat scales', async () => {
-    const [lineups, longevity, standings, shinyCss] = await Promise.all([
+test('Shiny lineup and standings tables use stable source-level quantile heat scales', async () => {
+    const [lineups, standings, shinyCss] = await Promise.all([
         read('src/routes/lineups/+page.svelte'),
-        read('src/routes/longevity/+page.svelte'),
         read('src/routes/standings/+page.svelte'),
         read('src/shiny-view.css')
     ]);
@@ -230,14 +229,10 @@ test('Shiny lineup and longevity tables use stable source-level quantile heat sc
     // Cells get their Shiny heat through cellStyle, which also adds the modern Net +/- tint.
     assert.match(lineups, /style=\{cellStyle\(column, lineup\[column\.key\]\)\}/);
     assert.match(lineups, /getMetricHeatVariables\(column\.key, value, lineupHeatScales\)/);
-	assert.match(longevity, /buildPresetHeatScales\(rows, 'longevity'\)/);
-	assert.doesNotMatch(longevity, /buildPresetHeatScales\((?:filteredRows|sortedRows|pageRows),/);
-    assert.match(longevity, /getMetricHeatVariables\(column\.key, row\[column\.key\], longevityHeatScales\)/);
 	assert.match(standings, /buildMetricHeatScales\(standings, standingsHeatAccessors, \{ quantileStep: 0\.1 \}\)/);
 	assert.match(standings, /style=\{cellStyle\(column, team\?\.\[column\.key\]\)\}/);
 	assert.match(standings, /getMetricHeatVariables\(column\.key, value, standingsHeatScales\)/);
     assert.match(shinyCss, /\.lineups-page td:is\(\.pos, \.neg\)[\s\S]*background:\s*var\(--shiny-cell-bg/);
-    assert.match(shinyCss, /\.longevity-page td\[class\*='probability-'\][\s\S]*color:\s*var\(--shiny-cell-color/);
 });
 
 test('Shiny lineups collapse player slots into the archived lineup-table composition', async () => {
@@ -275,7 +270,7 @@ test('all route families opt into the generalized Shiny surface contract', async
 		'src/routes/wowy/+page.svelte',
 		'src/routes/standings/+page.svelte',
 		'src/routes/lineups/+page.svelte',
-		'src/routes/longevity/+page.svelte',
+		'src/routes/career-arcs/+page.svelte',
 		'src/routes/trajectories/+page.svelte',
 		'src/routes/scatterplot/+page.svelte',
 		'src/routes/compare/+page.svelte',

@@ -47,7 +47,13 @@ async function releaseMoved() {
     try {
         const response = await fetch('/release.json', { cache: 'no-store' });
         const current = response.ok ? await response.json() : null;
-        if (current?.releaseId && current.releaseId !== pinnedRelease()?.releaseId) recoverFromStaleChunk();
+        const active = pinnedRelease();
+        if (
+            (current?.releaseId && current.releaseId !== active?.releaseId) ||
+            (current?.client && current.client !== active?.client)
+        ) {
+            recoverFromStaleChunk();
+        }
     } catch {
         // Offline or no pointer: nothing to recover to.
     }
@@ -118,4 +124,19 @@ export function releaseSearch() {
         const raw = await fetchReleaseJson((await manifest()).search);
         return createReleaseSearch(unpackRows(raw.players), unpackRows(raw.snapshots), unpackRows(raw.wowyPlayers));
     }));
+}
+
+/**
+ * One player's Career Arcs forecast payload from the release's CDN files (`/data/career-arcs/h/...`),
+ * or null when the release doesn't carry the Career Arcs slice or lacks this key.
+ */
+export function releaseCareerArcsPlayer(playerKey) {
+    const key = String(playerKey ?? '').trim();
+    if (!/^-?[1-9]\d*$/.test(key)) return Promise.resolve(null);
+    return recovering(remember(files, `ca:${key}`, async () => {
+        const ca = (await manifest()).careerArcs;
+        const hash = ca?.players?.[key];
+        if (!hash) return null;
+        return fetchReleaseJson(`career-arcs/h/${key}.${hash}.json`);
+    }, MAX_FILES));
 }

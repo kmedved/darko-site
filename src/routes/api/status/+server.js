@@ -41,6 +41,13 @@ export async function GET({ setHeaders }) {
         data_source: release ? 'static' : 'supabase',
         release_id: release?.releaseId ?? null,
         ...(release?.wowy ? { wowy_release_id: release.wowy.releaseId, wowy_through: release.wowy.cutoffGameDate } : {}),
+        ...(release?.careerArcs
+            ? {
+                  career_arcs_release_id: release.careerArcs.releaseId,
+                  career_arcs_model_version: release.careerArcs.modelVersion,
+                  career_arcs_issue_date: release.careerArcs.issueDate
+              }
+            : {}),
         ...(probe ? { static_read: probe.ok ? 'ok' : 'failed', static_read_ms: probe.ms } : {}),
         // Publicly, only why, as a fixed word (fetchFile.js READ_FAILURES: redirect, non_json, ...),
         // and the HTTP status; never the message, the file or where a redirect pointed.

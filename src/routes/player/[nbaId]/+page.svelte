@@ -17,6 +17,7 @@
 	import TalentTrendChart from '$lib/components/TalentTrendChart.svelte';
 	import WatchStar from '$lib/components/WatchStar.svelte';
 	import { formatSigned, lastPlayedDate } from '$lib/utils/seismograph.js';
+	import { careerArcsLongevityProfile } from '$lib/utils/careerArcs.js';
 	import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
 	import { unpackRows } from '$lib/utils/columnar.js';
 	import { pinnedRelease, releaseCareer } from '$lib/release/client.js';
@@ -179,7 +180,9 @@
 	// Contract & longevity: today's figures, so current players only and not in the Time Machine.
 	// Between seasons (no season in progress) the placeholder row's WARP is left out.
 	const contract = $derived(
-		isCurrentPlayer && !asOfDate ? contractTiles(playerInfo, { inSeason: inProgressSeason !== null }) : []
+		isCurrentPlayer && !asOfDate
+			? contractTiles(playerInfo, { inSeason: inProgressSeason !== null, careerArc: data.careerArc ?? null })
+			: []
 	);
 	// How the latest season ranks for its age, and the closest comp, over Comps & futures.
 	const compsLine = $derived(asOfDate ? null : compsSummary(seasonsTable, comps));
@@ -228,6 +231,8 @@
 
 	const longevityPlayer = $derived.by(() => {
 		if (!playerInfo) return null;
+		const fromArc = careerArcsLongevityProfile(data.careerArc, data.careerArcMeta);
+		if (fromArc) return { ...fromArc, player_name: playerInfo.player_name };
 		return {
 			player_name: playerInfo.player_name,
 			p1: normalizeProbability(playerInfo.s1),
@@ -729,6 +734,15 @@
 							{#if showLongevity}
 								<div class="contract-chart">
 									<LongevityCareerLengthChart player={longevityPlayer} />
+									{#if data.careerArc}
+										<p class="career-arc-link-row">
+											<span>
+												Forward Career Arcs ({data.careerArcMeta?.modelVersion ?? 'Beta'}):
+												<strong>{data.careerArc.remaining_qual_seasons?.toFixed(1) ?? '—'}</strong> expected qualifying seasons.
+											</span>
+											<a href="/career-arcs?player={nbaId}">Explore full Career Arcs &rarr;</a>
+										</p>
+									{/if}
 								</div>
 							{/if}
 						</div>
@@ -1292,6 +1306,27 @@
 
 	.contract-chart {
 		min-width: 0;
+	}
+
+	.career-arc-link-row {
+		margin: 8px 0 0;
+		font-size: 12.5px;
+		color: var(--text-secondary);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.career-arc-link-row a {
+		color: var(--accent);
+		font-weight: 500;
+		text-decoration: none;
+	}
+
+	.career-arc-link-row a:hover {
+		text-decoration: underline;
 	}
 
 	.history-pending {

@@ -26,6 +26,9 @@ const SAFE_MANIFEST_KEY = /^releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
 const SAFE_WOWY_FILE = /^wowy\/(?:[a-z0-9-]+|h\/-?\d+)\.([0-9a-f]{8})\.json$/;
 const SAFE_WOWY_MANIFEST_KEY = /^wowy\/releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
 const WOWY_PLAYER_FILE = /^wowy\/h\/(-?\d+)\.[0-9a-f]{8}\.json$/;
+const SAFE_CAREER_ARCS_FILE = /^career-arcs\/(?:[a-z0-9-]+|h\/-?[1-9]\d*)\.([0-9a-f]{8})\.json$/;
+const SAFE_CAREER_ARCS_MANIFEST_KEY = /^career-arcs\/releases\/[A-Za-z0-9_.-]+\/manifest\.json$/;
+const CAREER_ARCS_PLAYER_FILE = /^career-arcs\/h\/(-?[1-9]\d*)\.[0-9a-f]{8}\.json$/;
 const REQUIRED_SHARED = ['active-players', 'search-index', 'daily', 'standings', 'teams', 'lineups', 'timeline', 'longevity'];
 const PANEL_FIELDS = ['playerInfo', 'comps', 'seasons', 'compareSnapshot', 'currentComps', 'dpmRank', 'percentiles', 'longevity'];
 
@@ -54,6 +57,14 @@ export function wowyReleaseSource(env = process.env, mainSource = releaseSource(
     return { ...mainSource, optional: true };
 }
 
+export function careerArcsReleaseSource(env = process.env, mainSource = releaseSource(env)) {
+    if (env.DARKO_STATIC_CAREER_ARCS_RELEASE_DIR) {
+        return { kind: 'dir', dir: resolve(env.DARKO_STATIC_CAREER_ARCS_RELEASE_DIR), optional: false };
+    }
+    if (!mainSource) return null;
+    return { ...mainSource, optional: true };
+}
+
 function dirReader({ dir }) {
     const readPath = (path, optional) => {
         try {
@@ -70,26 +81,34 @@ function dirReader({ dir }) {
             if (manifest) {
                 const candidates = key.startsWith('wowy/')
                     ? [key, 'wowy/manifest.json', 'manifest.json']
-                    : ['manifest.json', key];
+                    : key.startsWith('career-arcs/')
+                        ? [key, 'career-arcs/manifest.json', 'manifest.json']
+                        : ['manifest.json', key];
                 for (const candidate of candidates) {
                     const body = readPath(join(dir, candidate), true);
                     if (body !== null) return body;
                 }
                 if (optional) return null;
-                return readFileSync(join(dir, key.startsWith('wowy/') ? 'wowy/manifest.json' : 'manifest.json'));
+                const fallback = key.startsWith('wowy/')
+                    ? 'wowy/manifest.json'
+                    : key.startsWith('career-arcs/')
+                        ? 'career-arcs/manifest.json'
+                        : 'manifest.json';
+                return readFileSync(join(dir, fallback));
             }
-            if (key === 'wowy/latest.json') {
-                for (const candidate of ['wowy/latest.json', 'latest.json']) {
+            if (key === 'wowy/latest.json' || key === 'career-arcs/latest.json') {
+                const prefix = key.startsWith('wowy/') ? 'wowy/' : 'career-arcs/';
+                for (const candidate of [key, 'latest.json']) {
                     const body = readPath(join(dir, candidate), true);
                     if (body === null) continue;
                     if (candidate === 'latest.json') {
                         const parsed = JSON.parse(body.toString('utf8'));
-                        if (!String(parsed?.manifest ?? '').startsWith('wowy/')) continue;
+                        if (!String(parsed?.manifest ?? '').startsWith(prefix)) continue;
                     }
                     return body;
                 }
                 if (optional) return null;
-                return readFileSync(join(dir, 'wowy/latest.json'));
+                return readFileSync(join(dir, key));
             }
             return readPath(join(dir, key), optional);
         }
@@ -281,6 +300,112 @@ export function validateWowySchema({ manifest, files, players }) {
 }
 
 /**
+ * Read, verify and return the independent Career Arcs slice (`career-arcs/latest.json`,
+ * `career-arcs/manifest.json`, `career-arcs/directory.<hash8>.json`, and `career-arcs/h/<key>.<hash8>.json`),
+ * or null when `optional` is true and `career-arcs/latest.json` does not exist yet.
+ */
+export async function loadCareerArcsRelease(reader, { concurrency = 32, optional = true } = {}) {
+    const pointerBody = await reader.read('career-arcs/latest.json', { optional });
+    if (pointerBody === null) return null;
+    const pointer = JSON.parse(pointerBody.toString('utf8'));
+    if (pointer.formatVersion !== 1) throw new Error(`Unsupported static Career Arcs release format ${pointer.formatVersion}`);
+    const releaseDir = typeof pointer.manifest === 'string' ? pointer.manifest.split('/')[2] : null;
+    if (!SAFE_CAREER_ARCS_MANIFEST_KEY.test(pointer.manifest ?? '') || releaseDir === '.' || releaseDir === '..') {
+        throw new Error(`Unsafe Career Arcs release manifest key: ${pointer.manifest}`);
+    }
+    const manifestBody = await reader.read(pointer.manifest, { manifest: true });
+    if (sha256(manifestBody) !== pointer.manifestSha256) throw new Error('The Career Arcs release manifest does not match career-arcs/latest.json');
+    const manifest = JSON.parse(manifestBody.toString('utf8'));
+    if (manifest.releaseId !== pointer.releaseId || manifest.cutoffGameDate !== pointer.cutoffGameDate) {
+        throw new Error('The Career Arcs release manifest and career-arcs/latest.json name different releases');
+    }
+    const names = Object.keys(manifest.files ?? {});
+    const files = new Map();
+    let next = 0;
+    const worker = async () => {
+        while (next < names.length) {
+            const name = names[next++];
+            const expected = manifest.files[name];
+            const match = SAFE_CAREER_ARCS_FILE.exec(name);
+            if (!match) throw new Error(`Unexpected Career Arcs release file name: ${name}`);
+            if (match[1] !== String(expected?.sha256).slice(0, 8)) throw new Error(`Career Arcs release file name does not match its checksum: ${name}`);
+            const body = await reader.read(name);
+            if (body.length !== expected.bytes || sha256(body) !== expected.sha256) throw new Error(`Career Arcs release file failed its checksum: ${name}`);
+            files.set(name, body);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, names.length) }, worker));
+    const careerArcs = { pointer, manifest, files, players: {} };
+    careerArcs.players = validateCareerArcsReferences(careerArcs);
+    validateCareerArcsSchema(careerArcs);
+    return careerArcs;
+}
+
+export function validateCareerArcsReferences({ manifest, files }) {
+    const need = (name, what) => {
+        if (typeof name !== 'string' || !files.has(name)) {
+            throw new Error(`The Career Arcs release manifest names a file it doesn't carry for ${what}: ${name}`);
+        }
+    };
+    const named = (name, stem, what) => {
+        need(name, what);
+        if (!new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.[0-9a-f]{8}\\.json$`).test(name)) {
+            throw new Error(`The Career Arcs release manifest names the wrong file for ${what}: ${name}`);
+        }
+    };
+    need(manifest.shared?.directory, 'the Career Arcs directory dataset');
+    const sharedValues = new Set();
+    for (const [key, name] of Object.entries(manifest.shared ?? {})) {
+        named(name, `career-arcs/${key}`, `the Career Arcs ${key} dataset`);
+        sharedValues.add(name);
+    }
+    const players = {};
+    for (const name of files.keys()) {
+        if (sharedValues.has(name)) continue;
+        const match = CAREER_ARCS_PLAYER_FILE.exec(name);
+        if (!match) throw new Error(`Unexpected unreferenced Career Arcs release file: ${name}`);
+        const key = match[1];
+        if (Object.hasOwn(players, key)) throw new Error(`Duplicate Career Arcs file for player ${key}: ${name}`);
+        players[key] = name;
+    }
+    const playerCount = Object.keys(players).length;
+    if (playerCount === 0) throw new Error('The Career Arcs release manifest lists no players');
+    if (Number.isInteger(manifest.counts?.players) && playerCount !== manifest.counts.players) {
+        throw new Error(`Career Arcs release player count (${playerCount}) differs from manifest.counts.players (${manifest.counts.players})`);
+    }
+    return players;
+}
+
+export function validateCareerArcsSchema({ manifest, files, players }) {
+    const parse = (name) => JSON.parse(files.get(name).toString('utf8'));
+    const directory = parse(manifest.shared.directory);
+    const meta = directory?.metadata;
+    if (
+        !meta ||
+        typeof meta !== 'object' ||
+        typeof meta.modelVersion !== 'string' ||
+        !meta.modelVersion ||
+        typeof meta.issueDate !== 'string' ||
+        !hasKeys(directory?.players, ['player_key', 'player_name', 'remaining_qual_seasons', 'future_value', 's1', 's5'])
+    ) {
+        throw incompatible("the Career Arcs directory dataset doesn't have the shape this site reads");
+    }
+    const playerEntries = Object.entries(players);
+    for (const index of new Set([0, Math.floor(playerEntries.length / 2), playerEntries.length - 1])) {
+        const [key, file] = playerEntries[index];
+        const detail = parse(file);
+        if (
+            String(detail?.meta?.player_key) !== key ||
+            !hasKeys(detail?.years, ['h', 'target_season', 'total_display', 'o_display', 'd_display', 'p_play', 'minutes', 'expected_value']) ||
+            !Array.isArray(detail.years.values[0]) ||
+            detail.years.values[0].length === 0
+        ) {
+            throw incompatible(`Career Arcs player ${key} doesn't have the shape this site reads`);
+        }
+    }
+}
+
+/**
  * Every file the manifest points at is one of the verified files: each player's career and panel
  * shard, every panel shard and every shared dataset the site reads. A release that names a file it
  * doesn't carry fails the build here rather than a page later.
@@ -446,7 +571,7 @@ export function browserSearch({ players, snapshots, wowyPlayers }) {
  * - `search.<hash8>.json`, the browser's search index (browserSearch);
  * - `client.<hash8>.json`, the browser's manifest: that search file, and each player's career hash.
  */
-export function derivedFiles({ manifest, files }) {
+export function derivedFiles({ manifest, files }, careerArcs = null) {
     const out = new Map();
     const add = (stem, value) => {
         const body = Buffer.from(JSON.stringify(value));
@@ -469,12 +594,30 @@ export function derivedFiles({ manifest, files }) {
         }
     }
     const search = add('search', browserSearch(parse(manifest.shared['search-index'])));
-    const client = add('client', { formatVersion: 1, releaseId: manifest.releaseId, cutoffGameDate: manifest.cutoffGameDate, search, players: careers });
+    const clientPayload = {
+        formatVersion: 1,
+        releaseId: manifest.releaseId,
+        cutoffGameDate: manifest.cutoffGameDate,
+        search,
+        players: careers,
+        ...(careerArcs ? {
+            careerArcs: {
+                releaseId: careerArcs.manifest.releaseId,
+                modelVersion: careerArcs.manifest.modelVersion,
+                issueDate: careerArcs.manifest.issueDate,
+                directory: careerArcs.manifest.shared.directory,
+                players: Object.fromEntries(
+                    Object.entries(careerArcs.players).map(([key, file]) => [key, file.split('.')[1]])
+                )
+            }
+        } : {})
+    };
+    const client = add('client', clientPayload);
     return { files: out, client, pages, careers };
 }
 
 /** What the server needs to find any file: kept small, since it ships in the function. */
-export function serverIndex({ pointer, manifest }, { client = null, pages = {}, careers = {} } = {}, wowy = null) {
+export function serverIndex({ pointer, manifest }, { client = null, pages = {}, careers = {} } = {}, wowy = null, careerArcs = null) {
     return {
         client,
         releaseId: manifest.releaseId,
@@ -495,11 +638,26 @@ export function serverIndex({ pointer, manifest }, { client = null, pages = {}, 
             counts: wowy.manifest.counts,
             shared: wowy.manifest.shared,
             players: wowy.players
+        } : null,
+        careerArcs: careerArcs ? {
+            releaseId: careerArcs.manifest.releaseId,
+            modelVersion: careerArcs.manifest.modelVersion,
+            clock: careerArcs.manifest.clock ?? 'bridge',
+            issueDate: careerArcs.manifest.issueDate,
+            firstSeason: careerArcs.manifest.firstSeason,
+            draws: careerArcs.manifest.draws,
+            horizons: careerArcs.manifest.horizons,
+            historyAvailable: Boolean(careerArcs.manifest.historyAvailable),
+            generation: careerArcs.manifest.generation,
+            manifestSha256: careerArcs.pointer.manifestSha256,
+            counts: careerArcs.manifest.counts,
+            shared: careerArcs.manifest.shared,
+            players: careerArcs.players
         } : null
     };
 }
 
-export function writeOutputs(release, wowy = null) {
+export function writeOutputs(release, wowy = null, careerArcs = null) {
     rmSync(STATIC_DIR, { recursive: true, force: true });
     rmSync(POINTER, { force: true });
     mkdirSync(dirname(GENERATED), { recursive: true });
@@ -507,10 +665,10 @@ export function writeOutputs(release, wowy = null) {
         writeFileSync(GENERATED, '// No static release configured: the site reads Supabase.\nexport default null;\n');
         return { files: 0, bytes: 0 };
     }
-    const derived = derivedFiles(release);
+    const derived = derivedFiles(release, careerArcs);
     // Nothing reads the panel shards once each player has his own page file.
     const published = [...release.files].filter(([name]) => !name.startsWith('panels/'));
-    const allFiles = [...published, ...derived.files, ...(wowy ? wowy.files : [])];
+    const allFiles = [...published, ...derived.files, ...(wowy ? wowy.files : []), ...(careerArcs ? careerArcs.files : [])];
     let bytes = 0;
     for (const [name, body] of allFiles) {
         const path = join(STATIC_DIR, name);
@@ -518,7 +676,7 @@ export function writeOutputs(release, wowy = null) {
         writeFileSync(path, body);
         bytes += body.length;
     }
-    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived, wowy))};\n`);
+    writeFileSync(GENERATED, `// Generated by scripts/static-release/materialize.mjs; do not edit.\nexport default ${JSON.stringify(serverIndex(release, derived, wowy, careerArcs))};\n`);
     // Not content-addressed and never cached long: a tab whose release files have gone (a newer
     // deploy) reads it to learn whether to reload (src/lib/release/client.js).
     writeFileSync(POINTER, JSON.stringify({ releaseId: release.manifest.releaseId, cutoffGameDate: release.manifest.cutoffGameDate, client: derived.client }));
@@ -543,11 +701,22 @@ async function main() {
             : (wowySource.kind === 'dir' ? dirReader(wowySource) : r2Reader(wowySource));
         wowy = await loadWowyRelease(wowyReader, { optional: wowySource.optional });
     }
-    const { files, bytes } = writeOutputs(release, wowy);
+    const caSource = careerArcsReleaseSource(process.env, source);
+    let careerArcs = null;
+    if (caSource) {
+        const caReader = caSource.kind === source.kind && caSource.dir === source.dir
+            ? reader
+            : (caSource.kind === 'dir' ? dirReader(caSource) : r2Reader(caSource));
+        careerArcs = await loadCareerArcsRelease(caReader, { optional: caSource.optional });
+    }
+    const { files, bytes } = writeOutputs(release, wowy, careerArcs);
     const wowySummary = wowy
         ? ` + WOWY ${wowy.manifest.releaseId} (through ${wowy.manifest.cutoffGameDate}, ${wowy.files.size} files)`
         : '';
-    console.log(`static release ${release.manifest.releaseId} (games through ${release.manifest.cutoffGameDate})${wowySummary} from ${reader.describe}: ` +
+    const caSummary = careerArcs
+        ? ` + CareerArcs ${careerArcs.manifest.modelVersion} (${careerArcs.manifest.issueDate}, ${careerArcs.files.size} files)`
+        : '';
+    console.log(`static release ${release.manifest.releaseId} (games through ${release.manifest.cutoffGameDate})${wowySummary}${caSummary} from ${reader.describe}: ` +
         `${files} files, ${(bytes / 1048576).toFixed(1)} MiB, verified in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 

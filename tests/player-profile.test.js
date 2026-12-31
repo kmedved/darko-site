@@ -97,7 +97,7 @@ test('the player page wires the jump menu, rank, Lab link, contract panel and co
         assert.match(page, new RegExp(`id="${id}"`), id);
     }
     // Today's figures: current players only, and not in the Time Machine.
-    assert.match(page, /isCurrentPlayer && !asOfDate \? contractTiles\(playerInfo, \{ inSeason: inProgressSeason !== null \}\) : \[\]/);
+    assert.match(page, /isCurrentPlayer && !asOfDate[\s\S]*?contractTiles\(playerInfo, \{ inSeason: inProgressSeason !== null, careerArc: data\.careerArc \?\? null \}\)[\s\S]*?: \[\]/);
     assert.match(page, /const showLongevity = \$derived\(hasLongevityData && isCurrentPlayer && !asOfDate\);/);
     assert.match(page, /data\.dpmRank && !asOfDate \? `#\$\{data\.dpmRank\.rank\} of \$\{data\.dpmRank\.of\}`/);
     assert.match(page, /<a href="\/lab\?a=\{labTeam\}" class="btn compare-link">Open \{labTeam\} in the Roster Lab<\/a>/);
