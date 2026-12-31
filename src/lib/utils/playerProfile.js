@@ -123,7 +123,7 @@ export function contractTiles(info, { inSeason = true, careerArc = null } = {}) 
 					key: 'seasons',
 					label: 'Seasons left',
 					value: seasonsLeft.toFixed(1),
-					note: arcSeasons !== null ? 'Career Arcs (30-yr sim)' : 'Projected, within 15'
+					note: arcSeasons !== null ? 'Career Projections (30-yr sim)' : 'Projected, within 15'
 				},
 		retiresAt === null
 			? null
@@ -131,7 +131,7 @@ export function contractTiles(info, { inSeason = true, careerArc = null } = {}) 
 					key: 'retires',
 					label: 'Age by then',
 					value: retiresAt.toFixed(1),
-					note: arcSeasons !== null ? 'From Career Arcs' : 'A minimum if young'
+					note: arcSeasons !== null ? 'From Career Projections' : 'A minimum if young'
 				}
 	].filter(Boolean);
 }

@@ -140,3 +140,11 @@ export function releaseCareerArcsPlayer(playerKey) {
         return fetchReleaseJson(`career-arcs/h/${key}.${hash}.json`);
     }, MAX_FILES));
 }
+
+/** Every player's Career Arcs forecast by season (buildCareerArcsLeague), or null without one. */
+export function releaseCareerArcsLeague() {
+    return recovering(remember(permanent, 'career-arcs-league', async () => {
+        const file = (await manifest()).careerArcs?.league;
+        return file ? fetchReleaseJson(file) : null;
+    }));
+}

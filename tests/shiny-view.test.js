@@ -101,7 +101,7 @@ test('Shiny longevity charts restore archived chart language without forking com
     assert.match(rosterChart, /--shiny-longevity-points/);
     assert.match(rosterChart, /buildLoessConfidenceBand/);
     assert.match(rosterChart, /shinySinglePlayer\.pointOpacity/);
-    // Career Arcs (replacing Longevity) uses the shared tiles, whose labels wrap instead of truncating.
+    // Career Projections (replacing Longevity) uses the shared tiles, whose labels wrap instead of truncating.
     assert.match(explorer, /<StatTile/);
     const tileLabel = appCss.match(/\.stat-tile-label \{[\s\S]*?\n\}/)?.[0] ?? '';
     assert.ok(tileLabel, 'app.css should style the shared tile label');
@@ -270,7 +270,7 @@ test('all route families opt into the generalized Shiny surface contract', async
 		'src/routes/wowy/+page.svelte',
 		'src/routes/standings/+page.svelte',
 		'src/routes/lineups/+page.svelte',
-		'src/routes/career-arcs/+page.svelte',
+		'src/routes/career-projections/+page.svelte',
 		'src/routes/trajectories/+page.svelte',
 		'src/routes/scatterplot/+page.svelte',
 		'src/routes/compare/+page.svelte',

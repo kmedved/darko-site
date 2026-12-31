@@ -50,7 +50,7 @@
 	const MORE_NAV_ITEMS = [
 		{ href: '/props', label: 'Player Props', match: (path) => path === '/props' },
 		{ href: '/rewind', label: 'Rewind', match: (path) => path === '/rewind' },
-		{ href: '/career-arcs', label: 'Career Arcs', match: (path) => path.startsWith('/career-arcs') },
+		{ href: '/career-projections', label: 'Career Projections', match: (path) => path.startsWith('/career-projections') },
 		{ href: '/scatterplot', label: 'Scatterplot', match: (path) => path === '/scatterplot' },
 		{ href: '/compare', label: 'Compare', match: (path) => path === '/compare' },
 		{ href: '/rate', label: 'Rate a Player', match: (path) => path === '/rate' },
