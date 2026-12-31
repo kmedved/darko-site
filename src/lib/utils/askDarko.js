@@ -374,7 +374,7 @@ export const ASK_PAGES = Object.freeze([
 	{ re: /^(standings|playoff odds|odds|sims?|simulations?)$/, label: 'Standings', href: '/standings' },
 	{ re: /^(teams?|team ratings|power (order|rankings?)|offense (vs|against) defense)$/, label: 'Teams', href: '/teams' },
 	{ re: /^(trajectories|trajectory|careers?)$/, label: 'Career Trajectories', href: '/trajectories' },
-	{ re: /^(career arcs?|longevity|retirement|career length|future projections?)$/, label: 'Career Arcs', href: '/career-arcs' },
+	{ re: /^(career arcs?|longevity|retirement|career length|(career|future) projections?)$/, label: 'Career Projections', href: '/career-projections' },
 	{ re: /^(lineups?|five-man|5-man)$/, label: 'Lineups', href: '/lineups' },
 	{ re: /^(scatter|scatterplot|scatter plot)$/, label: 'Scatterplot', href: '/scatterplot' },
 	{ re: /^(rewind|time machine|race|history)$/, label: 'Rewind', href: '/rewind' },

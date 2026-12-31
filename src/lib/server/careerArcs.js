@@ -54,7 +54,7 @@ function readLocalCareerArcsSlice() {
 }
 
 /**
- * The Career Arcs directory ({ metadata, players, byKey, byNbaId }), or null when neither
+ * The Career Arcs directory ({ metadata, players, matchups, byKey, byNbaId }), or null when neither
  * the built static release nor DARKO_STATIC_CAREER_ARCS_RELEASE_DIR carries a Career Arcs slice.
  */
 export async function getCareerArcsDirectory() {
@@ -65,6 +65,7 @@ export async function getCareerArcsDirectory() {
         return {
             metadata: dir.metadata,
             players: dir.players,
+            matchups: dir.matchups ?? [],
             byKey: new Map(dir.players.map((row) => [String(row.player_key), row])),
             byNbaId: new Map(
                 dir.players
@@ -78,6 +79,7 @@ export async function getCareerArcsDirectory() {
     return {
         metadata: local.directory.metadata,
         players: local.directory.players,
+        matchups: [],
         byKey: local.byKey,
         byNbaId: local.byNbaId
     };
