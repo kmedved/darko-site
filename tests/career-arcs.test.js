@@ -30,6 +30,8 @@ import {
     outcomeSeasons,
     parseCareerArcsPlayerKey,
     ratherHave,
+    replayLeague,
+    replayMoments,
     similarArcs,
     tierOdds,
     unpackCareerArcsPlayer
@@ -194,6 +196,20 @@ test('the chance each season is his last adds up to one', () => {
     assert.equal(bars[0].season, 2027);
     assert.deepEqual([bars.at(-1).season, bars.at(-1).orLater], [2034, true]);
     assert.ok(Math.abs(bars.reduce((sum, bar) => sum + bar.odds, 0) - 1) < 1e-9);
+});
+
+test('replay uses the ratings within a level and fades across a missed season without inventing a rating', () => {
+    // First four seasons of Wembanyama's v2.5 simulation 745.
+    const rows = [{ player_key: '1641705', player_name: 'Victor Wembanyama', age_at_first_season: 24.076659822039698 }];
+    const draw = { 1641705: [[8.7, 199.5, 0], [10.2, 262.2, 0], null, [9.7, 165.3, 1]] };
+    const league = replayLeague(2028, draw);
+    const at = (t) => leagueFrame(league, rows, t)[0];
+    assert.equal(at(0.5).rating, 9.45);
+    assert.equal(at(1).value, 262.2);
+    assert.equal(at(1.5).play, 0.5);
+    assert.equal(at(2), undefined);
+    assert.equal(at(3).rating, 9.7);
+    assert.deepEqual(replayMoments(rows, draw).map((m) => [m.kind, m.season]), [['streak', 0], ['return', 3]]);
 });
 
 test('the league file carries each career and blends between seasons', () => {

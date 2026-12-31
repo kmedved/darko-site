@@ -215,7 +215,7 @@
         {/if}
 
         {#if league}
-            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} {metadata} {selectedKey} onSelect={select} />
+            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} {selectedKey} onSelect={select} />
         {:else if leagueLoading}
             <div class="arc-loading" role="status">Loading league projections…</div>
         {/if}

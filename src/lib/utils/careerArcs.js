@@ -151,14 +151,14 @@ export function tierAt(career, h) {
  * to reach an All-Star or higher tier, and the highest level on returning after a gap.
  * tier_odds counts careers reaching that tier or better at any point, not that season.
  */
-export function replayMoments(rows, paths) {
+export function replayMoments(rows, draw) {
     let streak, surprise, comeback;
     for (const row of rows) {
-        const path = paths[row.player_key];
+        const path = draw[row.player_key] ?? [];
         let run = 0;
         let previous = -1;
         for (let season = 0; season < path.length; season++) {
-            const tier = tierAt(path, season + 1);
+            const tier = path[season]?.[2] ?? OUT_TIER;
             run = tier === 0 ? run + 1 : 0;
             if (tier === OUT_TIER) continue;
             if (run > (streak?.length ?? 1)) {
@@ -420,6 +420,23 @@ export function buildCareerArcsLeague(payloads) {
         };
     }
     return league;
+}
+
+/**
+ * Use Fast-forward's coordinates and time scale for a single draw. Each played season
+ * contains [rating, value, tier]. Leave missing ratings blank. The extra zero lets a
+ * player fade out after his last game instead of jumping to an average rating.
+ */
+export function replayLeague(firstSeason, draw) {
+    const players = {};
+    for (const [key, seasons] of Object.entries(draw)) {
+        players[key] = {
+            total: seasons.map((s) => s?.[0] ?? null),
+            value: [...seasons.map((s) => s?.[1] ?? 0), 0],
+            play: [...seasons.map((s) => s?.[0] == null ? 0 : 1), 0]
+        };
+    }
+    return { firstSeason, players };
 }
 
 /** One player's league entry as a line through his whole career: { season, rating, play }, oldest first. */

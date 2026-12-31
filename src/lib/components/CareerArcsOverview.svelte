@@ -5,7 +5,7 @@
 	import CareerArcsTorch from './CareerArcsTorch.svelte';
 	import CareerArcsReplay from './CareerArcsReplay.svelte';
 
-	let { league, rows, metadata, selectedKey, onSelect, initialDraw } = $props();
+	let { league, rows, selectedKey, onSelect, initialDraw } = $props();
 
 	const views = $derived([
 		...(Object.values(league.players).some((entry) => entry.past.length)
@@ -18,11 +18,7 @@
 	let expanded = $state(false);
 	let simulation = $derived(initialDraw ?? 1);
 	let replayRequest = $state(0);
-	const linkedKey = untrack(() => initialDraw ? selectedKey : null);
-	let following = $derived.by(() => {
-		const leaders = rows.slice(0, 4).map((row) => row.player_key);
-		return linkedKey ? [linkedKey, ...leaders.filter((key) => key !== linkedKey)] : leaders;
-	});
+	let following = $state(untrack(() => initialDraw && selectedKey ? [selectedKey] : []));
 	let season = $state(0);
 	let panel = $state(null);
 
@@ -85,7 +81,7 @@
 		<CareerArcsLeague {league} {rows} {selectedKey} {onSelect} />
 	{:else}
 		{#key replayRequest}
-			<CareerArcsReplay {league} {rows} {metadata} {onSelect} bind:simulation bind:season bind:following />
+			<CareerArcsReplay {league} {rows} {onSelect} bind:simulation bind:season bind:following />
 		{/key}
 	{/if}
 </section>

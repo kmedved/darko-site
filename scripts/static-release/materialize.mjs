@@ -564,20 +564,17 @@ export function browserSearch({ players, snapshots, wowyPlayers }) {
     };
 }
 
-/**
- * A numbered replay lines up one draw from each player. Keep the original one-based order,
- * including empty careers. Only the requested batch is downloaded, never 549 player files.
- */
-function leagueWithReplays(arcs, add) {
+/** The publisher batches whole draws, including the rating and value of each season.
+ * Older releases only have outcome levels for all draws. They cannot replay the ratings. */
+function leagueWithReplays(arcs, manifest) {
     const league = buildCareerArcsLeague(arcs);
-    if (!arcs.length || arcs.some((arc) => arc.career_tiers == null)) return league;
-    const paths = arcs.map(({ meta, career_tiers }) => [meta.player_key, career_tiers.split(' ')]);
-    const count = paths[0][1].length;
-    const size = 64;
+    const { replayBatchSize: size, draws: count, shared } = manifest;
+    if (!size) return league;
     const files = [];
-    for (let offset = 0; offset < count; offset += size) {
-        const batch = Object.fromEntries(paths.map(([key, draws]) => [key, draws.slice(offset, offset + size)]));
-        files.push(add(`career-arcs/replay-${offset + 1}`, batch));
+    for (let first = 1; first <= count; first += size) {
+        const name = shared[`replay-${first}`];
+        if (!name) throw incompatible(`Career Arcs replay batch starting at ${first} is missing`);
+        files.push(name);
     }
     return { ...league, replays: { size, count, files } };
 }
@@ -589,7 +586,6 @@ function leagueWithReplays(arcs, add) {
  *   its first render (profileShell.js), so a render reads neither a panel shard nor a career;
  * - `search.<hash8>.json`, the browser's search index (browserSearch);
  * - `career-arcs/league.<hash8>.json`, every player's forecast by season (buildCareerArcsLeague);
- * - `career-arcs/replay-<first>.<hash8>.json`, batches of numbered career paths for replay;
  * - `client.<hash8>.json`, the browser's manifest: that search file, and each player's career hash.
  */
 export function derivedFiles({ manifest, files }, careerArcs = null) {
@@ -628,7 +624,7 @@ export function derivedFiles({ manifest, files }, careerArcs = null) {
                 modelVersion: careerArcs.manifest.modelVersion,
                 issueDate: careerArcs.manifest.issueDate,
                 directory: careerArcs.manifest.shared.directory,
-                league: add('career-arcs/league', leagueWithReplays(arcs, add)),
+                league: add('career-arcs/league', leagueWithReplays(arcs, careerArcs.manifest)),
                 players: Object.fromEntries(
                     Object.entries(careerArcs.players).map(([key, file]) => [key, file.split('.')[1]])
                 )

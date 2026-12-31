@@ -3,7 +3,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
-	let { firstSeason, last, time = $bindable(0), discrete = false, controls } = $props();
+	let { firstSeason, last, time = $bindable(0) } = $props();
 	let playing = $state(false);
 	let raf = 0;
 	const season = $derived(firstSeason + Math.round(time));
@@ -24,10 +24,10 @@
 		const from = time;
 		const started = performance.now();
 		const tick = (now) => {
-			// The first frame can be timestamped just before the click that requested it.
-			const elapsed = from + Math.max(0, now - started) / (discrete ? 1700 : 1100);
+			// A frame can be timestamped just before the click that requested it.
+			const elapsed = from + Math.max(0, now - started) / 1100;
 			// Reduced motion steps a season at a time instead of gliding.
-			time = Math.min(last, discrete || prefersReducedMotion.current ? Math.floor(elapsed) : elapsed);
+			time = Math.min(last, prefersReducedMotion.current ? Math.floor(elapsed) : elapsed);
 			if (time >= last) stop();
 			else raf = requestAnimationFrame(tick);
 		};
@@ -39,28 +39,24 @@
 	});
 </script>
 
-{#if controls}
-	{@render controls(playing, play)}
-{:else}
-	<div class="league-controls" data-shiny-surface="controls">
-		<button type="button" class="btn btn-primary" onclick={play}>{playing ? 'Pause' : time >= last ? 'Replay' : 'Play'}</button>
-		<input
-			type="range"
-			min="0"
-			max={last}
-			step={playing && !discrete ? 'any' : 1}
-			value={time}
-			style:--played="{(time / last) * 100}%"
-			aria-label="Season"
-			aria-valuetext={seasonLabelFromEndYear(season)}
-			oninput={(event) => {
-				stop();
-				time = Math.round(event.currentTarget.value);
-			}}
-		/>
-		<strong>{seasonLabelFromEndYear(season)}</strong>
-	</div>
-{/if}
+<div class="league-controls" data-shiny-surface="controls">
+	<button type="button" class="btn btn-primary" onclick={play}>{playing ? 'Pause' : time >= last ? 'Replay' : 'Play'}</button>
+	<input
+		type="range"
+		min="0"
+		max={last}
+		step={playing ? 'any' : 1}
+		value={time}
+		style:--played="{(time / last) * 100}%"
+		aria-label="Season"
+		aria-valuetext={seasonLabelFromEndYear(season)}
+		oninput={(event) => {
+			stop();
+			time = Math.round(event.currentTarget.value);
+		}}
+	/>
+	<strong>{seasonLabelFromEndYear(season)}</strong>
+</div>
 
 <style>
 	.league-controls {

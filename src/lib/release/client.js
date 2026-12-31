@@ -141,12 +141,11 @@ export function releaseCareerArcsPlayer(playerKey) {
     }, MAX_FILES));
 }
 
-/** One player's tier path per key, for the same numbered draw across today's players. */
+/** One numbered draw across today's players. An absent player never plays in this draw. */
 export async function releaseCareerArcsReplay({ files: batches, size }, draw) {
     const file = batches[Math.floor((draw - 1) / size)];
     const batch = await recovering(remember(files, file, () => fetchReleaseJson(file), MAX_FILES));
-    const index = (draw - 1) % size;
-    return Object.fromEntries(Object.entries(batch).map(([key, paths]) => [key, paths[index]]));
+    return batch[(draw - 1) % size];
 }
 
 /** Every player's Career Arcs forecast by season (buildCareerArcsLeague), or null without one. */
