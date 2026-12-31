@@ -198,14 +198,15 @@
 
 		<div class="league-list">
 			<h3>Most valuable in {seasonLabelFromEndYear(season)}</h3>
+			<p class="heads"><span>Rating</span><span title="Points above average, counting the chance he plays">Value</span></p>
 			<ol>
 				{#each listed as player, index (player.key)}
 					<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 350 }}>
 						<button type="button" class:selected={player.key === selectedKey} onclick={() => onSelect(player.key)}>
 							<span class="rank">{index + 1}</span>
 							<span class="name">{player.name}</span>
-							<span class="age">{Math.floor(player.age)}</span>
-							<strong>{formatArcSigned(player.rating)}</strong>
+							<span class="rating">{formatArcSigned(player.rating)}</span>
+							<strong>{formatArcSigned(player.value, 0)}</strong>
 						</button>
 					</li>
 				{/each}
@@ -270,7 +271,7 @@
 
 	.league-body {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 268px;
+		grid-template-columns: minmax(0, 1fr) 296px;
 		gap: 20px;
 	}
 
@@ -377,6 +378,21 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.league-list .heads {
+		display: flex;
+		justify-content: flex-end;
+		gap: 5px;
+		margin: 0;
+		padding: 0 8px;
+		color: var(--text-muted);
+		font-size: 12px;
+		text-align: right;
+	}
+
+	.league-list .heads span {
+		width: 40px;
+	}
+
 	.league-list ol {
 		margin: 0;
 		padding: 0;
@@ -385,9 +401,9 @@
 
 	.league-list button {
 		display: grid;
-		grid-template-columns: 20px minmax(0, 1fr) 24px 44px;
+		grid-template-columns: 18px minmax(0, 1fr) 40px 38px;
 		align-items: center;
-		gap: 6px;
+		gap: 5px;
 		width: 100%;
 		min-height: 34px;
 		padding: 0 8px;
@@ -420,9 +436,10 @@
 	}
 
 	.league-list .rank,
-	.league-list .age {
+	.league-list .rating {
 		color: var(--text-muted);
 		font-size: 13px;
+		text-align: right;
 	}
 
 	.league-list strong {

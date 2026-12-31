@@ -145,7 +145,7 @@
 <div class="container career-arcs-page" data-shiny-page="career-arcs" data-shiny-surface="page">
     <PageHeader title="Career Arcs">
         <p class="arc-lede">
-            Where every NBA career could go from here.
+            <span class="arc-slogan">Where every NBA career could go from here.</span>
             {#if metadata}<span class="arc-beta">Beta {metadata.modelVersion}</span>{/if}
             {#if issued}<span class="arc-issued">Updated {issued}</span>{/if}
         </p>
@@ -380,6 +380,30 @@
         .arc-panel {
             margin-inline: -4px;
             padding: 14px 12px;
+        }
+    }
+
+    /* On a phone the bar above already names the page, so his chart gets the room. */
+    @media (max-width: 640px) {
+        .career-arcs-page :global(.page-header) {
+            gap: 8px;
+            padding: 10px 0;
+        }
+
+        .career-arcs-page :global(.page-header h1) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+
+        .arc-lede {
+            margin: 0;
+        }
+
+        .arc-slogan {
+            display: none;
         }
     }
 </style>

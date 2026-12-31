@@ -255,7 +255,7 @@
 								<span class="arc-dot" style:background={arc.color}></span>
 								<span class="arc-rival-name">{arc.name}</span>
 								<strong>{formatArcSigned(arc.point?.value)}</strong>
-								<small>{arc.point?.kind === 'future' ? `${formatArcOdds(arc.point.play)} plays` : arc.point ? arc.point.seasonLabel : 'No rating'}</small>
+								<small>{!arc.point ? 'No rating' : arc.point.kind === 'future' ? `${unbroken(arc.point.seasonLabel)}, ${formatArcOdds(arc.point.play)} plays` : unbroken(arc.point.seasonLabel)}</small>
 								{#if arc.key !== meta.player_key}
 									<button type="button" aria-label="Remove {arc.name}" onclick={() => onRemove(arc.key)}>×</button>
 								{/if}

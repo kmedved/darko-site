@@ -130,13 +130,13 @@ export function evenOddsPoint(points) {
  * TIERS in static_release_career_arcs.py, and `is` finishes the sentence "in 2030-31 he's …".
  */
 export const CAREER_TIERS = Object.freeze([
-    { name: 'MVP candidate', short: 'MVP', is: 'an MVP candidate' },
-    { name: 'Max player', short: 'Max', is: 'a max player' },
-    { name: 'All-Star', short: 'All-Star', is: 'an All-Star' },
-    { name: 'Starter', short: 'Starter', is: 'a starter' },
-    { name: 'Rotation player', short: 'Rotation', is: 'a rotation player' },
-    { name: 'Bench', short: 'Bench', is: 'on the bench' },
-    { name: 'Out of the league', short: 'Out', is: 'out of the league' }
+    { name: 'MVP candidate', is: 'an MVP candidate' },
+    { name: 'Max player', is: 'a max player' },
+    { name: 'All-Star', is: 'an All-Star' },
+    { name: 'Starter', is: 'a starter' },
+    { name: 'Rotation player', is: 'a rotation player' },
+    { name: 'Bench', is: 'on the bench' },
+    { name: 'Out of the league', is: 'out of the league' }
 ].map(Object.freeze));
 export const OUT_TIER = CAREER_TIERS.length - 1;
 

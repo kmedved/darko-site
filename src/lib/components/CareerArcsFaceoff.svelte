@@ -47,7 +47,7 @@
 		}] : []),
 		{ label: 'Seasons left', value: ({ meta }) => meta.remaining_qual_seasons.toFixed(1) },
 		...(players.every(({ meta }) => meta.tier_odds) ? [0, 2] : []).map((tier) => ({
-			label: `${CAREER_TIERS[tier].short} odds`,
+			label: `${CAREER_TIERS[tier].name}${tier === 0 ? '' : ' or better'} odds`,
 			value: ({ meta }) => formatArcOdds(meta.tier_odds[tier])
 		})),
 		{ label: 'Career value ahead', value: ({ meta }) => formatArcSigned(meta.future_value, 0) }

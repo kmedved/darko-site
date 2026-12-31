@@ -24,7 +24,7 @@
 		{ key: 'y1_total', label: 'Next season', first: 'desc' },
 		...(hasPeaks ? [
 			{ key: 'peak_age', label: 'Typical peak', first: 'asc' },
-			{ key: 'all_star', label: 'All-Star odds', title: 'Chance of at least one more season at an All-Star level or better', first: 'desc' }
+			{ key: 'all_star', label: 'All-Star or better', title: 'Chance of at least one more season at an All-Star level or better', first: 'desc' }
 		] : []),
 		{ key: 'remaining_qual_seasons', label: 'Seasons left', first: 'desc' },
 		{ key: 'future_value', label: 'Career value', first: 'desc' }
