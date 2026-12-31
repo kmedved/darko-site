@@ -5,6 +5,7 @@ import { getLatestGameDate, getPlayerSeasons } from '$lib/server/daily.js';
 import { partialFallback } from '$lib/server/edgeCacheGuard.js';
 import { getPaceImpact } from '$lib/server/paceImpact.js';
 import { getLateClockShare } from '$lib/server/lateClockShare.js';
+import { getCareerArcsDirectory } from '$lib/server/careerArcs.js';
 import { error } from '@sveltejs/kit';
 import { PLAYER_HISTORY_CACHE, loadPlayerPageData, parsePlayerRouteId } from '$lib/server/playerPage.js';
 import { staticRelease } from '$lib/server/release/source.js';
@@ -35,6 +36,7 @@ export async function load({ params, url, setHeaders }) {
     const seasons = sidePanel('seasons', getPlayerSeasons(nbaId).then((rows) => rows ?? []));
     // The date the percentiles are stamped with; without it they fall back to the row's own.
     const ratingsThrough = getLatestGameDate().catch(partialFallback(null));
+    const careerArcsDir = getCareerArcsDirectory().catch(partialFallback(null));
     const { historyRows: rawHistoryRows, ...page } = await loadPlayerPageData({
         nbaIdParam: params.nbaId,
         setHeaders,
@@ -65,6 +67,8 @@ export async function load({ params, url, setHeaders }) {
         // Ranked here against the list already loaded, not by the browser downloading it (#945).
         percentiles: playerPercentiles(displayedPlayer, await active),
         lateClockShare: null,
+        careerArc: (await careerArcsDir)?.byNbaId.get(nbaId) ?? null,
+        careerArcMeta: (await careerArcsDir)?.metadata ?? null,
         ratingsThrough: await ratingsThrough
     };
 }
@@ -79,12 +83,13 @@ export async function load({ params, url, setHeaders }) {
  */
 async function loadFromRelease(release, nbaId, setHeaders, asOf) {
     setEdgeCache(setHeaders, PLAYER_HISTORY_CACHE);
-    const [panel, career, daily, paceImpact, lateClock] = await Promise.all([
+    const [panel, career, daily, paceImpact, lateClock, careerArcsDir] = await Promise.all([
         release.panel(nbaId),
         asOf ? release.career(nbaId) : null,
         release.shared('daily'),
         getPaceImpact().catch(partialFallback(null)),
-        getLateClockShare().catch(partialFallback(null))
+        getLateClockShare().catch(partialFallback(null)),
+        getCareerArcsDirectory().catch(partialFallback(null))
     ]);
     if (!panel?.history.values[0]?.length) error(404, `Player ${nbaId} not found`);
     const name = panel.playerInfo?.player_name;
@@ -111,6 +116,8 @@ async function loadFromRelease(release, nbaId, setHeaders, asOf) {
                   ...lateClockEntry
               }
             : null,
+        careerArc: careerArcsDir?.byNbaId.get(nbaId) ?? null,
+        careerArcMeta: careerArcsDir?.metadata ?? null,
         comps: panel.comps,
         seasons: panel.seasons,
         currentComps: panel.currentComps,

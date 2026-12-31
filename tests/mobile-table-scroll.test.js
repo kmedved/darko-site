@@ -7,8 +7,7 @@ const START_MARKER = '/* Touch/mobile scroll mode */';
 const END_MARKER = '/* End touch/mobile scroll mode */';
 
 const TARGET_FILES = [
-    'src/routes/standings/+page.svelte',
-    'src/routes/longevity/+page.svelte'
+    'src/routes/standings/+page.svelte'
 ];
 
 function extractBlock(contents, file, startMarker, endMarker) {

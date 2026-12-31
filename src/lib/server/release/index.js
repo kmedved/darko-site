@@ -18,10 +18,12 @@ export const RELEASE_INDEX = Object.values(generated)[0] ?? null;
 const MAX_PAGES = 512;
 const MAX_CAREERS = 48;
 const MAX_WOWY_HISTORIES = 64;
+const MAX_CAREER_ARCS_PLAYERS = 64;
 const permanent = new Map();
 const pages = new Map();
 const careers = new Map();
 const wowyHistories = new Map();
+const careerArcsPlayers = new Map();
 
 // Through SvelteKit's fetch, with this request's deployment-protection credentials, pinned to this
 // deployment (fetchFile.js).
@@ -95,6 +97,26 @@ function createProvider(index) {
             const file = index.wowy.players?.[String(nbaId)];
             if (!file) return [];
             return remember(wowyHistories, file, () => fetchJson(file).then(unpackRows), MAX_WOWY_HISTORIES);
+        },
+        /** Whether this deployment carries a static Career Arcs slice. */
+        careerArcsHas() {
+            return Boolean(index.careerArcs?.shared?.directory);
+        },
+        /** The Career Arcs directory ({ metadata, players: unpackedRows }), or null when absent. */
+        async careerArcsDirectory() {
+            const file = index.careerArcs?.shared?.directory;
+            if (!file) return null;
+            return remember(permanent, file, async () => {
+                const raw = await fetchJson(file);
+                return { metadata: raw.metadata, players: unpackRows(raw.players) };
+            });
+        },
+        /** One player's raw Career Arcs forecast payload ({ meta, years }), or null when absent. */
+        async careerArcsPlayer(playerKey) {
+            if (!index.careerArcs) return null;
+            const file = index.careerArcs.players?.[String(playerKey)];
+            if (!file) return null;
+            return remember(careerArcsPlayers, file, () => fetchJson(file), MAX_CAREER_ARCS_PLAYERS);
         },
         /**
          * What a player's page renders on the server (profile snapshot, comps, seasons, rank, percentiles,

@@ -23,7 +23,6 @@ const APP_CSS = 'src/app.css';
 const STICKY_PAGES = [
 	'src/routes/+page.svelte',
 	'src/routes/lineups/+page.svelte',
-	'src/routes/longevity/+page.svelte',
 	'src/routes/standings/+page.svelte',
 	'src/routes/player/[nbaId]/+page.svelte',
 	'src/lib/components/TeamDetailView.svelte'

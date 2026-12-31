@@ -119,3 +119,18 @@ export function releaseSearch() {
         return createReleaseSearch(unpackRows(raw.players), unpackRows(raw.snapshots), unpackRows(raw.wowyPlayers));
     }));
 }
+
+/**
+ * One player's Career Arcs forecast payload from the release's CDN files (`/data/career-arcs/h/...`),
+ * or null when the release doesn't carry the Career Arcs slice or lacks this key.
+ */
+export function releaseCareerArcsPlayer(playerKey) {
+    const key = String(playerKey ?? '').trim();
+    if (!/^-?[1-9]\d*$/.test(key)) return Promise.resolve(null);
+    return recovering(remember(files, `ca:${key}`, async () => {
+        const ca = (await manifest()).careerArcs;
+        const hash = ca?.players?.[key];
+        if (!hash) return null;
+        return fetchReleaseJson(`career-arcs/h/${key}.${hash}.json`);
+    }, MAX_FILES));
+}
