@@ -18,6 +18,7 @@ export function unpackCareerArcsPlayer(raw) {
         // Releases built without these two inputs draw the forecast alone.
         history: raw.history ? unpackRows(raw.history) : [],
         careers: raw.careers ?? null,
+        careerSalaries: raw.career_fair_salary ?? null,
         careerTiers: raw.career_tiers == null ? [] : raw.career_tiers.split(' ')
     };
 }
@@ -81,6 +82,7 @@ export function careerPoints(player, side = 'total') {
         if (row[`${side}_display`] == null) continue;
         points.push(point('future', row.target_season, {
             h: row.h,
+            fairSalary: row.fair_salary,
             value: row[`${side}_display`],
             o: row.o_display,
             d: row.d_display,
@@ -113,10 +115,10 @@ export function describePath(path) {
     return { last: path.at(-1) ?? null, best };
 }
 
-/** The sample's best and worst careers by index: how far above average he is, summed over the seasons he plays. */
-export function extremePaths(paths) {
+/** Rank the displayed simulations by career value. Older files have only ratings. */
+export function extremePaths(paths, salaries = null) {
     const size = (path) => path.reduce((sum, point) => sum + Math.max(0, point.value ?? 0) + 0.01, 0);
-    const order = paths.map((path, index) => ({ index, size: size(path) })).sort((a, b) => b.size - a.size);
+    const order = paths.map((path, index) => ({ index, size: salaries?.[index] ?? size(path) })).sort((a, b) => b.size - a.size);
     return { best: order[0]?.index ?? null, worst: order.at(-1)?.index ?? null };
 }
 
@@ -188,12 +190,15 @@ export function careerFlow(careers, stops, tierNow, through = null) {
     return { total: routes.length, nodes, links, routes };
 }
 
+export function bestTier(career) {
+    return Math.min(OUT_TIER, ...Array.from(career, (_, index) => tierAt(career, index + 1)));
+}
+
 /** The share of the simulated careers whose best season still to come is in each tier. */
 export function bestTierOdds(careers) {
     const odds = Array(CAREER_TIERS.length).fill(0);
     for (const career of careers) {
-        const best = Math.min(OUT_TIER, ...Array.from(career, (_, index) => tierAt(career, index + 1)));
-        odds[best] += 1 / careers.length;
+        odds[bestTier(career)] += 1 / careers.length;
     }
     return odds;
 }
@@ -296,21 +301,34 @@ export function arcHeadline(player) {
     return `${formatArcOdds(meta.p_best_ahead)} chance of a season rated above ${bestSoFar(player)}. ${left[0].toUpperCase()}${left.slice(1)} after this one.`;
 }
 
-/** Points above average he's expected to add up over the next 1, 2, 3… seasons. */
-export function cumulativeValue(player, seasons = LEAGUE_SEASONS) {
+/** Expected career dollars among the draws that pass through a chosen outcome. */
+export function outcomeValue(player, matches) {
+    if (!player.careerSalaries) return null;
+    let sum = 0, count = 0;
+    player.careerTiers.forEach((career, index) => {
+        if (matches(career)) {
+            sum += player.careerSalaries[index];
+            count++;
+        }
+    });
+    return count ? sum / count : null;
+}
+
+/** Cumulative fair salary including missed seasons. Older releases only have points above average. */
+export function cumulativeValue(player, seasons = player.years.length) {
     let sum = 0;
-    return player.years.slice(0, seasons).map((year) => (sum += year.expected_value ?? 0));
+    return player.years.slice(0, seasons).map((year) => (sum += year.fair_salary ?? year.expected_value ?? 0));
 }
 
 /**
  * Who has added up the most after each number of seasons, as runs: { index, from, to } in seasons.
- * With `ties`, a season whose top two print as the same whole number has no leader: its index is null.
+ * With `ties`, a season whose top two print as the same value has no leader: its index is null.
  */
-export function valueLeaders(series, { ties = false } = {}) {
+export function valueLeaders(series, { ties = false, unit = 1 } = {}) {
     const runs = [];
     for (let season = 0; season < series[0].length; season += 1) {
         const leader = series.reduce((top, values, item) => (values[season] > series[top][season] ? item : top), 0);
-        const tied = ties && series.some((values, item) => item !== leader && formatArcSigned(values[season], 0) === formatArcSigned(series[leader][season], 0));
+        const tied = ties && series.some((values, item) => item !== leader && formatArcSigned(values[season] / unit, 0) === formatArcSigned(series[leader][season] / unit, 0));
         const index = tied ? null : leader;
         if (runs.at(-1)?.index === index) runs.at(-1).to = season + 1;
         else runs.push({ index, from: season + 1, to: season + 1 });
@@ -319,8 +337,9 @@ export function valueLeaders(series, { ties = false } = {}) {
 }
 
 /** The answer to "who would you rather have?", which often depends on for how long. */
-export function ratherHave(names, series, firstSeason) {
-    const runs = valueLeaders(series, { ties: true });
+export function ratherHave(names, series, firstSeason, dollars = false) {
+    // Dollars are displayed to the nearest tenth of a million.
+    const runs = valueLeaders(series, { ties: true, unit: dollars ? 100_000 : 1 });
     if (runs.length === 1) return runs[0].index === null ? 'About even, however long you keep them.' : `${names[runs[0].index]}, however long you keep him.`;
     return runs.map(({ index, to }, item) => {
         const name = names[index] ?? 'About even';
@@ -333,7 +352,7 @@ export function ratherHave(names, series, firstSeason) {
  * Pairs of players worth arguing over, from their published files: one is worth more at first and the
  * other in the long run. The best pairs are two big futures, far apart in age; nobody is in two.
  * Each is { keys, values, careers }, whoever wins the long run first: what both have added up after
- * each season, in whole points as the comparison prints them, and their whole careers as [season, rating], a future rating shrunk by the chance he's
+ * each season, and their whole careers as [season, rating], a future rating shrunk by the chance he's
  * done by then.
  */
 export function careerMatchups(payloads, count = 3) {
@@ -371,6 +390,7 @@ export const LEAGUE_SEASONS = 15;
 export function buildCareerArcsLeague(payloads) {
     const round = (value, digits) => (value == null ? null : Number(value.toFixed(digits)));
     const league = { firstSeason: null, players: {} };
+    if (payloads[0]?.meta.future_fair_salary != null) league.fairSalary = true;
     for (const { meta, years, history } of payloads) {
         const rows = unpackRows(years).slice(0, LEAGUE_SEASONS);
         league.firstSeason ??= rows[0].target_season;
@@ -382,7 +402,7 @@ export function buildCareerArcsLeague(payloads) {
             now: meta.o_now == null || meta.d_now == null ? null : round(meta.o_now + meta.d_now, 2),
             total: rows.map((row) => round(row.total_display, 2)),
             play: rows.map((row) => round(row.p_play, 3)),
-            value: rows.map((row) => round(row.expected_value, 1))
+            value: rows.map((row) => league.fairSalary ? Math.round(row.fair_salary) : round(row.expected_value, 1))
         };
     }
     return league;
@@ -583,7 +603,8 @@ export const CAREER_ARCS_SORT_CONFIG = Object.freeze({
     remaining_qual_seasons: { type: 'number' },
     s5: { type: 'number' },
     all_star: { type: 'number' },
-    future_value: { type: 'number' }
+    future_value: { type: 'number' },
+    future_fair_salary: { type: 'number' }
 });
 
 export const CAREER_ARCS_CSV_COLUMNS = Object.freeze([
@@ -605,6 +626,7 @@ export const CAREER_ARCS_CSV_COLUMNS = Object.freeze([
     { header: 'P(Ever All-Star Level)', accessor: 'all_star', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'Exp. Qualifying Seasons', accessor: 'remaining_qual_seasons', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'Future Minutes', accessor: 'future_minutes', format: (v) => (v == null ? '' : Number(v).toFixed(1)) },
+    { header: 'Career Fair Salary (2026-27 USD)', accessor: 'future_fair_salary', format: (v) => v == null ? '' : Math.round(v) },
     { header: 'Future Value (Pts vs Avg)', accessor: 'future_value', format: (v) => (v == null ? '' : Number(v).toFixed(2)) },
     ...Array.from({ length: 15 }, (_, idx) => {
         const k = idx + 1;

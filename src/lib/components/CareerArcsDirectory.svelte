@@ -1,4 +1,5 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import ArcSparkline from './ArcSparkline.svelte';
 	import {
 		CAREER_ARCS_CSV_COLUMNS,
@@ -17,9 +18,13 @@
 
 	const PAGE_SIZE = 25;
 
+	const dollars = $derived(Boolean(metadata?.fairSalary));
+	const valueKey = $derived(dollars ? 'future_fair_salary' : 'future_value');
 	const hasPeaks = $derived(rows.some((row) => row.peak_h !== null));
 	const columns = $derived([
 		{ key: 'player_name', label: 'Player', first: 'asc' },
+		{ key: valueKey, label: 'Career value', first: 'desc',
+			title: dollars ? 'Expected fair salary over the rest of his career in 2026–27 dollars' : 'Future points above average' },
 		{ key: 'age_at_first_season', label: 'Age', first: 'asc' },
 		{ key: 'y1_total', label: 'Next season', first: 'desc' },
 		...(hasPeaks ? [
@@ -27,12 +32,11 @@
 			{ key: 'p_best_ahead', label: 'New best', title: 'Chance of a season rated above his best so far', first: 'desc' },
 			{ key: 'all_star', label: 'All-Star or better', title: 'Chance of at least one more season at an All-Star level or better', first: 'desc' }
 		] : []),
-		{ key: 'remaining_qual_seasons', label: 'Seasons left', first: 'desc' },
-		{ key: 'future_value', label: 'Career value', first: 'desc' }
+		{ key: 'remaining_qual_seasons', label: 'Seasons left', first: 'desc' }
 	]);
 
 	let query = $state('');
-	let sortColumn = $state('future_value');
+	let sortColumn = $derived(valueKey);
 	let sortDirection = $state('desc');
 	let page = $state(1);
 	let playerColumnWidth = $state(0);
@@ -40,7 +44,7 @@
 	const sorted = $derived(getSortedRows(filterCareerArcsRows(rows, query), { sortColumn, sortDirection, sortConfigs: CAREER_ARCS_SORT_CONFIG }));
 	const pages = $derived(Math.max(1, Math.ceil(sorted.length / PAGE_SIZE)));
 	const shown = $derived(sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
-	const valueLimit = $derived(tintLimit(rows.map((row) => row.future_value), 0.99));
+	const valueLimit = $derived(tintLimit(rows.map((row) => row[valueKey]), 0.99));
 
 	function sortBy(column) {
 		({ sortColumn, sortDirection } = getNextSortState({ sortColumn, sortDirection, column: column.key, defaultDirection: column.first }));
@@ -71,7 +75,10 @@
 {/snippet}
 
 <div class="directory-tools" data-shiny-surface="controls">
-	<h2 id="arc-directory-title">All {rows.length} players</h2>
+	<div class="directory-title">
+		<h2 id="arc-directory-title">All {rows.length} players</h2>
+		{#if dollars}<span>Career value is total projected <a href="/about/fair-salary">fair salary</a> in 2026–27 dollars.</span>{/if}
+	</div>
 	<input type="search" placeholder="Filter players" aria-label="Find a player in the table" bind:value={query} oninput={() => (page = 1)} />
 	<button type="button" class="btn btn-sm" onclick={exportCsv}>Download CSV</button>
 </div>
@@ -106,6 +113,7 @@
 								{#if row.nba_id == null}<span class="tag">{row.draft_year} draft</span>{/if}
 							</span>
 						</td>
+						<td class="align-right tint-cell headline" style={divergingTint(row[valueKey], valueLimit)}>{dollars ? formatMillions(row.future_fair_salary) : formatArcSigned(row.future_value, 0)}</td>
 						<td class="align-right">{Math.floor(row.age_at_first_season)}</td>
 						{#if league}<td class="arc-cell"><ArcSparkline {league} playerKey={row.player_key} /></td>{/if}
 						<td class="align-right">{formatArcSigned(row.y1_total)}</td>
@@ -115,7 +123,6 @@
 							<td class="align-right">{formatArcOdds(row.all_star)}</td>
 						{/if}
 						<td class="align-right">{row.remaining_qual_seasons?.toFixed(1) ?? '—'}</td>
-						<td class="align-right tint-cell headline" style={divergingTint(row.future_value, valueLimit)}>{formatArcSigned(row.future_value, 0)}</td>
 					</tr>
 				{:else}
 					<tr><td class="empty-row" colspan={columns.length + 1}>No players match “{query}”.</td></tr>
@@ -144,8 +151,10 @@
 		margin-bottom: 12px;
 	}
 
+	.directory-title { margin-right: auto; display: flex; column-gap: 16px; row-gap: 3px; align-items: baseline; flex-wrap: wrap; }
+	.directory-title span { font-size: 13px; color: var(--text-secondary); }
 	.directory-tools h2 {
-		margin: 0 auto 0 0;
+		margin: 0;
 		font-size: 21px;
 	}
 

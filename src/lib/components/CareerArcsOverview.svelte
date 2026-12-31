@@ -20,6 +20,7 @@
 	let replayRequest = $state(0);
 	let linkedPlayer = $state(null);
 	let season = $state(0);
+	let speed = $state(1);
 	let panel = $state(null);
 
 	// A numbered replay can be opened directly. Playing and scrubbing don't change the URL.
@@ -81,7 +82,7 @@
 		<CareerArcsLeague {league} {rows} {selectedKey} {onSelect} />
 	{:else}
 		{#key replayRequest}
-			<CareerArcsReplay {league} {rows} bind:simulation bind:season bind:linkedPlayer />
+			<CareerArcsReplay {league} {rows} bind:simulation bind:season bind:speed bind:linkedPlayer />
 		{/key}
 	{/if}
 </section>

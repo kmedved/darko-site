@@ -1,8 +1,9 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, tierAt, unbroken } from '$lib/utils/careerArcs.js';
+	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, outcomeValue, tierAt, unbroken } from '$lib/utils/careerArcs.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -92,6 +93,9 @@
 	});
 	const traced = $derived(through ? careerFlow(careers, stops, meta.tier_now, through) : null);
 	const flow = $derived(traced ?? all);
+	const salary = $derived(through && stops[through.stop] > 0
+		? outcomeValue(player, (career) => tierAt(career, stops[through.stop]) === through.tier)
+		: meta.future_fair_salary);
 
 	$effect.pre(() => {
 		meta.player_key;
@@ -289,6 +293,9 @@
 	<div class="flow-lead">
 		<p aria-live="polite">
 			{unbroken(story ?? `Follow ${careers.length.toLocaleString('en-US')} possible careers.`)}
+			{#if salary != null}
+				<span>Average career value <strong>{formatMillions(salary)}</strong>{#if through} · {formatMillions(meta.future_fair_salary)} overall{/if}</span>
+			{/if}
 			<span>
 				{through ? 'Other percentages are for these careers only.' : 'Pick a level to see how he gets there and what follows.'}
 				{#if picked?.h && traced && onReplay}
@@ -421,6 +428,8 @@
 		font-size: 13px;
 		font-weight: 400;
 	}
+
+	.flow-lead strong { color: var(--text); font-variant-numeric: tabular-nums; }
 
 	.flow-tools {
 		display: flex;

@@ -1,4 +1,5 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import * as d3 from 'd3';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -10,7 +11,7 @@
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	// A rolling season window, like the WOWY history film. Each line ends at the playhead.
-	let { seasons, firstSeason, time } = $props();
+	let { seasons, firstSeason, time, dollars = false } = $props();
 	const uid = $props.id();
 	const TRAIL = 6;
 	// Spread neighbouring lines across the site palette. A draw can use more than
@@ -74,18 +75,83 @@
 		return new Map([...all].map((player) => [player, curve(player)]));
 	});
 
-	// Evaluate the very same cubic at the playhead. No horizontal extension
-	// through a season without a rating. A return starts with a fresh dot.
-	function endpoint(player) {
+	// A portrait can sit a little behind the playhead. Sample the same cubic
+	// as the stroke so the photo stays on the line, even during a steep turn.
+	function ordinate(player, h) {
 		const { values, slopes } = curves.get(player);
-		const i = player.offset + start;
+		const i = player.offset + Math.floor(h);
 		const a = values[i], b = values[i + 1];
-		if (b == null) return { x: x(start), y: a };
-		if (a == null) return { x: edge, y: b };
-		const t = mix, u = 1 - t;
-		const ratingY = a * u * u * (1 + 2 * t) + b * t * t * (1 + 2 * u)
+		const t = h - Math.floor(h), u = 1 - t;
+		if (!t) return a;
+		if (a == null || b == null) return null;
+		return a * u * u * (1 + 2 * t) + b * t * t * (1 + 2 * u)
 			+ u * t * (u * slopes[i] - t * slopes[i + 1]);
-		return { x: edge, y: ratingY };
+	}
+
+	function endpoint(player) {
+		const { values } = curves.get(player);
+		const i = player.offset + start;
+		if (values[i + 1] == null) return { x: x(start), y: values[i] };
+		if (values[i] == null) return { x: edge, y: values[i + 1] };
+		return { x: edge, y: ordinate(player, clock) };
+	}
+
+	// Plan short steps along the curves once per draw and size. Give returning
+	// players their isolated dot first. Everyone else keeps their place unless
+	// the lines converge, then inches back toward the finish as space opens up.
+	const radius = $derived(compact ? 11 : 16);
+	const steps = 16;
+	const offsets = $derived.by(() => {
+		if (step <= 0) return [];
+		let previous = new Map();
+		return Array.from({ length: (seasons.length - 1) * steps + 1 }, (_, frame) => {
+			const h = frame / steps;
+			const season = Math.round(h);
+			const order = seasons[season].board.map(({ player }) => {
+				const { values } = curves.get(player);
+				const i = player.offset + season;
+				const end = values[i + 1] == null ? Math.min(season, h) : h;
+				const front = (h - end) * step;
+				let first = i;
+				while (values[first - 1] != null) first--;
+				const room = Math.max(0, (i - first + end - season) * step);
+				const min = front + Math.min(radius + 8, room);
+				const max = Math.min(edge - left - radius, front + room);
+				const aim = Math.min(max, Math.max(min, (previous.get(player) ?? 0) - 2));
+				return { player, min, max, aim, known: previous.has(player) };
+			}).sort((a, b) => (a.max - b.max) || (b.known - a.known) || (a.aim - b.aim));
+
+			const placed = [];
+			const next = new Map();
+			for (const { player, min, max, aim } of order) {
+				let best = { inset: min, y: ordinate(player, season), gap: -1 };
+				// Try the previous position first, then search on either side.
+				for (let d = 0; d <= max - min + 2 && best.gap < 2 * radius + 5; d += 2) {
+					for (const inset of d ? [aim + d, aim - d] : [aim]) {
+						if (inset < min || inset > max) continue;
+						const at = ordinate(player, h - inset / step);
+						if (at == null) continue;
+						let gap = Infinity;
+						for (const p of placed) gap = Math.min(gap, Math.hypot(inset - p.inset, at - p.y));
+						if (gap > best.gap) best = { inset, y: at, gap };
+					}
+				}
+				placed.push(best);
+				next.set(player, best.inset);
+			}
+			previous = next;
+			return next;
+		});
+	});
+
+	function portrait(entry) {
+		const frame = Math.floor(clock * steps);
+		const from = offsets[frame]?.get(entry.player);
+		const to = offsets[frame + 1]?.get(entry.player);
+		const u = clock * steps - frame;
+		const inset = (from ?? to) * (1 - u) + (to ?? from) * u;
+		const at = ordinate(entry.player, clock - inset / step);
+		return at == null || !inset ? entry : { x: edge - inset, y: at };
 	}
 
 	const context = $derived.by(() => {
@@ -151,6 +217,7 @@
 			{#if width && height}
 				<svg {width} {height} role="img" aria-label="Highest-rated players through {year(tick)} in this simulation">
 					<defs>
+						<clipPath id="{uid}-portrait"><circle r={radius} /></clipPath>
 						<clipPath id="{uid}-plot"><rect x={left} y="0" width={edge - left + 1} height={bottom} /></clipPath>
 					</defs>
 					{#each y.ticks(7) as rating (rating)}
@@ -200,6 +267,25 @@
 							<text class="score" x={width - 2} y={entry.label + 4} text-anchor="end">{formatArcSigned(entry.rating)}</text>
 						</g>
 					{/each}
+					{#each traces as entry (entry.player.key)}
+						{@const key = entry.player.key}
+						{@const photo = nbaHeadshotUrl(key)}
+						{@const at = portrait(entry)}
+						{#if photo}
+							<!-- The ranked list provides the same interaction by keyboard. -->
+							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+							<g class="portrait" class:quiet={active && active !== key} style:--series={entry.colour}
+								transform="translate({at.x},{at.y})"
+								in:fade={{ duration: prefersReducedMotion.current ? 0 : 230 }}
+								onpointermove={(event) => { if (event.pointerType === 'mouse') hovered = key; }}
+								onpointerleave={() => (hovered = null)}
+								onclick={() => highlight(key)}>
+								<circle r={radius + 1} />
+								<image href={photo} x={-radius} y={-radius} width={radius * 2} height={radius * 2}
+									preserveAspectRatio="xMidYMin slice" clip-path="url(#{uid}-portrait)" />
+							</g>
+						{/if}
+					{/each}
 					{#if gapNote}
 						<text class="gap-note" text-anchor="middle" x={gapNote.x} y={gapNote.y + 4}>{gapNote.text}</text>
 					{/if}
@@ -212,11 +298,14 @@
 		</div>
 	</div>
 	<div class="standings">
-		<div class="heading"><h3>{year(tick)} leaders</h3><span>Rank change</span></div>
+		<div class="heading">
+			<h3>{year(tick)} by rating</h3>
+			<span>{dollars ? 'Fair salary' : 'Rating'}</span>
+			<span title="Rank change">Rank Δ</span>
+		</div>
 		<ol>
 			{#each board as entry, i (entry.player.key)}
 				{@const player = entry.player}
-				{@const photo = nbaHeadshotUrl(player.key)}
 				<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }} in:fade={{ duration: prefersReducedMotion.current ? 0 : 250 }}>
 					<button type="button" class:show={active === player.key} style:--series={colour(player)}
 						onpointermove={(event) => { if (event.pointerType === 'mouse') hovered = player.key; }}
@@ -226,9 +315,9 @@
 						aria-pressed={held?.season === tick && held?.key === player.key}
 						onclick={() => highlight(player.key)}>
 						<span class="rank">{i + 1}</span>
-						<span class="portrait">{#if photo}<img src={photo} alt="" />{/if}</span>
+						<span class="swatch"></span>
 						<span class="full-name">{player.name}</span>
-						<strong>{formatArcSigned(entry.rating)}</strong>
+						<strong>{dollars ? formatMillions(player.path[tick]?.[3]) : formatArcSigned(entry.rating)}</strong>
 						{#if typeof entry.change === 'string'}
 							<span class="entrant">{entry.change}</span>
 						{:else if entry.change}
@@ -251,7 +340,7 @@
 <style>
 	.race {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(356px, 29cqi, 400px);
+		grid-template-columns: minmax(0, 1fr) clamp(345px, 29cqi, 390px);
 		gap: 26px;
 		margin-top: 20px;
 		--row: clamp(38px, 5.2dvh, 52px);
@@ -285,8 +374,9 @@
 	.forecast { fill: var(--accent); opacity: 0.035; }
 	.boundary { stroke: var(--graphic-muted); stroke-dasharray: 4 4; }
 	.context { stroke: var(--graphic-muted); stroke-opacity: 0.31; stroke-width: 1.15; }
-	.trail { cursor: pointer; --ink: color-mix(in srgb, var(--series) 82%, var(--text)); }
-	.trail.quiet { opacity: 0.42; }
+	.trail, .portrait { cursor: pointer; --ink: color-mix(in srgb, var(--series) 82%, var(--text)); }
+	.trail.quiet, .portrait.quiet { opacity: 0.35; }
+	.portrait circle { fill: var(--bg-surface); stroke: var(--ink); stroke-width: 2; }
 	.line, .glow, .connector { stroke: var(--ink); }
 	.line { stroke-width: 2.5; }
 	.strong .line { stroke-width: 3.5; }
@@ -302,13 +392,19 @@
 	.legend span { display: inline-flex; align-items: center; gap: 7px; }
 	.divide::before { content: ''; border-left: 1.5px dashed var(--graphic-muted); height: 12px; }
 	.other::before { content: ''; width: 18px; border-top: 2px solid var(--graphic-muted); opacity: 0.6; }
-	.standings .heading { justify-content: space-between; }
+	.standings .heading {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 65px 41px;
+		gap: 7px;
+		padding-right: 4px;
+	}
+	.standings .heading span { text-align: right; }
 	.standings p { font-size: 13px; color: var(--text-muted); }
 	ol { margin: 0; list-style: none; padding: 0; }
 	li { border-top: 1px solid var(--border-subtle); }
 	button {
 		display: grid;
-		grid-template-columns: 20px 32px minmax(0, 1fr) 42px 40px;
+		grid-template-columns: 18px 10px minmax(0, 1fr) 65px 41px;
 		align-items: center;
 		gap: 7px;
 		background: none;
@@ -325,15 +421,12 @@
 	button.show, button:hover { background: color-mix(in srgb, var(--series) 9%, transparent); }
 	button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 	.rank { text-align: center; font-size: 13px; color: var(--text-muted); }
-	.portrait {
+	.swatch {
 		border-radius: 50%;
-		width: 32px;
-		height: 32px;
-		overflow: hidden;
-		background: var(--bg-elevated);
-		border: 2px solid color-mix(in srgb, var(--series) 82%, var(--text));
+		width: 9px;
+		height: 9px;
+		background: color-mix(in srgb, var(--series) 82%, var(--text));
 	}
-	.portrait img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 	.full-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	strong { text-align: right; font-weight: 700; }
 	.delta, .same, .entrant { font-size: 13px; text-align: right; }

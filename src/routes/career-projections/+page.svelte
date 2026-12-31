@@ -12,13 +12,12 @@
     import { bestAheadAge, filterCareerArcsRows, parseCareerArcsPlayerKey, similarArcs, unpackCareerArcsPlayer } from '$lib/utils/careerArcs.js';
     import { unpackRows } from '$lib/utils/columnar.js';
     import { lastName } from '$lib/utils/daily.js';
+    import { getSeriesColor } from '$lib/utils/chartTheme.js';
+    import { MAX_CHART_PLAYERS } from '$lib/utils/careerChartSpec.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
     import { formatAsOfDate } from '$lib/utils/timeMachine.js';
 
     let { data } = $props();
-
-    // Other players drawn beside the first, from the address (?vs=) or the Compare box.
-    const MAX_RIVALS = 2;
 
     const metadata = $derived(data.metadata ?? null);
     const levels = $derived(metadata?.levels ?? []);
@@ -29,7 +28,7 @@
             peak_h: row.peak_h ?? null,
             best_age: bestAheadAge(row),
             all_star: row.tier_odds?.[2] ?? null
-        }))
+        })).sort((a, b) => (b.future_fair_salary ?? b.future_value) - (a.future_fair_salary ?? a.future_value))
     );
     // Pairs whose answer depends on how long you keep them, picked when the release was built.
     const matchups = $derived.by(() => {
@@ -50,8 +49,11 @@
     const issued = $derived(metadata?.issueDate ? formatAsOfDate(metadata.issueDate, { short: true }) : null);
 
     // A choice on the page replaces the player it was served with, until the page is served again.
-    let player = $derived(data.initialPlayer ? unpackCareerArcsPlayer(data.initialPlayer) : null);
-    let rivals = $state([]);
+    let displayed = $derived(data.initialPlayer ? [unpackCareerArcsPlayer(data.initialPlayer)] : []);
+    const player = $derived(displayed[0]);
+    const rivals = $derived(displayed.slice(1));
+    let explorerView = $state('range');
+    let leagueSelection = $derived(data.requestedPlayerKey);
     let league = $state(null);
     let initialDraw = $state(null);
     let playerQuery = $state('');
@@ -62,21 +64,21 @@
     let overview = $state(null);
 
     const selectedKey = $derived(player?.meta.player_key ?? null);
-    const shownKeys = $derived(player ? [player, ...rivals].map((shown) => String(shown.meta.player_key)) : []);
-    const featured = $derived(matchups[0] ?? null);
+    const shownKeys = $derived(displayed.map((item) => String(item.meta.player_key)));
+    const requestedKeys = $derived(pending?.keys ?? shownKeys);
+    const full = $derived(requestedKeys.length >= MAX_CHART_PLAYERS);
     const suggestions = $derived.by(() => {
-        if (!league || !player) return [];
-        const shown = new Set(rivals.map((rival) => rival.meta.player_key));
-        return similarArcs(league, rows, selectedKey, 6).filter((row) => !shown.has(row.player_key)).slice(0, 4);
+        const candidates = league && player ? similarArcs(league, rows, selectedKey, 9) : picks;
+        return candidates.filter((row) => !requestedKeys.includes(row.player_key)).slice(0, 4);
     });
 
     onMount(() => {
         if (!data.available) return;
         const params = new URL(window.location.href).searchParams;
         const vs = params.get('vs') ?? '';
-        const wanted = player ? vs.split(',').map(parseCareerArcsPlayerKey).filter(Boolean).slice(0, MAX_RIVALS) : [];
+        const wanted = vs.split(',').map(parseCareerArcsPlayerKey).filter((key) => rows.some((row) => row.player_key === key));
         // Let the charts and the table take their places before jumping to a linked player.
-        const initial = selectedKey;
+        const initial = leagueSelection;
         const loadLeague = pinnedRelease() ? releaseCareerArcsLeague() : Promise.resolve(null);
         loadLeague.then((file) => {
             const draw = Number(params.get('replay'));
@@ -88,7 +90,7 @@
                 await showPlayer('instant');
             }
         });
-        for (const key of wanted) void addRival(key);
+        if (initial && wanted.length) void choose([initial, ...wanted], { linked: true });
     });
 
     function replay(key, draw, horizon) {
@@ -106,7 +108,7 @@
 
     function searchPlayers(text) {
         if (!text.trim()) return [];
-        return filterCareerArcsRows(rows, text).slice(0, 12).map((row) => ({
+        return filterCareerArcsRows(rows, text).filter((row) => !requestedKeys.includes(row.player_key)).slice(0, 12).map((row) => ({
             nba_id: row.player_key,
             player_name: row.player_name,
             team_name: row.nba_id == null ? `${row.draft_year} draft` : `Age ${Math.floor(row.age_at_first_season)}`,
@@ -119,6 +121,7 @@
     }
 
     function syncAddress() {
+        leagueSelection = selectedKey;
         const url = new URL(window.location.href);
         url.hash = '';
         url.searchParams.delete('replay');
@@ -129,62 +132,49 @@
         replaceState(url, {});
     }
 
-    async function select(key, vs = null) {
-        const request = { key, vs };
+    // Resolve a group together so a shared comparison keeps the same order and colors.
+    async function choose(keys, { jump = false, linked = false } = {}) {
+        const request = { keys: [...new Set(keys)].slice(0, MAX_CHART_PLAYERS) };
         pending = request;
         failed = false;
         try {
-            const [next, rival] = await Promise.all([key === selectedKey ? player : loadPlayer(key), vs && loadPlayer(vs)]);
+            const group = await Promise.all(request.keys.map((key) =>
+                displayed.find((item) => item.meta.player_key === key) ?? loadPlayer(key)
+            ));
             if (pending !== request) return;
-            player = next;
-            rivals = rival ? [rival] : [];
-            syncAddress();
-            await showPlayer();
+            displayed = group;
+            explorerView = 'range';
+            if (!linked) syncAddress();
         } catch {
-            if (pending === request) {
-                failed = true;
-                await showPlayer();
-            }
+            if (pending === request) failed = true;
         } finally {
-            if (pending === request) pending = null;
+            if (pending === request) {
+                pending = null;
+                if (jump) await showPlayer();
+            }
         }
     }
 
-    function closePlayer() {
-        pending = null;
-        failed = false;
-        player = null;
-        rivals = [];
-        syncAddress();
+    function select(key, vs = null) {
+        return choose(vs ? [key, vs] : [key], { jump: true });
     }
 
-    async function addRival(key) {
-        failed = false;
-        const initial = selectedKey;
-        try {
-            const rival = await loadPlayer(key);
-            if (!initial || initial !== selectedKey || rivals.length >= MAX_RIVALS || [player, ...rivals].some((shown) => shown.meta.player_key === key)) return;
-            rivals = [...rivals, rival];
-            syncAddress();
-        } catch {
-            failed = true;
-        }
+    function add(key) {
+        return choose([...requestedKeys, key]);
     }
 
-    function removeRival(key) {
-        rivals = rivals.filter((rival) => rival.meta.player_key !== key);
-        syncAddress();
+    function remove(key) {
+        return choose(requestedKeys.filter((id) => id !== key));
     }
 
     function surprise() {
-        // Someone likely to be in the league next season, so there's a career to look at.
-        const others = rows.filter((row) => row.player_key !== selectedKey && row.s1 >= 0.9);
-        if (others.length) void select(others[Math.floor(Math.random() * others.length)].player_key);
+        const others = rows.filter((row) => !requestedKeys.includes(row.player_key) && row.s1 >= 0.9);
+        if (others.length) void add(others[Math.floor(Math.random() * others.length)].player_key);
     }
 </script>
 
 <svelte:head>
-    <title>{player ? `${player.meta.player_name} · ` : ''}Career Projections — DARKO</title>
+    <title>{leagueSelection && player ? `${player.meta.player_name} · ` : ''}Career Projections — DARKO</title>
     <meta
         name="description"
         content="Where every NBA player's career could go from here: how good he gets, when he peaks and how long he lasts."
@@ -215,46 +205,62 @@
         {/if}
 
         {#if league}
-            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} {selectedKey} onSelect={select} />
+            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} selectedKey={leagueSelection} onSelect={select} />
         {:else if leagueLoading}
             <div class="arc-loading" role="status">Loading league projections…</div>
         {/if}
 
         <section class="arc-section" id="all-players" aria-labelledby="arc-directory-title">
-            <CareerArcsDirectory {rows} {league} {metadata} {selectedKey} onSelect={select} />
+            <CareerArcsDirectory {rows} {league} {metadata} selectedKey={leagueSelection} onSelect={select} />
         </section>
 
-        <section id="player-explorer" class="arc-section" aria-labelledby="player-explorer-title">
+        <section id="player-explorer" class="arc-section" aria-labelledby="player-explorer-title" bind:this={stage} tabindex="-1">
             <div class="explorer-head">
                 <h2 id="player-explorer-title">Player explorer</h2>
                 <a class="jump" href="#all-players">Back to table ↑</a>
+            </div>
+            <div class="player-picker" data-shiny-surface="controls">
                 <div class="arc-search">
-                    <PlayerSearchField bind:query={playerQuery} results={searchPlayers(playerQuery)} placeholder="Choose a player" onSelect={(choice) => void select(String(choice.nba_id))} />
+                    <span class="picker-title">Select players to compare</span>
+                    <PlayerSearchField bind:query={playerQuery} results={searchPlayers(playerQuery)}
+                        disabled={full} placeholder={full ? 'Remove a player to add another' : 'Search for a player…'}
+                        onSelect={(choice) => void add(String(choice.nba_id))} />
+                </div>
+                <div class="picker-choices">
+                    {#if displayed.length}
+                        <div class="player-chip-list" class:many={displayed.length > 2} role="group" aria-label="Selected players">
+                            {#each displayed as item, i (item.meta.player_key)}
+                                {@const meta = item.meta}
+                                <span class="player-chip" style:--player-color={displayed.length === 1 ? 'var(--accent)' : getSeriesColor(i)}>
+                                    {#if meta.nba_id}<img src={nbaHeadshotUrl(meta.nba_id)} alt="" loading="lazy" />{/if}
+                                    <strong title={meta.player_name}>
+                                        <span class="full-name">{meta.player_name}</span>
+                                        <span class="short-name">{meta.player_name[0]}. {lastName(meta.player_name)}</span>
+                                    </strong>
+                                    <button type="button" class="chip-remove" aria-label="Remove {meta.player_name}" onclick={() => void remove(meta.player_key)}>×</button>
+                                </span>
+                            {/each}
+                        </div>
+                    {/if}
+                    {#if !full}
+                        <div class="suggestions">
+                            <span>{player && league ? 'Similar futures' : 'Add'}</span>
+                            {#each suggestions as row (row.player_key)}
+                                <button type="button" onclick={() => void add(row.player_key)}>{row.player_name}</button>
+                            {/each}
+                            <button type="button" onclick={surprise}>Surprise me</button>
+                        </div>
+                    {/if}
                 </div>
             </div>
 
-            <div class="arc-picks" data-shiny-surface="controls">
-                {#if featured}
-                    <button type="button" class="arc-pick" aria-pressed={featured.keys.join() === shownKeys.join()} onclick={() => void select(...featured.keys)}>
-                        <span class="arc-pick-pair">{#each featured.rows as row (row.player_key)}<img src={nbaHeadshotUrl(row.nba_id)} alt="" />{/each}</span>
-                        {featured.rows.map((row) => lastName(row.player_name)).join(' vs. ')}
-                    </button>
-                {/if}
-                {#each picks as row (row.player_key)}
-                    <button type="button" class="arc-pick" aria-pressed={row.player_key === selectedKey && !rivals.length} onclick={() => void select(row.player_key)}>
-                        <img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" />{row.player_name}
-                    </button>
-                {/each}
-                <button type="button" class="arc-pick arc-pick--any" onclick={surprise}>Surprise me</button>
-            </div>
-
-            <div class="arc-stage-top" bind:this={stage} tabindex="-1">
+            <div>
                 {#if failed}
                     <p class="arc-notice" role="alert">That player didn’t load. Please try again.</p>
                 {/if}
                 {#if player}
                     {#key selectedKey}
-                        <CareerArcsExplorer {player} {rivals} {levels} {ranks} {suggestions} loading={pending !== null} {searchPlayers} onCompare={(key) => void addRival(key)} onRemove={removeRival} onClose={closePlayer} onReplay={league?.replays ? replay : null} />
+                        <CareerArcsExplorer {player} {rivals} {levels} {ranks} loading={pending !== null} bind:wantedView={explorerView} onReplay={league?.replays ? replay : null} />
                     {/key}
                 {:else if pending}
                     <p role="status">Loading career…</p>
@@ -281,7 +287,12 @@
                 {#if ranks.length}<li>The levels describe how he plays, not awards or contracts. An MVP candidate, a max player and an All-Star are as valuable per game as today’s top {ranks[0]}, {ranks[1]} and {ranks[2]} players. Starters and rotation players are in the top {ranks[3]} and {ranks[4]} for value or for minutes per game.</li>{/if}
                 <li>His best season ahead is the middle of the ages at which those careers hit the best season he has left. The chance of a new best is how many of them have a season rated above today’s rating and every past season’s average. It’s about his rating alone, so more minutes don’t count.</li>
                 <li>“Today’s No. 25” is the rating of the 25th-best player in the league right now, by this measure.</li>
-                <li>Career value adds up the points he’d be worth above an average player, counting the chance that he’s no longer playing.</li>
+                {#if metadata.fairSalary}
+                    <li>Career value is the sum of his future <a href="/about/fair-salary">fair salaries</a> in 2026–27 dollars. In each simulation we take his season rating plus 2, multiply by his minutes divided by 48, then apply DARKO’s 2026–27 dollar rate. We use NPI-RAPM here in place of DPM. Missed seasons add nothing and unrated appearances are left out.</li>
+                    <li>The table averages all {metadata.draws.toLocaleString('en-US')} simulations, including careers with no more games. Below-replacement play can have negative value. These estimates measure on-court value, with no contract minimums, maximums or future cap growth.</li>
+                {:else}
+                    <li>Career value adds up the points he’d be worth above an average player, counting the chance that he’s no longer playing.</li>
+                {/if}
             </ul>
         </details>
     {/if}
@@ -360,72 +371,76 @@
         color: var(--text-muted);
     }
 
-    .arc-search {
-        width: 245px;
-        max-width: 100%;
-    }
-
-    .arc-picks {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 12px;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .arc-pick {
-        display: inline-flex;
-        flex: none;
+    .player-picker {
+        display: grid;
+        grid-template-columns: minmax(230px, 270px) minmax(0, 1fr);
+        gap: 12px 22px;
         align-items: center;
+        margin-bottom: 14px;
+    }
+
+    .picker-title {
+        display: block;
+        margin: 0 0 6px;
+        font-weight: 650;
+        font-size: 14px;
+    }
+
+    .player-chip-list, .suggestions, .player-chip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .player-chip {
+        flex-wrap: nowrap;
         gap: 8px;
-        height: 40px;
-        padding: 0 14px 0 4px;
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        background: var(--bg-surface);
-        color: var(--text);
-        font: inherit;
+        padding: 3px 5px 3px 8px;
+        border: 1px solid color-mix(in srgb, var(--player-color) 65%, var(--border));
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--player-color) 12%, var(--bg-surface));
         font-size: 13px;
-        font-weight: 600;
+        line-height: 1.2;
+    }
+
+    .short-name { display: none; }
+
+    .player-chip img {
+        width: 30px;
+        height: 30px;
+        object-fit: cover;
+        object-position: top;
+        border-bottom: 3px solid var(--player-color);
+        border-radius: 50%;
+        background: var(--bg-surface);
+    }
+
+    .player-picker button {
+        border: none;
+        font: inherit;
+        color: var(--text-secondary);
+        background: transparent;
         cursor: pointer;
     }
 
-    .arc-pick:hover {
-        border-color: var(--graphic-muted);
-    }
-
-    .arc-pick[aria-pressed='true'] {
-        border-color: var(--accent);
-        box-shadow: inset 0 0 0 1px var(--accent);
-    }
-
-    .arc-pick:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: -2px;
-    }
-
-    .arc-pick img {
-        width: 32px;
-        height: 32px;
+    .player-picker .chip-remove {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
         border-radius: 50%;
-        background: var(--bg-elevated);
-        object-fit: cover;
-        object-position: top;
+        font-size: 19px;
+        line-height: 1;
     }
 
-    .arc-pick-pair {
-        display: flex;
-    }
-
-    .arc-pick-pair img + img {
-        margin-left: -10px;
-        box-shadow: 0 0 0 2px var(--bg-surface);
-    }
-
-    .arc-pick--any {
-        padding: 0 14px;
-        border-style: dashed;
-    }
+    .chip-remove:hover { color: var(--negative); background: var(--negative-bg); }
+    .suggestions { gap: 2px 14px; color: var(--text-muted); font-size: 13px; }
+    .player-chip-list + .suggestions { margin-top: 5px; }
+    .suggestions button { padding: 5px 0; font-weight: 600; }
+    .suggestions button:hover { text-decoration: underline; color: var(--accent); }
+    .player-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
     .arc-notice {
         margin: 0 0 12px;
@@ -433,11 +448,11 @@
         font-size: 14px;
     }
 
-    .arc-stage-top:focus {
+    #player-explorer:focus {
         outline: none;
     }
 
-    .arc-stage-top, .arc-section {
+    .arc-section {
         scroll-margin-top: calc(var(--nav-sticky-offset) + 12px);
     }
 
@@ -487,9 +502,11 @@
     }
 
     @media (max-width: 768px) {
-        .arc-search {
-            width: 100%;
-        }
+        .player-picker { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+        .suggestions { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+        .player-chip { padding-left: 5px; gap: 4px; }
+        .player-chip img { width: 24px; height: 24px; }
+        .chip-remove { min-height: 30px; }
 
         .arc-panel {
             margin-inline: -4px;
@@ -515,6 +532,11 @@
     }
 
     @media (max-width: 500px) {
+        .many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .many .full-name { display: none; }
+        .many .short-name { display: inline; }
+        .many strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .many .chip-remove { flex-shrink: 0; margin-left: auto; }
         .long { display: none; }
         .short { display: inline; }
         .arc-beta, .arc-issued { font-size: 12px; }

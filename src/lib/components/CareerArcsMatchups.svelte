@@ -22,7 +22,7 @@
 			keys,
 			rows,
 			names,
-			answer: ratherHave(names, values, firstSeason),
+			answer: ratherHave(names, values, firstSeason, rows[0].future_fair_salary != null),
 			arcs: careers.map((career) => ({
 				line: d3.line().x(([season]) => x(season)).y(([, rating]) => y(rating)).curve(d3.curveMonotoneX)(career),
 				area: d3.area().x(([season]) => x(season)).y0(y(0)).y1(([, rating]) => y(Math.max(0, rating))).curve(d3.curveMonotoneX)(career)

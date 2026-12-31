@@ -1,10 +1,11 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import { releaseCareerArcsReplay } from '$lib/release/client.js';
 	import { formatArcSigned, replayStandings } from '$lib/utils/careerArcs.js';
 	import CareerArcsPlayback from './CareerArcsPlayback.svelte';
 	import CareerArcsReplayChart from './CareerArcsReplayChart.svelte';
 
-	let { league, rows, simulation = $bindable(), season = $bindable(), linkedPlayer = $bindable() } = $props();
+	let { league, rows, simulation = $bindable(), season = $bindable(), speed = $bindable(), linkedPlayer = $bindable() } = $props();
 
 	const replays = $derived(league.replays);
 	let playback = $state(null);
@@ -31,6 +32,8 @@
 	const last = $derived(Math.max(seasons.length - 1, tick));
 	const linked = $derived(linkedPlayer && rows.find((row) => row.player_key === linkedPlayer));
 	const point = $derived(linked && draw?.[linkedPlayer]?.[tick]);
+	const careerValue = $derived(linked && league.fairSalary
+		? (draw?.[linkedPlayer] ?? []).reduce((sum, season) => sum + (season?.[3] ?? 0), 0) : null);
 
 	function choose(number) {
 		playback?.stop();
@@ -62,8 +65,15 @@
 			</button>
 		</div>
 		{#if draw}
-			<CareerArcsPlayback bind:this={playback} firstSeason={league.firstSeason} {last} bind:time={season} stepButtons seasonMs={2000} />
-			<span class="count">{seasons[tick]?.playing ?? 0} of {rows.length} playing</span>
+			<label class="speed"><span>Speed</span>
+				<select aria-label="Playback speed" bind:value={speed}>
+					{#each [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4] as rate}
+						<option value={rate}>{rate}×</option>
+					{/each}
+				</select>
+			</label>
+			<CareerArcsPlayback bind:this={playback} firstSeason={league.firstSeason} {last} bind:time={season} stepButtons seasonMs={2000 / speed} />
+			<span class="count">{seasons[tick]?.playing ?? 0}<span>{' '}of {rows.length}</span> playing</span>
 		{/if}
 	</div>
 
@@ -72,33 +82,32 @@
 	{:else if !draw}
 		<p class="loading" role="status">Loading simulation {simulation}…</p>
 	{:else}
-		<CareerArcsReplayChart {seasons} time={season} firstSeason={league.firstSeason} />
+		<CareerArcsReplayChart {seasons} dollars={league.fairSalary} time={season} firstSeason={league.firstSeason} />
 		{#if linked}
-			<p class="linked">{linked.player_name} · {!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}</p>
+			<p class="linked">{linked.player_name} · {!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}{#if careerValue != null} · {formatMillions(careerValue)} career value{/if}</p>
 		{/if}
 	{/if}
 
-	<p class="caption">Simulation {simulation} pairs independent forecasts for today’s players. Future draft classes aren’t included.</p>
+	<p class="caption">{#if league.fairSalary}Fair salary is for the season shown, in 2026–27 dollars.{' '}{/if}Simulation {simulation} pairs independent forecasts for today’s players. Future draft classes aren’t included.</p>
 </div>
 
 <style>
 	.replay { container-type: inline-size; padding-top: 14px; }
 	.toolbar, .draw, label { display: flex; align-items: center; }
-	.toolbar { gap: 24px; }
+	.toolbar { gap: 18px; }
 	.draw, label { gap: 8px; }
 	label { font-size: 14px; font-weight: 600; }
-	input {
-		appearance: textfield;
+	input, select {
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background: var(--bg-surface);
 		color: var(--text);
 		font: 500 16px var(--font-mono);
-		text-align: center;
 		padding: 6px;
 		height: 36px;
-		width: 64px;
 	}
+	input { appearance: textfield; text-align: center; width: 64px; }
+	select { font: 550 14px var(--font-sans); cursor: pointer; min-width: 76px; }
 	input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 	button.shuffle {
 		display: grid;
@@ -114,7 +123,7 @@
 	}
 	button.shuffle:hover { background: var(--bg-hover); color: var(--accent); }
 	svg { stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; fill: none; }
-	button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.count, .linked { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 	.linked { font-weight: 650; margin: 8px 0 0; }
 	.caption { font-size: 12px; color: var(--text-muted); line-height: 1.45; margin: 12px 0 0; }
@@ -123,9 +132,13 @@
 		.toolbar { flex-wrap: wrap; gap: 10px; justify-content: space-between; }
 		.toolbar :global(.league-controls) { order: 3; flex-basis: 100%; }
 	}
+	@container (max-width: 485px) {
+		.speed span, .count span { display: none; }
+	}
 	@container (max-width: 420px) {
 		.draw, label { gap: 4px; }
 		label, .count { font-size: 12px; }
 		input { width: 54px; padding-inline: 2px; }
+		select { min-width: 68px; padding-inline: 4px; }
 	}
 </style>

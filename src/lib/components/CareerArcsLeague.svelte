@@ -1,4 +1,5 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import * as d3 from 'd3';
 	import CareerArcsPlayback from './CareerArcsPlayback.svelte';
 	import { flip } from 'svelte/animate';
@@ -158,7 +159,10 @@
 
 		<div class="league-list">
 			<h3>Most valuable in {seasonLabelFromEndYear(season)}</h3>
-			<p class="heads"><span>Rating</span><span title="Points above average, counting the chance he plays">Value</span></p>
+			<p class="heads">
+				{#if league.fairSalary}<span class="basis">2026–27 dollars</span>{/if}
+				<span>Rating</span><span title={league.fairSalary ? 'Expected fair salary for this season' : 'Points above average, counting the chance he plays'}>{league.fairSalary ? 'Fair salary' : 'Value'}</span>
+			</p>
 			<ol>
 				{#each listed as player, index (player.key)}
 					<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 350 }}>
@@ -166,7 +170,7 @@
 							<span class="rank">{index + 1}</span>
 							<span class="name">{player.name}</span>
 							<span class="rating">{formatArcSigned(player.rating)}</span>
-							<strong>{formatArcSigned(player.value, 0)}</strong>
+							<strong>{league.fairSalary ? formatMillions(player.value) : formatArcSigned(player.value, 0)}</strong>
 						</button>
 					</li>
 				{/each}
@@ -187,7 +191,7 @@
 	.league-body {
 		margin-top: 10px;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 296px;
+		grid-template-columns: minmax(0, 1fr) 316px;
 		gap: 20px;
 	}
 
@@ -310,6 +314,9 @@
 		width: 40px;
 	}
 
+	.league-list .heads span:last-child { width: 68px; }
+	.league-list .heads .basis { margin-right: auto; width: auto; }
+
 	.league-list ol {
 		margin: 0;
 		padding: 0;
@@ -318,7 +325,7 @@
 
 	.league-list button {
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) 40px 38px;
+		grid-template-columns: 18px minmax(0, 1fr) 40px 68px;
 		align-items: center;
 		gap: 5px;
 		width: 100%;

@@ -21,23 +21,24 @@ export async function load({ url, setHeaders }) {
             metadata: null,
             players: [],
             matchups: [],
-            initialPlayerKey: null,
+            requestedPlayerKey: null,
             initialPlayer: null,
             asOfDate
         };
     }
 
     const requested = parseCareerArcsPlayerKey(url.searchParams.get('player'));
-    // A bare URL is the league. Only a player link needs an individual forecast up front.
-    const initialPlayerKey = directory.byKey.has(requested) ? requested : null;
-    const initialPlayer = initialPlayerKey ? await getCareerArcsPlayer(initialPlayerKey) : null;
+    // Flagg opens in the explorer below the league. Only an explicit player link jumps to it.
+    const requestedPlayerKey = directory.byKey.has(requested) ? requested : null;
+    const explorerKey = requestedPlayerKey ?? '1642843';
+    const initialPlayer = directory.byKey.has(explorerKey) ? await getCareerArcsPlayer(explorerKey) : null;
 
     return {
         available: true,
         metadata: directory.metadata,
         players: packRows(directory.players),
         matchups: directory.matchups,
-        initialPlayerKey,
+        requestedPlayerKey,
         initialPlayer,
         asOfDate
     };

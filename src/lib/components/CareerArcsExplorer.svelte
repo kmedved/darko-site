@@ -4,7 +4,7 @@
 	import CareerArcsFlow from './CareerArcsFlow.svelte';
 	import CareerArcsSeasons from './CareerArcsSeasons.svelte';
 	import OffenseDefenseSplit from './OffenseDefenseSplit.svelte';
-	import PlayerSearchField from './PlayerSearchField.svelte';
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import StatTile from './StatTile.svelte';
 	import {
 		ARC_SIDES,
@@ -31,7 +31,7 @@
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
-	 * One player's career, past and possible, with up to two others beside him. The page owns who is
+	 * One player’s career, past and possible, or a group selected in the explorer. The page owns who is
 	 * shown (`player`, `rivals`); this owns how: which side of the ball, which view, which season.
 	 */
 	let {
@@ -40,40 +40,39 @@
 		levels = [],
 		ranks = [],
 		loading = false,
-		suggestions = [],
-		searchPlayers = () => [],
-		onCompare = null,
+		wantedView = $bindable('range'),
 		onProfile = false,
-		onReplay = null,
-		onClose = null,
-		onRemove = () => {}
+		onReplay = null
 	} = $props();
 
 	let side = $state('total');
-	let wantedView = $state('range');
 	let bySeason = $state(true);
-	let comparing = $state(false);
-	let compareQuery = $state('');
 	// The reader's own pick; until then the chart rests on his typical peak or next season.
 	let pickedAge = $state(null);
 	let focus = $state(null);
 
-	const meta = $derived(player.meta);
-	const color = $derived(ARC_SIDES[side].color);
+	let simulationKey = $state(null);
 	const everyone = $derived([player, ...rivals]);
+	const subject = $derived((wantedView === 'careers' && everyone.find((item) => item.meta.player_key === simulationKey)) || player);
+	const meta = $derived(subject.meta);
+	const color = $derived(ARC_SIDES[side].color);
 	const arcs = $derived(everyone.map((item, index) => ({
 		key: item.meta.player_key,
 		name: item.meta.player_name,
 		color: rivals.length ? getSeriesColor(index) : color,
 		points: careerPoints(item, side),
-		paths: index === 0 ? careerPaths(item, side) : []
+		paths: item === subject ? careerPaths(item, side) : []
 	})));
-	const points = $derived(arcs[0].points);
-	const paths = $derived(arcs[0].paths);
+	const primary = $derived(arcs.find((arc) => arc.key === meta.player_key));
+	const points = $derived(primary.points);
+	const paths = $derived(primary.paths);
 	const view = $derived(paths.length ? wantedView : 'range');
 	// Keep the other players selected while inspecting the main player's simulations.
 	const compareByAge = $derived(rivals.length > 0 && view === 'range');
-	const shownArcs = $derived(compareByAge ? arcs : [arcs[0]]);
+	// Center every player's season on the same integer age during a comparison.
+	const shownArcs = $derived(compareByAge ? arcs.map((arc) => ({
+		...arc, points: arc.points.map((point) => ({ ...point, age: Math.floor(point.age) + 0.5 }))
+	})) : [primary]);
 	const next = $derived(points.find((point) => point.kind === 'future') ?? null);
 	const bestAge = $derived(bestAheadAge(meta));
 	// The chart marks his best season ahead only when his line climbs to it. On a falling line it can sit
@@ -87,7 +86,8 @@
 
 	const shownAge = $derived(pickedAge ?? climbsTo ?? next?.age ?? points.at(-1)?.age ?? null);
 	const season = $derived(closest(points, shownAge));
-	const compared = $derived(arcs.map((arc) => ({ ...arc, point: closest(arc.points, season?.age ?? shownAge, 0.75) })));
+	const cursor = $derived(compareByAge ? Math.floor(shownAge) + 0.5 : shownAge);
+	const compared = $derived(shownArcs.map((arc) => ({ ...arc, point: arc.points.find((point) => point.age === cursor) })));
 
 	// A new player starts from his own best season ahead, with no career played out.
 	let shownKey = null;
@@ -103,8 +103,9 @@
 		return best && Math.abs(best.age - age) <= within ? best : null;
 	}
 
-	const extremes = $derived(extremePaths(paths));
+	const extremes = $derived(extremePaths(paths, subject.careerSalaries));
 	const outcome = $derived(focus === null ? null : describePath(paths[focus]));
+	const simulationValue = $derived(focus === null ? null : subject.careerSalaries?.[focus]);
 	const outcomeName = $derived(`Simulation ${focus + 1}`);
 	const outcomeText = $derived.by(() => {
 		if (!outcome) return 'Select a line to follow one simulated career. Each dot marks a last rated season.';
@@ -115,13 +116,6 @@
 		return `${outcomeName}: he peaks in ${best.seasonLabel} (${formatArcSigned(best.value)}) and ${ending}`;
 	});
 	const over = $derived(paths.filter((path) => !path.length || path.at(-1).age < (season?.age ?? 0) - 0.5).length);
-
-	function compare(key) {
-		comparing = false;
-		compareQuery = '';
-		wantedView = 'range';
-		onCompare(key);
-	}
 
 	function playOne() {
 		const others = paths.flatMap((path, index) => (path.length && index !== focus ? [index] : []));
@@ -144,9 +138,9 @@
 
 	// The best level he'll probably reach, and his chance of being there in the season shown.
 	const reach = $derived.by(() => {
-		if (season?.kind !== 'future' || !player.careerTiers.length) return null;
-		const tier = Math.min(likelyTier(bestTierOdds(player.careerTiers)), OUT_TIER - 2);
-		const odds = tierOdds(player.careerTiers, season.h).slice(0, tier + 1).reduce((sum, share) => sum + share, 0);
+		if (season?.kind !== 'future' || !subject.careerTiers.length) return null;
+		const tier = Math.min(likelyTier(bestTierOdds(subject.careerTiers)), OUT_TIER - 2);
+		const odds = tierOdds(subject.careerTiers, season.h).slice(0, tier + 1).reduce((sum, share) => sum + share, 0);
 		return { name: `${CAREER_TIERS[tier].name}${tier === 0 ? '' : ' or better'}`, odds };
 	});
 
@@ -200,11 +194,11 @@
 					<button type="button" class:active={!bySeason} aria-pressed={!bySeason} onclick={() => (bySeason = false)}>Snapshot</button>
 				</div>
 				{#if rivals.length}
-					<div class="arc-segmented" role="group" aria-label="Player shown">
+					<select aria-label="Player shown in outcome chart" value={flowPlayer.meta.player_key} onchange={(event) => (flowKey = event.currentTarget.value)}>
 						{#each everyone as item (item.meta.player_key)}
-							<button type="button" class:active={item === flowPlayer} aria-pressed={item === flowPlayer} onclick={() => (flowKey = item.meta.player_key)}>{item.meta.player_name}</button>
+							<option value={item.meta.player_key}>{item.meta.player_name}</option>
 						{/each}
-					</div>
+					</select>
 				{/if}
 			</div>
 			{#if bySeason}
@@ -217,19 +211,34 @@
 {/snippet}
 
 <section class="arc" class:is-loading={loading} aria-busy={loading} aria-labelledby="arc-player-name" data-shiny-surface="panel">
-	<header class="arc-head">
-		{#key photo}
-			{#if photo}<img class="arc-photo" src={photo} alt="" onerror={hideBrokenImage} />{/if}
-		{/key}
-		<div class="arc-title">
-			<h2 id="arc-player-name">
-				{#if onProfile}Career outlook{:else if profileHref}<a href={profileHref}>{meta.player_name}</a>{:else}{meta.player_name}{/if}
-			</h2>
-			<p class="arc-headline">{unbroken(arcHeadline(player))}{#if profileHref}{' '}<a href={profileHref}>Player page</a>{/if}</p>
-			{#if onProfile}
-				<p class="arc-measure">These projections use NPI-RAPM, measured in points above average per 100 possessions.</p>
-			{/if}
-		</div>
+	<header class="arc-head" class:comparison={compareByAge}>
+		{#if compareByAge}
+			<div class="arc-title">
+				<h2 id="arc-player-name">Career ratings by age</h2>
+				<p class="arc-headline">Move along the chart to compare the same age for all {everyone.length} players.</p>
+			</div>
+		{:else if rivals.length}
+			<label class="simulation-player" id="arc-player-name">Simulations for
+				<select value={meta.player_key} onchange={(event) => (simulationKey = event.currentTarget.value)}>
+					{#each everyone as item (item.meta.player_key)}
+						<option value={item.meta.player_key}>{item.meta.player_name}</option>
+					{/each}
+				</select>
+			</label>
+		{:else}
+			{#key photo}
+				{#if photo}<img class="arc-photo" src={photo} alt="" onerror={hideBrokenImage} />{/if}
+			{/key}
+			<div class="arc-title">
+				<h2 id="arc-player-name">
+					{#if onProfile}Career outlook{:else if profileHref}<a href={profileHref}>{meta.player_name}</a>{:else}{meta.player_name}{/if}
+				</h2>
+				<p class="arc-headline">{unbroken(arcHeadline(subject))}{#if profileHref}{' '}<a href={profileHref}>Player page</a>{/if}</p>
+				{#if onProfile}
+					<p class="arc-measure">These projections use NPI-RAPM, measured in points above average per 100 possessions.</p>
+				{/if}
+			</div>
+		{/if}
 	</header>
 	<div class="arc-controls" data-shiny-surface="controls">
 		<div class="arc-segmented" role="group" aria-label="Rating shown">
@@ -237,43 +246,20 @@
 				<button type="button" class:active={side === key} aria-pressed={side === key} onclick={() => (side = key)}>{config.label}</button>
 			{/each}
 		</div>
-		{#if onCompare && rivals.length < 2}
-			<button type="button" class="btn arc-compare-button" aria-pressed={comparing} onclick={() => (comparing = !comparing)}>Compare</button>
-		{/if}
 		{#if paths.length}
 			<div class="arc-segmented" role="group" aria-label="How the future is drawn">
 				<button type="button" class:active={view === 'range'} aria-pressed={view === 'range'} onclick={() => (wantedView = 'range')}>{rivals.length ? 'Compare by age' : 'Likely range'}</button>
 				<button type="button" class:active={view === 'careers'} aria-pressed={view === 'careers'} onclick={() => (wantedView = 'careers')}>Simulations ({paths.length})</button>
 			</div>
 		{/if}
-		{#if onClose}<button type="button" class="btn btn-icon" aria-label="Close player explorer" title="Close player" onclick={onClose}>×</button>{/if}
 	</div>
-
-	{#if comparing}
-		<div class="arc-compare">
-			<div class="arc-compare-search">
-				<PlayerSearchField
-					bind:query={compareQuery}
-					results={searchPlayers(compareQuery)}
-					placeholder="Compare with…"
-					onSelect={(choice) => compare(String(choice.nba_id))}
-				/>
-			</div>
-			{#if suggestions.length}
-				<span class="arc-suggest">Similar futures:</span>
-				{#each suggestions as row (row.player_key)}
-					<button type="button" class="btn btn-sm" onclick={() => compare(row.player_key)}>{row.player_name}</button>
-				{/each}
-			{/if}
-		</div>
-	{/if}
 
 	<div class="arc-stage" use:stayInView>
 		<div class="arc-season">
 			{#if season}
 				<p class="arc-season-when">
 					{#if compareByAge}
-						<strong>At age {age(season.age)}</strong>
+						<strong>At age {age(cursor)}</strong>
 					{:else}
 						<strong>{season.kind === 'now' ? 'Right now' : season.seasonLabel}</strong>
 						<span>Age {age(season.age)}</span>
@@ -287,9 +273,6 @@
 								<span class="arc-rival-name">{arc.name}</span>
 								<strong>{formatArcSigned(arc.point?.value)}</strong>
 								<small>{!arc.point ? 'No rating' : arc.point.kind === 'future' ? `${unbroken(arc.point.seasonLabel)}, ${formatArcOdds(arc.point.play)} plays` : unbroken(arc.point.seasonLabel)}</small>
-								{#if arc.key !== meta.player_key}
-									<button type="button" aria-label="Remove {arc.name}" onclick={() => onRemove(arc.key)}>×</button>
-								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -308,6 +291,9 @@
 						{#if season.kind === 'future'}
 							<div><dt>Chance he plays</dt><dd>{formatArcOdds(season.play)}</dd></div>
 							{#if reach}<div><dt>{reach.name}</dt><dd>{formatArcOdds(reach.odds)}</dd></div>{/if}
+							{#if season.fairSalary != null}
+								<div><dt>Expected fair salary</dt><dd>{formatMillions(season.fairSalary)}</dd></div>
+							{/if}
 							<div><dt>Minutes if he plays</dt><dd>{formatArcInt(season.minutes)}</dd></div>
 						{:else if season.kind === 'past'}
 							<div><dt>Games</dt><dd>{formatArcInt(season.games)}</dd></div>
@@ -324,7 +310,7 @@
 		</div>
 
 		<div class="arc-plot">
-			<CareerArcChart arcs={shownArcs} {view} bestAge={climbsTo} {focus} levels={side === 'total' ? levels : []} selectedAge={shownAge} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
+			<CareerArcChart arcs={shownArcs} {view} bestAge={climbsTo} {focus} levels={side === 'total' ? levels : []} selectedAge={cursor} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
 		</div>
 	</div>
 
@@ -337,6 +323,7 @@
 			</div>
 			<p aria-live="polite">
 				{#if rivals.length}<strong>{meta.player_name}</strong>{' · '}{/if}{unbroken(outcomeText)}
+				{#if simulationValue != null}{' '}<strong>{formatMillions(simulationValue)} in career value.</strong>{/if}
 				<span>By {unbroken(season?.seasonLabel ?? '')}, {over} of these {paths.length} {over === 1 ? 'is' : 'are'} over.</span>
 				{#if onReplay && focus !== null}
 					<button type="button" class="arc-replay-link" onclick={() => onReplay(meta.player_key, focus + 1)}>Replay #{focus + 1} across the league ↑</button>
@@ -361,7 +348,11 @@
 		{/if}
 		<StatTile label="Seasons left" value={formatArcInt(meta.remaining_qual_seasons * 10) === '—' ? '—' : meta.remaining_qual_seasons.toFixed(1)} detail="On average, after this season" />
 		<StatTile label="Playing in {player.years[4].seasonLabel}" value={formatArcOdds(player.years[4].p_play)} detail={player.years[9]?.p_play >= 0.05 ? `${formatArcOdds(player.years[9].p_play)} in ${player.years[9].seasonLabel}` : ''} />
-		<StatTile label="Career value ahead" value={formatArcSigned(meta.future_value, 0)} detail="Points above average still to come" />
+		{#if meta.future_fair_salary != null}
+			<StatTile label="Career value ahead" value={formatMillions(meta.future_fair_salary)} detail="Total fair salary in 2026–27 dollars" />
+		{:else}
+			<StatTile label="Career value ahead" value={formatArcSigned(meta.future_value, 0)} detail="Points above average still to come" />
+		{/if}
 	</div>
 
 	{@render flow()}
@@ -409,7 +400,6 @@
 		min-width: 0;
 	}
 
-	.arc-compare,
 	.arc-stage,
 	.arc-careers {
 		flex: 0 0 100%;
@@ -498,44 +488,21 @@
 	}
 
 	:global(.arc-segmented button:focus-visible),
-	.arc-season-rivals button:focus-visible {
+	select:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
 
-	.arc-compare {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		margin: 12px 0 6px;
-	}
-
-	.arc-compare-search {
-		flex: 0 1 260px;
-	}
-
-	.arc-compare-button {
-		height: auto;
+	.simulation-player { font-size: 14px; font-weight: 600; }
+	select {
+		max-width: 100%;
 		min-height: 36px;
-	}
-
-	.arc-season-rivals button {
-		width: 24px;
-		height: 24px;
-		border: 0;
-		border-radius: 50%;
-		background: none;
-		color: var(--text-muted);
-		font: inherit;
-		font-size: 17px;
-		line-height: 1;
-		cursor: pointer;
-	}
-
-	.arc-season-rivals button:hover {
-		background: var(--bg-hover);
+		padding: 5px 10px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--bg-surface);
 		color: var(--text);
+		font: 600 14px var(--font-sans);
 	}
 
 	.arc-dot {
@@ -558,9 +525,9 @@
 		min-width: 0;
 	}
 
-	/* Above the chart, where a finger on it doesn't cover the numbers. A fixed size, so moving along
-	   the chart never shifts the page. */
+	/* Show the chart immediately under the controls, with its readout beside it or below. */
 	.arc-season {
+		order: 1;
 		display: grid;
 		grid-template-columns: auto auto 1fr;
 		align-content: start;
@@ -634,7 +601,7 @@
 
 	.arc-season-rivals li {
 		display: grid;
-		grid-template-columns: 10px minmax(0, 1fr) 48px 78px 24px;
+		grid-template-columns: 10px minmax(0, 1fr) 48px 95px;
 		align-items: baseline;
 		gap: 8px;
 		max-width: 420px;
@@ -655,11 +622,6 @@
 
 	.arc-season-rivals strong {
 		text-align: right;
-	}
-
-	.arc-suggest {
-		color: var(--text-secondary);
-		font-size: 13px;
 	}
 
 	.arc-clock {
@@ -820,13 +782,12 @@
 	/* Beside the chart when there's width for both: a desktop, or a small screen on its side. */
 	@container arc (min-width: 860px) {
 		.arc-stage {
-			grid-template-columns: minmax(0, 1fr) 212px;
+			grid-template-columns: minmax(0, 1fr) 246px;
 			align-items: center;
 			gap: 12px;
 		}
 
 		.arc-season {
-			order: 1;
 			grid-template-columns: minmax(0, 1fr);
 			gap: 10px;
 			min-height: 232px;
@@ -859,11 +820,7 @@
 		}
 
 		.arc-season-rivals small {
-			grid-column: 2;
-		}
-
-		.arc-season-rivals button {
-			justify-self: end;
+			grid-column: 2 / -1;
 		}
 	}
 
@@ -911,6 +868,10 @@
 		.arc-headline {
 			font-size: 14px;
 		}
+
+		.comparison .arc-headline { display: none; }
+		.arc-season-rivals li { grid-template-columns: 10px minmax(0, 1fr) 40px 94px; gap: 6px; }
+
 
 		/* His name above is the same link. */
 		.arc-headline a {

@@ -161,8 +161,8 @@
 	});
 
 	const evenOdds = $derived(single && main?.points.find((point) => point.kind === 'future')?.play >= 0.5 ? evenOddsPoint(main.points) : null);
-	const selected = $derived(selectedAge === null ? [] : arcs.map((arc) => nearest(arc.points, selectedAge)).filter(Boolean));
-	const cursorAge = $derived(selected[0]?.age ?? null);
+	const selected = $derived(selectedAge === null ? [] : arcs.map((arc) => nearest(arc.points, selectedAge)));
+	const cursorAge = $derived(single ? selected[0]?.age ?? null : selectedAge);
 	const peak = $derived(single && bestAge !== null ? nearest(main.points.filter((point) => point.kind === 'future'), bestAge) : null);
 	const focused = $derived(chart?.paths.find((path) => path.index === focus) ?? null);
 
@@ -257,12 +257,14 @@
 		const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
 		if (!move) return;
 		event.preventDefault();
-		const points = main.points.filter((point) => point.age <= chart.x.domain()[1]);
-		const index = points.indexOf(nearest(points, selectedAge ?? points[0].age));
-		onselect(points[Math.max(0, Math.min(points.length - 1, index + move))].age);
+		const ages = [...new Set(arcs.flatMap((arc) => arc.points.map((point) => point.age)))]
+			.filter((age) => age <= chart.x.domain()[1]).sort((a, b) => a - b);
+		const index = d3.bisectCenter(ages, selectedAge ?? ages[0]);
+		onselect(ages[Math.max(0, Math.min(ages.length - 1, index + move))]);
 	}
 
 	const spoken = $derived.by(() => {
+		if (!single) return selected.flatMap((point, i) => point ? [`${arcs[i].name} ${formatArcSigned(point.value)}`] : []).join(', ');
 		const point = selected[0];
 		if (!point) return '';
 		const chance = point.kind === 'future' ? `, ${Math.round(point.play * 100)}% chance he plays` : '';
@@ -277,9 +279,9 @@
 	style:min-height={width ? `${height}px` : undefined}
 	role="slider"
 	tabindex="0"
-	aria-label="Season"
-	aria-valuemin={Math.floor(main?.points[0]?.age ?? 0)}
-	aria-valuemax={Math.floor(main?.points.at(-1)?.age ?? 0)}
+	aria-label={single ? 'Season' : 'Age'}
+	aria-valuemin={Math.floor(d3.min(arcs, (arc) => arc.points[0]?.age) ?? 0)}
+	aria-valuemax={Math.floor(chart?.x.domain()[1] ?? 0)}
 	aria-valuenow={Math.floor(cursorAge ?? 0)}
 	aria-valuetext={spoken}
 	{onkeydown}
@@ -390,7 +392,7 @@
 			{/if}
 
 			{#each selected as point, index (index)}
-				{#if point.kind === 'future' && view === 'range'}
+				{#if point?.kind === 'future' && view === 'range'}
 					<circle class="mark" cx={chart.x(point.age)} cy={chart.y(point.value)} r="5.5" style:fill={arcs[index]?.color} />
 				{/if}
 			{/each}

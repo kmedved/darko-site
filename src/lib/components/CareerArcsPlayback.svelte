@@ -26,11 +26,13 @@
 		}
 		if (time >= last) time = 0;
 		playing = true;
-		const from = time;
-		const started = performance.now();
+		// Apply the current speed only to the interval since the last frame.
+		let elapsed = time;
+		let previous = performance.now();
 		const tick = (now) => {
 			// A frame can be timestamped just before the click that requested it.
-			const elapsed = from + Math.max(0, now - started) / seasonMs;
+			elapsed += Math.max(0, now - previous) / seasonMs;
+			previous = Math.max(previous, now);
 			// Reduced motion steps a season at a time instead of gliding.
 			time = Math.min(last, prefersReducedMotion.current ? Math.floor(elapsed) : elapsed);
 			if (time >= last) stop();
