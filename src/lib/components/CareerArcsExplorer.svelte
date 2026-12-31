@@ -177,7 +177,7 @@
 			<div class="arc-flow-head">
 				<h3 id="arc-flow-title">What could he become?</h3>
 				{#if rivals.length}
-					<div class="segmented" role="group" aria-label="Player shown">
+					<div class="arc-segmented" role="group" aria-label="Player shown">
 						{#each everyone as item (item.meta.player_key)}
 							<button type="button" class:active={item === flowPlayer} aria-pressed={item === flowPlayer} onclick={() => (flowKey = item.meta.player_key)}>{item.meta.player_name}</button>
 						{/each}
@@ -202,7 +202,7 @@
 		</div>
 	</header>
 	<div class="arc-controls" data-shiny-surface="controls">
-		<div class="segmented" role="group" aria-label="Rating shown">
+		<div class="arc-segmented" role="group" aria-label="Rating shown">
 			{#each Object.entries(ARC_SIDES) as [key, config] (key)}
 				<button type="button" class:active={side === key} aria-pressed={side === key} onclick={() => (side = key)}>{config.label}</button>
 			{/each}
@@ -211,7 +211,7 @@
 			<button type="button" class="btn arc-compare-button" aria-pressed={comparing} onclick={() => (comparing = !comparing)}>Compare</button>
 		{/if}
 		{#if paths.length && !rivals.length}
-			<div class="segmented" role="group" aria-label="How the future is drawn">
+			<div class="arc-segmented" role="group" aria-label="How the future is drawn">
 				<button type="button" class:active={view === 'range'} aria-pressed={view === 'range'} onclick={() => (wantedView = 'range')}>Likely range</button>
 				<button type="button" class:active={view === 'careers'} aria-pressed={view === 'careers'} onclick={() => (wantedView = 'careers')}>Possible careers</button>
 			</div>
@@ -336,37 +336,19 @@
 
 	{@render flow()}
 
-	{#if meta.tier_odds || lastSeasons.length}
-		<div class="arc-minis">
-			{#if meta.tier_odds}
-				<figure class="arc-mini" data-shiny-surface="panel">
-					<figcaption>How good could he get? <small>Chance he has at least one more season as…</small></figcaption>
-					<ol class="ladder">
-						{#each meta.tier_odds as odds, tier (tier)}
-							<li>
-								<span class="ladder-name">{CAREER_TIERS[tier].name}</span>
-								<span class="ladder-track"><span style:width="{odds * 100}%"></span></span>
-								<strong>{formatArcOdds(odds)}</strong>
-							</li>
-						{/each}
-					</ol>
-				</figure>
-			{/if}
-			{#if lastSeasons.length && hasPlayed}
-				<figure class="arc-mini" data-shiny-surface="panel">
-					<figcaption>When does he retire? <small>Chance each season is his last</small></figcaption>
-					<div class="bars" role="img" aria-label="Chance each season is his last. Most likely: {seasonLabelFromEndYear(likeliest.season)}.">
-						{#each lastSeasons as bar, index (bar.season)}
-							<div class="bar" class:top={bar === likeliest} title="{seasonLabelFromEndYear(bar.season)}{bar.orLater ? ' or later' : ''}: {formatArcOdds(bar.odds)}">
-								<span class="bar-value">{bar === likeliest ? formatArcOdds(bar.odds) : ''}</span>
-								<span class="bar-fill" style:height="{(bar.odds / likeliest.odds) * 100}px"></span>
-								<span class="bar-label">{(lastSeasons.length - 1 - index) % labelEvery ? '' : `${bar.season}${bar.orLater ? '+' : ''}`}</span>
-							</div>
-						{/each}
+	{#if lastSeasons.length && hasPlayed}
+		<figure class="arc-mini" data-shiny-surface="panel">
+			<figcaption>When does he retire? <small>Chance each season is his last</small></figcaption>
+			<div class="bars" role="img" aria-label="Chance each season is his last. Most likely: {seasonLabelFromEndYear(likeliest.season)}.">
+				{#each lastSeasons as bar, index (bar.season)}
+					<div class="bar" class:top={bar === likeliest} title="{seasonLabelFromEndYear(bar.season)}{bar.orLater ? ' or later' : ''}: {formatArcOdds(bar.odds)}">
+						<span class="bar-value">{bar === likeliest ? formatArcOdds(bar.odds) : ''}</span>
+						<span class="bar-fill" style:height="{(bar.odds / likeliest.odds) * 100}px"></span>
+						<span class="bar-label">{(lastSeasons.length - 1 - index) % labelEvery ? '' : `${bar.season}${bar.orLater ? '+' : ''}`}</span>
 					</div>
-				</figure>
-			{/if}
-		</div>
+				{/each}
+			</div>
+		</figure>
 	{/if}
 {/if}
 
@@ -449,14 +431,14 @@
 		margin-top: 8px;
 	}
 
-	.segmented {
+	:global(.arc-segmented) {
 		display: inline-flex;
 		padding: 2px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 	}
 
-	.segmented button {
+	:global(.arc-segmented button) {
 		min-height: 30px;
 		padding: 0 11px;
 		border: 0;
@@ -470,16 +452,16 @@
 		cursor: pointer;
 	}
 
-	.segmented button:hover {
+	:global(.arc-segmented button:hover) {
 		color: var(--text);
 	}
 
-	.segmented button.active {
+	:global(.arc-segmented button.active) {
 		background: var(--text);
 		color: var(--bg-surface);
 	}
 
-	.segmented button:focus-visible,
+	:global(.arc-segmented button:focus-visible),
 	.arc-season-rivals button:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
@@ -657,52 +639,6 @@
 		background: var(--text);
 	}
 
-	.ladder {
-		display: grid;
-		gap: 9px;
-		margin: 14px 0 2px;
-		padding: 0;
-		list-style: none;
-	}
-
-	.ladder li {
-		display: grid;
-		grid-template-columns: 108px minmax(0, 1fr) 46px;
-		align-items: center;
-		gap: 10px;
-		font-size: 13px;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.ladder-name {
-		color: var(--text-secondary);
-	}
-
-	.ladder-track {
-		height: 16px;
-		overflow: hidden;
-		border-radius: 3px;
-		background: var(--bg-elevated);
-	}
-
-	.ladder-track span {
-		display: block;
-		height: 100%;
-		border-radius: 0 3px 3px 0;
-		background: var(--accent);
-		transition: width 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-	}
-
-	.ladder strong {
-		text-align: right;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ladder-track span {
-			transition: none;
-		}
-	}
-
 	.arc-careers-play {
 		display: flex;
 		flex: none;
@@ -749,11 +685,11 @@
 		margin-bottom: 4px;
 	}
 
-	.arc-flow .segmented {
+	.arc-flow :global(.arc-segmented) {
 		max-width: 100%;
 	}
 
-	.arc-flow .segmented button {
+	.arc-flow :global(.arc-segmented button) {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -764,33 +700,23 @@
 		font-size: 18px;
 	}
 
-	.arc-minis {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 12px;
-	}
-
 	.arc-mini {
 		min-width: 0;
 		margin: 0;
-		padding: 14px 16px 12px;
+		padding: 18px 20px 14px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-surface);
 	}
 
-	.arc-mini:only-child {
-		grid-column: 1 / -1;
-	}
-
 	.arc-mini figcaption {
-		font-size: 14px;
+		font-size: 18px;
 		font-weight: 700;
 	}
 
 	.arc-mini small {
 		color: var(--text-muted);
-		font-size: 12px;
+		font-size: 13px;
 		font-weight: 400;
 	}
 
@@ -821,7 +747,7 @@
 
 	.bar-fill {
 		width: 100%;
-		max-width: 26px;
+		max-width: 44px;
 		min-height: 1px;
 		border-radius: 3px 3px 0 0;
 		background: color-mix(in srgb, var(--accent) 45%, var(--bg-surface));
@@ -897,9 +823,14 @@
 			padding: 14px 12px;
 		}
 
-		.arc-flow {
+		.arc-flow,
+		.arc-mini {
 			margin-inline: -4px;
 			padding: 14px 12px;
+		}
+
+		.arc-mini small {
+			display: block;
 		}
 
 		.arc-photo {
@@ -939,7 +870,7 @@
 			display: none;
 		}
 
-		.segmented button {
+		:global(.arc-segmented button) {
 			min-height: 36px;
 			padding: 0 9px;
 		}
@@ -973,10 +904,6 @@
 			flex: 1 1 auto;
 			min-height: 40px;
 			padding-inline: 8px;
-		}
-
-		.arc-minis {
-			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

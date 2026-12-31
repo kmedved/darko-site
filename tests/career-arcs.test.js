@@ -5,25 +5,24 @@ import assert from 'node:assert/strict';
 
 import {
     arcHeadline,
+    becomes,
+    bestTierOdds,
     biggestCareers,
     buildCareerArcsLeague,
     CAREER_ARCS_CSV_COLUMNS,
     careerArcsLongevityProfile,
-    careerFlow,
     careerPaths,
     careerPoints,
     careerShareBehind,
     evenOddsPoint,
     extremePaths,
     filterCareerArcsRows,
-    flowStops,
     formatArcOdds,
     formatArcSigned,
     lastSeasonOdds,
     leagueCareer,
     leagueFrame,
-    likelyTier,
-    OUT_TIER,
+    outcomeSeasons,
     parseCareerArcsPlayerKey,
     peakAgeAhead,
     ratherHave,
@@ -145,19 +144,24 @@ test('simulated careers sort into levels by season', () => {
     assert.deepEqual(unpackCareerArcsPlayer({ ...flagg, career_tiers: '0-01 345 3 ' }).careerTiers, careers);
     assert.deepEqual(tierOdds(careers, 1), [0.25, 0, 0, 0.5, 0, 0, 0.25]);
     assert.deepEqual(tierOdds(careers, 2), [0, 0, 0, 0, 0.25, 0, 0.75]);
-    assert.deepEqual(likelyTier(careers), { tier: 3, h: 1 });
+    // The best of each: MVP candidate, starter, starter, and never plays again.
+    assert.deepEqual(bestTierOdds(careers), [0.25, 0, 0, 0.5, 0, 0, 0.25]);
+});
 
-    const stops = [0, 1, 3];
-    const all = careerFlow(careers, stops, 2);
-    assert.deepEqual(all.nodes, [[0, 0, 4, 0, 0, 0, 0], [1, 0, 0, 2, 0, 0, 1], [1, 0, 0, 0, 0, 1, 2]]);
-    assert.equal(all.links[1][3][OUT_TIER], 1);
-    const starters = careerFlow(careers, stops, 2, { stop: 1, tier: 3 });
-    assert.equal(starters.total, 2);
-    assert.deepEqual(starters.nodes[2], [0, 0, 0, 0, 0, 1, 1]);
-
-    const long = Array.from({ length: 10 }, (_, index) => '3'.repeat(index + 8));
-    assert.deepEqual(flowStops(long, 3, 5), [0, 5, 10, 15, 20]);
-    assert.deepEqual(flowStops(long, null, 9), [1, 3, 5, 7, 9, 11, 13, 15, 17]);
+test('what he could become reads as the outcome he is likelier than not to reach', () => {
+    const rising = [0.61, 0.27, 0.06, 0.06, 0, 0, 0];
+    assert.equal(becomes(rising, 3), '61% chance he becomes an MVP candidate.');
+    assert.equal(becomes(rising, 0), '61% chance he has another season as an MVP candidate.');
+    assert.equal(becomes([0, 0, 0.1, 0.6, 0.2, 0, 0.1], 3), '70% chance he has another season as a starter or better.');
+    assert.equal(becomes([0, 0, 0.1, 0.6, 0.2, 0, 0.1], 3, '2031-32'), '70% chance he’s a starter or better in 2031-32.');
+    assert.equal(becomes([0, 0, 0, 0, 0.2, 0.4, 0.4], 4, '2031-32'), '60% chance he’s in the league in 2031-32.');
+    assert.equal(becomes([0, 0, 0, 0, 0.1, 0.1, 0.8], 5, '2031-32'), '80% chance he’s out of the league in 2031-32.');
+    assert.equal(becomes([0, 0, 0, 0, 0.1, 0.1, 0.8], 5), '80% chance this is his last season.');
+    // A rookie yet to play has no season to have another of.
+    assert.equal(becomes([0, 0, 0, 0.1, 0.2, 0.3, 0.4], null), '60% chance he plays in the NBA.');
+    assert.equal(becomes([0, 0, 0, 0.1, 0.1, 0.1, 0.7], null), '70% chance he doesn’t play in the NBA.');
+    assert.deepEqual(outcomeSeasons(['3'.repeat(12)]), [3, 5, 10]);
+    assert.deepEqual(outcomeSeasons(['33']), [1, 3, 5]);
 });
 
 test('the chance each season is his last adds up to one', () => {

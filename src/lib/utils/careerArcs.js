@@ -153,49 +153,38 @@ export function tierOdds(careers, h) {
     return odds;
 }
 
-/**
- * The seasons to draw his careers at, as `h`: evenly spaced, at most `most` of them, from this season
- * (when he has a tier now) to the one where `over` of his careers are.
- */
-export function flowStops(careers, tierNow, most, over = 0.9) {
-    const longest = Math.max(...careers.map((career) => career.length));
-    let last = 1;
-    while (last < longest && tierOdds(careers, last)[OUT_TIER] < over) last += 1;
-    const from = tierNow == null ? 1 : 0;
-    const step = Math.max(1, Math.ceil((last - from) / (most - 1)));
-    const count = Math.max(4, Math.ceil((last - from) / step) + 1);
-    return Array.from({ length: count }, (_, index) => from + index * step);
-}
-
-/**
- * How many careers are in each tier at each stop, and how many move between each pair on the way to
- * the next. `through` ({ stop, tier }) keeps only the careers that are in that tier at that stop.
- */
-export function careerFlow(careers, stops, tierNow, through = null) {
-    const empty = () => Array(CAREER_TIERS.length).fill(0);
-    const nodes = stops.map(empty);
-    const links = stops.slice(1).map(() => CAREER_TIERS.map(empty));
-    const routes = [];
+/** The share of the simulated careers whose best season still to come is in each tier. */
+export function bestTierOdds(careers) {
+    const odds = Array(CAREER_TIERS.length).fill(0);
     for (const career of careers) {
-        const route = stops.map((h) => (h === 0 ? tierNow : tierAt(career, h)));
-        if (through && route[through.stop] !== through.tier) continue;
-        routes.push(route);
-        route.forEach((tier, stop) => {
-            nodes[stop][tier] += 1;
-            if (stop) links[stop - 1][route[stop - 1]][tier] += 1;
-        });
+        const best = Math.min(OUT_TIER, ...Array.from(career, (_, index) => tierAt(career, index + 1)));
+        odds[best] += 1 / careers.length;
     }
-    return { total: routes.length, nodes, links, routes };
+    return odds;
 }
 
-/** The best tier he's likelier than not to reach or beat next season, and how long that holds: { tier, h }. */
-export function likelyTier(careers) {
-    const atLeast = (tier, h) => tierOdds(careers, h).slice(0, tier + 1).reduce((sum, odds) => sum + odds, 0);
-    const tier = CAREER_TIERS.findIndex((_, index) => atLeast(index, 1) >= 0.5);
-    if (tier === OUT_TIER) return { tier, h: 1 };
-    let h = 1;
-    while (atLeast(tier, h + 1) >= 0.5) h += 1;
-    return { tier, h };
+/** Three seasons to look at one by one, as `h`: nearer ones for a player whose career is nearly over. */
+export function outcomeSeasons(careers) {
+    if (!careers.length) return [];
+    return tierOdds(careers, 10)[OUT_TIER] < 0.95 ? [3, 5, 10] : [1, 3, 5];
+}
+
+/**
+ * The outcome he's likelier than not to match or beat, as a sentence: in `season`, or at any time
+ * from here on when that's null.
+ */
+export function becomes(odds, tierNow, season = null) {
+    let chance = 0;
+    const tier = odds.findIndex((share) => (chance += share) >= 0.5);
+    if (tier === OUT_TIER || tier === -1) {
+        const out = season ? `he’s out of the league in ${season}` : tierNow == null ? 'he doesn’t play in the NBA' : 'this is his last season';
+        return `${formatArcOdds(odds[OUT_TIER])} chance ${out}.`;
+    }
+    const lead = `${formatArcOdds(chance)} chance he`;
+    if (tier === OUT_TIER - 1) return season ? `${lead}’s in the league in ${season}.` : `${lead} plays ${tierNow == null ? 'in the NBA' : 'another season'}.`;
+    const level = `${CAREER_TIERS[tier].is}${tier === 0 ? '' : ' or better'}`;
+    if (season) return `${lead}’s ${level} in ${season}.`;
+    return tierNow != null && tierNow <= tier ? `${lead} has another season as ${level}.` : `${lead} becomes ${level}.`;
 }
 
 /**

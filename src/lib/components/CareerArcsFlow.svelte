@@ -1,342 +1,147 @@
 <script>
 	import { untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, likelyTier, tierAt, unbroken } from '$lib/utils/careerArcs.js';
+	import { cubicInOut, cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion, Tween } from 'svelte/motion';
+	import { CAREER_TIERS, becomes, bestTierOdds, careerPoints, formatArcOdds, formatArcSigned, outcomeSeasons, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
+	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
-	 * Every simulated career at once, season by season: a lane for each level of play, bands as wide as
-	 * the share of careers making each move. Picking a level in a season keeps only the careers that
-	 * pass through it. `ranks` says where each level sits in today's league (top 5, top 15…).
+	 * Where he is now, and what he could become: one band to each level of play, as wide as the share
+	 * of his simulated careers that get there. It opens on the best level he still reaches; the other
+	 * choices are his level in one season. `ranks` says where each level sits in today's league.
 	 */
 	let { player, ranks = [] } = $props();
 
 	const uid = $props.id();
-	const TOP = 44;
-	const GAP = 7;
-	const NODE = 9;
-	const DOTS = 260;
-	// How long a dot takes from one season drawn to the next, and how far apart the dots set off.
-	const STEP_MS = 620;
-	const SPREAD_MS = 900;
+	const NODE = 10;
 
 	let width = $state(0);
 	let screenHeight = $state(800);
 	$effect(() => {
 		if (width) screenHeight = window.innerHeight;
 	});
-	let picked = $state(null);
-	let hovered = $state(null);
-	let canvas = $state(null);
-	// How far across the bands have been drawn, 0 to 1.
-	let drawn = $state(1);
+	// How many seasons ahead to look, or null for the best he reaches in any of them.
+	let ahead = $state(null);
 
 	const meta = $derived(player.meta);
 	const careers = $derived(player.careerTiers);
-	const narrow = $derived(width < 560);
-	const left = $derived(narrow ? 66 : 128);
-	const right = $derived(narrow ? 44 : 48);
-	// All of it, under its heading, on whatever screen there is.
-	const height = $derived(TOP + Math.max(270, Math.min(440, screenHeight - 250)));
-
-	const stops = $derived(narrow ? flowStops(careers, meta.tier_now, 5, 0.8) : flowStops(careers, meta.tier_now, width < 820 ? 7 : 9));
+	const now = $derived(careerPoints(player).find((point) => point.kind === 'now') ?? null);
+	const photo = $derived(nbaHeadshotUrl(meta.nba_id));
 	const firstSeason = $derived(player.years[0].target_season);
-	const seasonAt = (stop) => seasonLabelFromEndYear(firstSeason - 1 + stops[stop]);
-	const ageAt = (stop) => Math.floor(meta.age_at_first_season - 1 + stops[stop]);
+	const seasonAt = (h) => seasonLabelFromEndYear(firstSeason - 1 + h);
 
-	const all = $derived(careerFlow(careers, stops, meta.tier_now));
-	// A choice is a level in a season. A screen that draws fewer seasons shows it at the nearest one.
-	const through = $derived.by(() => {
-		const choice = picked ?? hovered;
-		if (!choice) return null;
-		const nearest = stops.reduce((best, h, stop) => ((h === 0) === (choice.h === 0) && !(Math.abs(stops[best] - choice.h) <= Math.abs(h - choice.h)) ? stop : best), -1);
-		return all.nodes[nearest]?.[choice.tier] ? { stop: nearest, tier: choice.tier } : null;
-	});
-	const traced = $derived(through ? careerFlow(careers, stops, meta.tier_now, through) : null);
-	const flow = $derived(traced ?? all);
+	const seasons = $derived(outcomeSeasons(careers));
+	const h = $derived(seasons.includes(ahead) ? ahead : null);
+	const odds = $derived(h === null ? bestTierOdds(careers) : tierOdds(careers, h));
+	const story = $derived(becomes(odds, meta.tier_now, h === null ? null : seasonAt(h)));
 
-	$effect.pre(() => {
-		meta.player_key;
-		picked = null;
-		hovered = null;
-	});
+	const narrow = $derived(width > 0 && width < 560);
+	const left = $derived(narrow ? 82 : 196);
+	const right = $derived(narrow ? 142 : 250);
+	const least = $derived(height < 370 ? 28 : 38);
+	// All of it, under its heading, on whatever screen there is.
+	const height = $derived(Math.max(290, Math.min(430, screenHeight - 210)));
+
+	// Bands slide from one answer to the next.
+	const shares = Tween.of(() => odds, { duration: () => (prefersReducedMotion.current ? 0 : 550), easing: cubicInOut });
+	const drawn = new Tween(1, { duration: 1100, easing: cubicOut });
 
 	const layout = $derived.by(() => {
-		if (!(width > 0)) return null;
-		const x = (stop) => left + ((width - right - left - NODE) * stop) / (stops.length - 1);
-		// Each lane is as tall as its busiest season needs, and never too thin for its name.
-		const least = narrow || height < 390 ? 24 : 30;
-		const busiest = CAREER_TIERS.map((_, tier) => Math.max(...all.nodes.map((node) => node[tier])) / all.total);
-		const room = height - TOP - GAP * (CAREER_TIERS.length - 1);
-		let scale = room;
-		for (let pass = 0; pass < CAREER_TIERS.length; pass += 1) {
-			const thin = busiest.filter((share) => share * scale < least);
-			scale = (room - thin.length * least) / Math.max(0.01, busiest.reduce((sum, share) => sum + (share * scale < least ? 0 : share), 0));
-		}
-		const unit = scale / all.total;
-		let y = TOP;
-		const lanes = busiest.map((share, tier) => {
-			const size = Math.max(least, share * scale);
-			const lane = { tier, y, size, middle: y + size / 2 };
-			y += size + GAP;
-			return lane;
+		// The room left once every level has space for its name: his whole career, as a band.
+		const whole = height - least * (CAREER_TIERS.length - 1);
+		const sizes = shares.current.map((share) => Math.max(least, share * whole));
+		const gap = (height - sizes.reduce((sum, size) => sum + size, 0)) / (CAREER_TIERS.length - 1);
+		// He starts level with where he is now, so a band that climbs is a player getting better.
+		const from = (height - whole) * ((meta.tier_now ?? CAREER_TIERS.length - 2) / (CAREER_TIERS.length - 1));
+		let y = 0;
+		let leaving = from;
+		const outcomes = sizes.map((size, tier) => {
+			const thick = shares.current[tier] * whole;
+			const outcome = { tier, y, size, thick, from: leaving, to: y + (size - thick) / 2 };
+			y += size + gap;
+			leaving += thick;
+			return outcome;
 		});
-		const top = (stop, tier) => lanes[tier].middle - (all.nodes[stop][tier] * unit) / 2;
-		// Bands leave a level in the order of where they go, and arrive in the order of where they're from.
-		const bands = all.links.map((matrix, stop) => {
-			const leaving = CAREER_TIERS.map((_, tier) => top(stop, tier));
-			const arriving = CAREER_TIERS.map((_, tier) => top(stop + 1, tier));
-			return matrix.map((row, from) => row.map((count, to) => {
-				const band = { stop, from, to, count, y0: leaving[from], y1: arriving[to] };
-				leaving[from] += count * unit;
-				arriving[to] += count * unit;
-				return band;
-			}));
-		});
-		return { x, unit, lanes, top, bands };
+		return { whole, from, outcomes };
 	});
 
-	const ranked = (lane) => !narrow && lane.size >= 30 && ranks[lane.tier];
-
-	function ribbon(band, count) {
-		const [x0, x1] = [layout.x(band.stop) + NODE, layout.x(band.stop + 1)];
+	function band({ from, to, thick }) {
+		const [x0, x1] = [left + NODE, width - right];
 		const middle = (x0 + x1) / 2;
-		const thick = Math.max(count * layout.unit, 0.35);
-		return `M${x0},${band.y0}C${middle},${band.y0} ${middle},${band.y1} ${x1},${band.y1}V${band.y1 + thick}C${middle},${band.y1 + thick} ${middle},${band.y0 + thick} ${x0},${band.y0 + thick}Z`;
+		const drawnThick = Math.max(thick, 0.75);
+		return `M${x0},${from}C${middle},${from} ${middle},${to} ${x1},${to}V${to + drawnThick}C${middle},${to + drawnThick} ${middle},${from + drawnThick} ${x0},${from + drawnThick}Z`;
 	}
 
-	const nodes = $derived(layout ? stops.flatMap((_, stop) => CAREER_TIERS.map((__, tier) => ({
-		stop,
-		tier,
-		all: all.nodes[stop][tier],
-		count: flow.nodes[stop][tier],
-		x: layout.x(stop),
-		y: layout.top(stop, tier)
-	}))).filter((node) => node.all > 0) : []);
-
-	const percent = (count) => formatArcOdds(count / flow.total);
-	// The level picked shows its own chance; every other one, its share of the careers left.
-	const label = (node) => (stops[node.stop] === 0 ? 'Now' : isAt(node, through) ? formatArcOdds(node.all / all.total) : percent(node.count));
-	const isAt = (node, spot) => spot !== null && node.stop === spot.stop && node.tier === spot.tier;
-
-	const likely = $derived(likelyTier(careers));
-	const summary = $derived.by(() => {
-		const { tier, h } = likely;
-		if (tier === OUT_TIER) return `More likely than not, he isn’t in the league in ${seasonLabelFromEndYear(firstSeason)}.`;
-		const level = tier === 0 ? 'an MVP candidate' : tier === OUT_TIER - 1 ? 'in the league' : `${CAREER_TIERS[tier].is} or better`;
-		const until = seasonLabelFromEndYear(firstSeason + h - 1);
-		return `More likely than not, he’s ${level} ${h === 1 ? 'in' : 'through'} ${until}.`;
-	});
-	const story = $derived.by(() => {
-		if (!traced) return null;
-		const { stop, tier } = through;
-		const chance = formatArcOdds(all.nodes[stop][tier] / all.total);
-		const now = stops[stop] === 0;
-		const lead = now ? `He’s ${CAREER_TIERS[tier].is} now.` : `${chance} chance he’s ${CAREER_TIERS[tier].is} in ${seasonAt(stop)}.`;
-		if (tier === OUT_TIER) {
-			const back = careers.filter((career) => tierAt(career, stops[stop]) === OUT_TIER && career.length > stops[stop]).length / traced.total;
-			return back >= 0.01 ? `${lead} In ${formatArcOdds(back)} of those careers he’s back later.` : lead;
-		}
-		if (stop === stops.length - 1) return lead;
-		const after = traced.nodes[stop + 1]
-			.map((count, to) => ({ to, count }))
-			.filter(({ count }) => count / traced.total >= 0.1)
-			.sort((a, b) => b.count - a.count)
-			.slice(0, 3)
-			.map(({ to, count }) => `${formatArcOdds(count / traced.total)} ${CAREER_TIERS[to].name.replace(/^(?!MVP|All-Star)./, (letter) => letter.toLowerCase())}`);
-		return `${lead} ${now ? 'By' : 'If so, by'} ${seasonAt(stop + 1)}: ${after.join(', ')}.`;
-	});
-
-	// Dots ride the bands, one simulated career each, from the first season drawn to his last.
-	let frame = 0;
-	let seen = $state(false);
-
-	function stop() {
-		cancelAnimationFrame(frame);
-		drawn = 1;
-		// Also wipes it, so no dots are left where they stopped.
-		if (canvas) canvas.width = 0;
-	}
-
-	function play({ unroll = false } = {}) {
-		stop();
-		if (!layout || !canvas || prefersReducedMotion.current) return;
-		const { x, unit, bands } = layout;
-		const { routes } = flow;
-		const every = Math.max(1, Math.floor(routes.length / DOTS));
-		const filled = bands.map((matrix) => matrix.map((row) => row.map(() => 0)));
-		const dots = [];
-		routes.forEach((route, index) => {
-			const legs = route.slice(1).map((to, stop) => {
-				const from = route[stop];
-				const slot = (filled[stop][from][to]++ + 0.5) * unit;
-				return { from, to, y0: bands[stop][from][to].y0 + slot, y1: bands[stop][from][to].y1 + slot };
-			});
-			if (index % every) return;
-			const end = legs.findIndex((leg, stop) => leg.from === OUT_TIER && legs.slice(stop).every(({ to }) => to === OUT_TIER));
-			dots.push({ legs: end === -1 ? legs : legs.slice(0, end), wait: Math.random() * SPREAD_MS });
-		});
-		const context = canvas.getContext('2d');
-		const ratio = window.devicePixelRatio || 1;
-		canvas.width = width * ratio;
-		canvas.height = height * ratio;
-		context.scale(ratio, ratio);
-		const ink = getComputedStyle(canvas).color;
-		const length = (stops.length - 1) * STEP_MS + SPREAD_MS;
-		const start = performance.now();
-		drawn = unroll ? 0 : 1;
-		const tick = (now) => {
-			const time = now - start;
-			if (unroll) drawn = cubicOut(Math.min(1, time / (length - SPREAD_MS)));
-			context.clearRect(0, 0, width, height);
-			context.fillStyle = ink;
-			for (const { legs, wait } of dots) {
-				const along = (time - wait) / STEP_MS;
-				const leg = legs[Math.floor(along)];
-				if (along < 0 || !leg) continue;
-				const stop = Math.floor(along);
-				const part = along - stop;
-				const eased = part * part * (3 - 2 * part);
-				context.beginPath();
-				context.arc(x(stop) + NODE + (x(stop + 1) - x(stop)) * part, leg.y0 + (leg.y1 - leg.y0) * eased, 1.9, 0, 7);
-				context.fill();
-			}
-			if (time < length) frame = requestAnimationFrame(tick);
-			else stop();
-		};
-		frame = requestAnimationFrame(tick);
-	}
-
-	// It plays by itself the first time it scrolls into view, and for each new player after that.
+	// It draws itself the first time it scrolls into view.
 	function whenSeen(node) {
+		if (prefersReducedMotion.current) return;
+		drawn.set(0, { duration: 0 });
 		const watcher = new IntersectionObserver(([entry]) => {
 			if (!entry.isIntersecting) return;
-			seen = true;
 			watcher.disconnect();
-		}, { threshold: 0.35 });
+			untrack(() => drawn.set(1));
+		}, { threshold: 0.3 });
 		watcher.observe(node);
 		return { destroy: () => watcher.disconnect() };
 	}
 
-	$effect(() => {
-		meta.player_key;
-		if (seen && canvas) untrack(() => play({ unroll: true }));
-	});
-	$effect(() => {
-		if (picked) untrack(() => play());
-	});
-	// A new width moves every band, so dots under way have nothing to ride.
-	$effect(() => {
-		width;
-		return stop;
-	});
-
-	function pick(node) {
-		picked = picked && isAt(node, through) ? null : { h: stops[node.stop], tier: node.tier };
-		hovered = null;
-	}
-
-	function onkeydown(event, node) {
-		if (event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
-			pick(node);
-			return;
-		}
-		const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-		if (!move) return;
-		event.preventDefault();
-		const [across, down] = move;
-		const next = nodes
-			.filter((other) => (across ? (other.stop - node.stop) * across > 0 && Math.abs(other.stop - node.stop) === 1 : other.stop === node.stop && (other.tier - node.tier) * down > 0))
-			.sort((a, b) => Math.abs(a.tier - node.tier) - Math.abs(b.tier - node.tier))[0];
-		if (next) document.getElementById(`${uid}-at-${next.stop}-${next.tier}`)?.focus();
+	function hideBrokenImage(event) {
+		event.currentTarget.hidden = true;
 	}
 </script>
 
 <div class="flow">
 	<div class="flow-lead">
-		<p aria-live="polite">
-			{unbroken(story ?? summary)}
-			<span>{through ? 'The other percentages are of those careers.' : 'Pick a level in any season to see how he gets there and what comes next.'}</span>
-		</p>
-		<div class="flow-tools">
-			{#if picked}<button type="button" class="btn btn-sm" aria-label="Show all careers" onclick={() => (picked = null)}>Clear</button>{/if}
-			<button type="button" class="btn btn-sm" onclick={() => play()}>Play</button>
+		<p aria-live="polite">{unbroken(story)}</p>
+		<div class="arc-segmented" role="group" aria-label="When">
+			<button type="button" class:active={h === null} aria-pressed={h === null} onclick={() => (ahead = null)}>Best from here</button>
+			{#each seasons as choice (choice)}
+				<button type="button" class:active={h === choice} aria-pressed={h === choice} onclick={() => (ahead = choice)}>{unbroken(seasonAt(choice))}</button>
+			{/each}
 		</div>
 	</div>
 
-	<div class="flow-plot" bind:clientWidth={width} style:height="{height}px" use:whenSeen>
-		{#if layout}
-			<svg {width} {height} viewBox="0 0 {width} {height}" role="group" aria-label="Level of play by season">
+	<div class="flow-plot" class:narrow bind:clientWidth={width} style:height="{height}px" use:whenSeen>
+		{#if width}
+			<svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
 				<defs>
-					<clipPath id="{uid}-drawn"><rect x="0" y="0" width={left + NODE + (width - left) * drawn} {height} /></clipPath>
-					{#each CAREER_TIERS as _, from}
-						{#each CAREER_TIERS as __, to}
-							<linearGradient id="{uid}-blend-{from}-{to}">
-								<stop offset="0.1" class="tier-{from}" />
-								<stop offset="0.9" class="tier-{to}" />
-							</linearGradient>
-						{/each}
+					<clipPath id="{uid}-drawn"><rect x="0" y="0" width={left + NODE + (width - left - NODE) * drawn.current} {height} /></clipPath>
+					{#each CAREER_TIERS as _, tier (tier)}
+						<linearGradient id="{uid}-to-{tier}" gradientUnits="userSpaceOnUse" x1={left} x2={width - right} y1="0" y2="0">
+							<stop offset="0" class="tier-{meta.tier_now ?? 5}" />
+							<stop offset="0.85" class="tier-{tier}" />
+						</linearGradient>
 					{/each}
 				</defs>
-
-				{#each layout.lanes as lane (lane.tier)}
-					<rect class="lane" x={left} y={lane.y} width={width - left} height={lane.size} rx="4" />
-					<text class="lane-name" x="0" y={lane.middle + (ranked(lane) ? -2 : 4)}>{narrow ? CAREER_TIERS[lane.tier].short : CAREER_TIERS[lane.tier].name}</text>
-					{#if ranked(lane)}<text class="lane-rank" x="0" y={lane.middle + 13}>Top {ranks[lane.tier]}</text>{/if}
-				{/each}
-				{#each stops as _, stop}
-					<text class="season" class:strong={through?.stop === stop} x={layout.x(stop) + NODE / 2} y="14" text-anchor="middle">{seasonAt(stop)}</text>
-					<text class="age" x={layout.x(stop) + NODE / 2} y="30" text-anchor="middle">{stop === 0 ? `Age ${ageAt(stop)}` : ageAt(stop)}</text>
-				{/each}
-
 				<g clip-path="url(#{uid}-drawn)">
-					<g class="bands" class:quiet={traced}>
-						{#each layout.bands.flat(2) as band (`${band.stop}-${band.from}-${band.to}`)}
-							{#if band.count}<path d={ribbon(band, band.count)} fill="url(#{uid}-blend-{band.from}-{band.to})" />{/if}
-						{/each}
-					</g>
-					{#if traced}
-						<g class="bands traced">
-							{#each layout.bands.flat(2) as band (`${band.stop}-${band.from}-${band.to}`)}
-								{@const count = traced.links[band.stop][band.from][band.to]}
-								{#if count}<path d={ribbon(band, count)} fill="url(#{uid}-blend-{band.from}-{band.to})" />{/if}
-							{/each}
-						</g>
-					{/if}
-					{#each nodes as node (`${node.stop}-${node.tier}`)}
-						<rect class="node node-{node.tier}" class:quiet={traced && !node.count} x={node.x} y={node.y} width={NODE} height={Math.max(1.5, node.all * layout.unit)} rx="2" />
+					{#each layout.outcomes as outcome (outcome.tier)}
+						<path class="band" class:faint={outcome.thick < 1} d={band(outcome)} fill="url(#{uid}-to-{outcome.tier})" />
+						<rect class="node-{outcome.tier}" x={width - right} y={outcome.to} width={NODE} height={Math.max(1.5, outcome.thick)} rx="2" />
 					{/each}
 				</g>
-			</svg>
-			<canvas bind:this={canvas} aria-hidden="true" style:width="{width}px" style:height="{height}px"></canvas>
-			<svg class="flow-top" {width} {height} viewBox="0 0 {width} {height}" role="group" aria-label="Chance of each level, by season">
-				{#each nodes as node, index (`${node.stop}-${node.tier}`)}
-					{@const lane = layout.lanes[node.tier]}
-					{@const reach = (layout.x(1) - layout.x(0)) / 2}
-					<g
-						id="{uid}-at-{node.stop}-{node.tier}"
-						class="spot"
-						class:picked={picked && isAt(node, through)}
-						role="button"
-						tabindex={(picked && through ? isAt(node, through) : index === 0) ? 0 : -1}
-						aria-pressed={Boolean(picked) && isAt(node, through)}
-						aria-label="{seasonAt(node.stop)}, {CAREER_TIERS[node.tier].name}: {label(node)}"
-						onclick={() => pick(node)}
-						onkeydown={(event) => onkeydown(event, node)}
-						onpointerenter={(event) => event.pointerType === 'mouse' && (hovered = { h: stops[node.stop], tier: node.tier })}
-						onpointerleave={() => (hovered = null)}
-					>
-						<rect class="target" x={Math.max(left - 14, node.x + NODE / 2 - reach)} y={lane.y - GAP / 2} width={Math.min(reach * 2, width - node.x + reach)} height={lane.size + GAP} />
-						<rect class="ring" x={node.x - 3} y={node.y - 3} width={NODE + 6} height={Math.max(1.5, node.all * layout.unit) + 6} rx="4" />
-						{#if drawn > (node.x - left) / (width - left) && (isAt(node, through) || node.count / flow.total >= (traced ? 0.02 : 0.045))}
-							<text class="share" class:big={node.count / flow.total >= 0.2} x={node.x + NODE + 5} y={lane.middle + 4.5}>{label(node)}</text>
-						{/if}
-					</g>
-				{/each}
+				<rect class="node-{meta.tier_now ?? 5}" x={left} y={layout.from} width={NODE} height={layout.whole} rx="3" />
 			</svg>
 		{/if}
+
+		<div class="now" style:top="{layout.from}px" style:height="{layout.whole}px" style:width="{left - 14}px">
+			{#key photo}
+				{#if photo}<img src={photo} alt="" onerror={hideBrokenImage} />{/if}
+			{/key}
+			<small>Right now</small>
+			<strong>{meta.tier_now == null ? 'Yet to play this season' : CAREER_TIERS[meta.tier_now].name}</strong>
+			{#if now}<span>{formatArcSigned(now.value)} at {narrow ? '' : 'age '}{Math.floor(now.age)}</span>{/if}
+		</div>
+
+		<ol class="outcomes" style:width="{right - NODE - 10}px" aria-label={h === null ? 'The best level he reaches from here' : `His level in ${seasonAt(h)}`}>
+			{#each layout.outcomes as outcome (outcome.tier)}
+				{@const share = odds[outcome.tier]}
+				<li class:unlikely={share < 0.01} style:top="{outcome.y}px" style:height="{outcome.size}px">
+					<span class="level">{narrow ? CAREER_TIERS[outcome.tier].short : CAREER_TIERS[outcome.tier].name}{#if ranks[outcome.tier] && !narrow}<small>Top {ranks[outcome.tier]}</small>{/if}</span>
+					<strong style:font-size="{(narrow ? 15 : 17) + (narrow ? 8 : 15) * Math.sqrt(share)}px">{formatArcOdds(share)}</strong>
+				</li>
+			{/each}
+		</ol>
 	</div>
 </div>
 
@@ -353,14 +158,13 @@
 		min-width: 0;
 	}
 
-	/* Tall enough for the longest story, so picking a level never moves the chart under the pointer. */
 	.flow-lead {
 		display: flex;
-		align-items: flex-start;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: space-between;
-		gap: 8px 16px;
-		min-height: 44px;
-		margin-bottom: 16px;
+		gap: 10px 16px;
+		margin-bottom: 20px;
 	}
 
 	.flow-lead p {
@@ -370,79 +174,23 @@
 		line-height: 1.4;
 	}
 
-	.flow-lead span {
-		display: block;
-		color: var(--text-secondary);
-		font-size: 13px;
-		font-weight: 400;
-	}
-
-	.flow-tools {
-		display: flex;
-		flex: none;
-		gap: 8px;
-	}
-
 	.flow-plot {
 		position: relative;
 		min-width: 0;
 	}
 
-	svg,
-	canvas {
+	svg {
 		position: absolute;
 		inset: 0;
 		display: block;
 	}
 
-	canvas {
-		color: var(--text);
-		pointer-events: none;
+	.band {
+		opacity: 0.62;
 	}
 
-	.lane {
-		fill: var(--bg-elevated);
-		fill-opacity: 0.5;
-	}
-
-	.lane-name {
-		fill: var(--text);
-		font-size: 13px;
-		font-weight: 650;
-	}
-
-	.lane-rank,
-	.age {
-		fill: var(--text-muted);
-		font-size: 12px;
-	}
-
-	.season {
-		fill: var(--text-secondary);
-		font-size: 13px;
-		font-weight: 650;
-	}
-
-	.season.strong {
-		fill: var(--text);
-	}
-
-	text {
-		font-family: var(--font-sans);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.bands {
-		opacity: 0.55;
-		transition: opacity 0.2s;
-	}
-
-	.bands.quiet {
-		opacity: 0.12;
-	}
-
-	.bands.traced {
-		opacity: 0.85;
+	.band.faint {
+		opacity: 0.3;
 	}
 
 	.tier-0 { stop-color: var(--tier-0); }
@@ -460,88 +208,114 @@
 	.node-5 { fill: var(--tier-5); }
 	.node-6 { fill: var(--tier-6); }
 
-	.node.quiet {
-		opacity: 0.35;
+	.now {
+		position: absolute;
+		left: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		line-height: 1.3;
 	}
 
-	.spot {
-		cursor: pointer;
-		outline: none;
+	.now img {
+		width: min(100%, 132px);
+		aspect-ratio: 1040 / 760;
+		margin-bottom: 8px;
+		border-bottom: 1px solid var(--border);
+		object-fit: cover;
 	}
 
-	.target {
-		fill: transparent;
+	.now small,
+	.now span,
+	.level small {
+		color: var(--text-muted);
+		font-size: 12.5px;
+		font-weight: 400;
 	}
 
-	.ring {
-		fill: none;
-		stroke: none;
-	}
-
-	.spot.picked .ring {
-		stroke: var(--text);
-		stroke-width: 2;
-	}
-
-	@media (hover: hover) {
-		.spot:hover .ring {
-			stroke: var(--text);
-			stroke-width: 2;
-		}
-	}
-
-	.spot:focus-visible .ring {
-		stroke: var(--accent);
-		stroke-width: 2.5;
-	}
-
-	.share {
-		fill: var(--text-secondary);
-		stroke: var(--bg-surface);
-		stroke-width: 3.5;
-		stroke-linejoin: round;
-		paint-order: stroke;
-		font-size: 12px;
-		font-weight: 600;
-		pointer-events: none;
-	}
-
-	.share.big {
-		fill: var(--text);
-		font-size: 14px;
+	.now strong {
+		font-size: 18px;
 		font-weight: 750;
 	}
 
-	@media (max-width: 1000px) {
-		.flow-lead {
-			min-height: 66px;
-		}
+	.now span {
+		color: var(--text-secondary);
+		font-variant-numeric: tabular-nums;
+	}
 
-		.flow-lead p {
-			font-size: 15px;
-		}
+	.outcomes {
+		position: absolute;
+		top: 0;
+		right: 0;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.outcomes li {
+		position: absolute;
+		inset-inline: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.level {
+		font-size: 15px;
+		font-weight: 650;
+		line-height: 1.2;
+	}
+
+	.level small {
+		display: block;
+	}
+
+	.outcomes strong {
+		font-weight: 750;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+	}
+
+	.unlikely .level,
+	.unlikely strong {
+		color: var(--text-muted);
+		font-weight: 500;
+	}
+
+	.narrow .now img {
+		margin-bottom: 6px;
+	}
+
+	.narrow .level {
+		font-size: 13.5px;
+	}
+
+	.narrow .now strong {
+		font-size: 13px;
+		line-height: 1.2;
+	}
+
+	.narrow .now small,
+	.narrow .now span {
+		font-size: 12px;
 	}
 
 	@media (max-width: 640px) {
 		.flow-lead {
-			flex-direction: column;
-			min-height: 130px;
+			margin: 10px 0 14px;
+		}
+
+		/* Four choices on one line, down to the narrowest phone. */
+		.flow-lead button {
+			padding: 0 5px;
 		}
 
 		.flow-lead p {
-			flex: 1;
-		}
-
-		.flow-tools .btn {
-			min-height: 36px;
-		}
-
-		.season {
-			font-size: 11.5px;
-		}
-
-		.share.big {
-			font-size: 13px;
+			/* Under the buttons, and two lines tall, so nothing moves when the sentence changes. */
+			order: 1;
+			min-height: 42px;
+			font-size: 15px;
 		}
 	}
 </style>
