@@ -47,7 +47,7 @@
 
 	const narrow = $derived(width > 0 && width < 560);
 	const left = $derived(narrow ? 82 : 196);
-	const right = $derived(!narrow ? 250 : width < 460 ? 146 : 190);
+	const right = $derived(!narrow ? 250 : width < 460 ? 152 : 190);
 	const least = $derived(height < 370 ? 28 : 38);
 	// All of it, under its heading, on whatever screen there is.
 	const height = $derived(Math.max(290, Math.min(430, screenHeight - 232)));
@@ -169,7 +169,7 @@
 				<li class:unlikely={share < 0.01} class:dim={!isLit(outcome.tier)} style:top="{outcome.y}px" style:height="{outcome.size}px">
 					<button type="button" aria-pressed={picked === outcome.tier} onclick={() => choose(outcome.tier)} onpointerenter={(event) => hover(event, outcome.tier)}>
 						<span class="level">{CAREER_TIERS[outcome.tier].name}{#if ranks[outcome.tier] && !narrow}<small>Top {ranks[outcome.tier]}</small>{/if}</span>
-						<strong style:font-size="{(narrow ? 15 : 17) + (narrow ? 8 : 15) * Math.sqrt(share)}px">{formatArcOdds(share)}</strong>
+						<strong style:font-size="{(narrow ? 15 : 17) + (narrow ? 5 : 15) * Math.sqrt(share)}px">{formatArcOdds(share)}</strong>
 					</button>
 				</li>
 			{/each}

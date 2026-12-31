@@ -130,13 +130,13 @@ export function evenOddsPoint(points) {
  * TIERS in static_release_career_arcs.py, and `is` finishes the sentence "in 2030-31 he's …".
  */
 export const CAREER_TIERS = Object.freeze([
-    { name: 'MVP candidate', is: 'an MVP candidate' },
-    { name: 'Max player', is: 'a max player' },
-    { name: 'All-Star', is: 'an All-Star' },
-    { name: 'Starter', is: 'a starter' },
-    { name: 'Rotation player', is: 'a rotation player' },
-    { name: 'Bench', is: 'on the bench' },
-    { name: 'Out of the league', is: 'out of the league' }
+    { name: 'MVP candidate', short: 'MVP', is: 'an MVP candidate' },
+    { name: 'Max player', short: 'Max', is: 'a max player' },
+    { name: 'All-Star', short: 'All-Star', is: 'an All-Star' },
+    { name: 'Starter', short: 'Starter', is: 'a starter' },
+    { name: 'Rotation player', short: 'Rotation', is: 'a rotation player' },
+    { name: 'Bench', short: 'Bench', is: 'on the bench' },
+    { name: 'Out of the league', short: 'Out', is: 'out of the league' }
 ].map(Object.freeze));
 export const OUT_TIER = CAREER_TIERS.length - 1;
 
@@ -151,6 +151,41 @@ export function tierOdds(careers, h) {
     const odds = Array(CAREER_TIERS.length).fill(0);
     for (const career of careers) odds[tierAt(career, h)] += 1 / careers.length;
     return odds;
+}
+
+/**
+ * The seasons to draw his careers at, as `h`: evenly spaced, at most `most` of them, from this season
+ * (when he has a tier now) to roughly the season where `over` of his careers are over.
+ */
+export function flowStops(careers, tierNow, most, over = 0.9) {
+    const longest = Math.max(...careers.map((career) => career.length));
+    let last = 1;
+    while (last < longest && tierOdds(careers, last)[OUT_TIER] < over) last += 1;
+    const from = tierNow == null ? 1 : 0;
+    const step = Math.max(1, Math.round((last - from) / (most - 1)));
+    const count = Math.min(most, Math.max(4, Math.ceil((last - from) / step) + 1));
+    return Array.from({ length: count }, (_, index) => from + index * step);
+}
+
+/**
+ * How many careers are in each tier at each stop, and how many move between each pair on the way to
+ * the next. `through` ({ stop, tier }) keeps only the careers that are in that tier at that stop.
+ */
+export function careerFlow(careers, stops, tierNow, through = null) {
+    const empty = () => Array(CAREER_TIERS.length).fill(0);
+    const nodes = stops.map(empty);
+    const links = stops.slice(1).map(() => CAREER_TIERS.map(empty));
+    const routes = [];
+    for (const career of careers) {
+        const route = stops.map((h) => (h === 0 ? tierNow : tierAt(career, h)));
+        if (through && route[through.stop] !== through.tier) continue;
+        routes.push(route);
+        route.forEach((tier, stop) => {
+            nodes[stop][tier] += 1;
+            if (stop) links[stop - 1][route[stop - 1]][tier] += 1;
+        });
+    }
+    return { total: routes.length, nodes, links, routes };
 }
 
 /** The share of the simulated careers whose best season still to come is in each tier. */
@@ -222,6 +257,25 @@ export function lastSeasonOdds(careers, firstSeason) {
         orLater: seasons === end && odds.length > end + 1,
         odds: share ?? 0
     }));
+}
+
+/**
+ * The shortest run of seasons that holds at least half of his careers' endings: `from` and `to` index
+ * the bars above. No one season stands out from its neighbors, so this is what the bars can answer.
+ */
+export function likelyEnding(bars) {
+    let best = null;
+    for (let from = 0; from < bars.length; from += 1) {
+        let odds = 0;
+        for (let to = from; to < bars.length; to += 1) {
+            odds += bars[to].odds;
+            if (odds < 0.5) continue;
+            const longer = best ? to - from - (best.to - best.from) : -1;
+            if (longer < 0 || (longer === 0 && odds > best.odds)) best = { from, to, odds };
+            break;
+        }
+    }
+    return best;
 }
 
 /**
