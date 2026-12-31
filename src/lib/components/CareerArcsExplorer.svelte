@@ -264,13 +264,13 @@
         });
     });
 
-    const notice = $derived(survivorSelectionNotice(activeYear, y1Year, side));
+    const notice = $derived(survivorSelectionNotice(activeYear, y1Year, side, meta?.draws ?? null));
 
     const currentNpiSummary = $derived.by(() => {
         if (!meta) return '';
         if (meta.o_now == null || meta.d_now == null) {
             return meta.draft_year && meta.draft_slot
-                ? `2026 Draft #${meta.draft_slot} · No prior NBA NPI-RAPM yet`
+                ? `${meta.draft_year} Draft #${meta.draft_slot} · No prior NBA NPI-RAPM yet`
                 : 'No prior NBA NPI-RAPM entering projection';
         }
         const totalNow = meta.o_now + meta.d_now;

@@ -70,7 +70,7 @@ export function careerArcsLongevityProfile(entry, metadata = null) {
  * Detect when survivor selection makes a raw mean diverge noticeably from within-career change
  * (e.g., flat raw means caused by weaker simulated paths exiting the league first).
  */
-export function survivorSelectionNotice(yearRow, y1Row, side = 'total') {
+export function survivorSelectionNotice(yearRow, y1Row, side = 'total', draws = null) {
     if (!yearRow || !y1Row) return null;
     if (yearRow.age_extrapolation) {
         return {
@@ -89,6 +89,10 @@ export function survivorSelectionNotice(yearRow, y1Row, side = 'total') {
     const rawCur = yearRow[rawKey];
     const rawY1 = y1Row[rawKey];
     const matched = yearRow[deltaKey];
+    const matchedCount =
+        yearRow.p_both != null && Number.isFinite(Number(draws)) && Number(draws) > 0
+            ? Math.round(Number(yearRow.p_both) * Number(draws))
+            : null;
     if (yearRow.h <= 1 || rawCur == null || rawY1 == null || matched == null) {
         return {
             kind: 'neutral',
@@ -101,17 +105,25 @@ export function survivorSelectionNotice(yearRow, y1Row, side = 'total') {
     }
     const rawDiff = rawCur - rawY1;
     const gap = rawDiff - matched;
+    const sampleText =
+        matchedCount != null
+            ? `${formatArcInt(matchedCount)} paths rated in both years`
+            : `${formatArcInt(yearRow.rated_draws)} rated paths in this year`;
     if (Math.abs(gap) >= 0.15) {
+        const directionNote =
+            gap > 0
+                ? 'weaker paths exit the league first.'
+                : 'delayed-entry or returning paths enter the active pool.';
         return {
             kind: 'survivorship',
-            title: `Survivor-selection effect (${formatArcSigned(gap, 2)} vs. matched)`,
-            body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1, while the same simulated careers rated in both years move ${formatArcSigned(matched, 2)} — weaker paths exit the league first.`
+            title: `Pool-composition effect (${formatArcSigned(gap, 2)} vs. matched)`,
+            body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1, while the same simulated careers (${sampleText}) move ${formatArcSigned(matched, 2)} — ${directionNote}`
         };
     }
     return {
         kind: 'neutral',
         title: 'Same-career trajectory check',
-        body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1 vs. ${formatArcSigned(matched, 2)} within the same simulated careers (${formatArcInt(yearRow.rated_draws)} active paths).`
+        body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1 vs. ${formatArcSigned(matched, 2)} within the same simulated careers (${sampleText}).`
     };
 }
 

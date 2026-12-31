@@ -128,6 +128,7 @@
                 if (userSelectedKey === k) loadingPlayer = false;
             }
         }
+        if (userSelectedKey !== k) return;
         const nextUrl = new URL($page.url);
         nextUrl.searchParams.set('player', k);
         void goto(`${nextUrl.pathname}${nextUrl.search}`, {

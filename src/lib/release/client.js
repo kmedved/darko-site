@@ -47,7 +47,13 @@ async function releaseMoved() {
     try {
         const response = await fetch('/release.json', { cache: 'no-store' });
         const current = response.ok ? await response.json() : null;
-        if (current?.releaseId && current.releaseId !== pinnedRelease()?.releaseId) recoverFromStaleChunk();
+        const active = pinnedRelease();
+        if (
+            (current?.releaseId && current.releaseId !== active?.releaseId) ||
+            (current?.client && current.client !== active?.client)
+        ) {
+            recoverFromStaleChunk();
+        }
     } catch {
         // Offline or no pointer: nothing to recover to.
     }

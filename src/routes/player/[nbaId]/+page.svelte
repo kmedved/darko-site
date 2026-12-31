@@ -180,7 +180,9 @@
 	// Contract & longevity: today's figures, so current players only and not in the Time Machine.
 	// Between seasons (no season in progress) the placeholder row's WARP is left out.
 	const contract = $derived(
-		isCurrentPlayer && !asOfDate ? contractTiles(playerInfo, { inSeason: inProgressSeason !== null }) : []
+		isCurrentPlayer && !asOfDate
+			? contractTiles(playerInfo, { inSeason: inProgressSeason !== null, careerArc: data.careerArc ?? null })
+			: []
 	);
 	// How the latest season ranks for its age, and the closest comp, over Comps & futures.
 	const compsLine = $derived(asOfDate ? null : compsSummary(seasonsTable, comps));
