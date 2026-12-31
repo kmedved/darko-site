@@ -114,7 +114,7 @@
 		<p aria-live="polite">
 			{unbroken(story)}
 			{#if salary != null}
-				<small>Average career value <strong>{formatMillions(salary)}</strong>{#if lit !== null} · {formatMillions(meta.future_fair_salary)} overall{/if}</small>
+				<small>Average career value <strong>{formatMillions(salary)}</strong>{#if lit !== null}{' · '}{formatMillions(meta.future_fair_salary)} overall{/if}</small>
 			{/if}
 			<small>{unbroken(detail)}</small>
 		</p>

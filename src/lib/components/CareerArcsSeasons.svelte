@@ -294,7 +294,7 @@
 		<p aria-live="polite">
 			{unbroken(story ?? `Follow ${careers.length.toLocaleString('en-US')} possible careers.`)}
 			{#if salary != null}
-				<span>Average career value <strong>{formatMillions(salary)}</strong>{#if through} · {formatMillions(meta.future_fair_salary)} overall{/if}</span>
+				<span>Average career value <strong>{formatMillions(salary)}</strong>{#if through}{' · '}{formatMillions(meta.future_fair_salary)} overall{/if}</span>
 			{/if}
 			<span>
 				{through ? 'Other percentages are for these careers only.' : 'Pick a level to see how he gets there and what follows.'}

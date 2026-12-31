@@ -84,7 +84,7 @@
 	{:else}
 		<CareerArcsReplayChart {seasons} dollars={league.fairSalary} time={season} firstSeason={league.firstSeason} />
 		{#if linked}
-			<p class="linked">{linked.player_name} · {!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}{#if careerValue != null} · {formatMillions(careerValue)} career value{/if}</p>
+			<p class="linked">{linked.player_name} · {!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}{#if careerValue != null}{' · '}{formatMillions(careerValue)} career value{/if}</p>
 		{/if}
 	{/if}
 
