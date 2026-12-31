@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { signGet } from './sigv4.mjs';
+import { buildCareerArcsLeague } from '../../src/lib/utils/careerArcs.js';
 import { packRows, unpackRows } from '../../src/lib/utils/columnar.js';
 import { COMPARE_CHART_COLUMNS } from '../../src/lib/utils/compareTransport.js';
 import { profileShellRows } from '../../src/lib/utils/profileShell.js';
@@ -569,6 +570,7 @@ export function browserSearch({ players, snapshots, wowyPlayers }) {
  * - `p/<id>.<hash8>.json`, what his page renders on the server: his panel and the few history rows of
  *   its first render (profileShell.js), so a render reads neither a panel shard nor a career;
  * - `search.<hash8>.json`, the browser's search index (browserSearch);
+ * - `career-arcs/league.<hash8>.json`, every player's forecast by season (buildCareerArcsLeague);
  * - `client.<hash8>.json`, the browser's manifest: that search file, and each player's career hash.
  */
 export function derivedFiles({ manifest, files }, careerArcs = null) {
@@ -606,6 +608,9 @@ export function derivedFiles({ manifest, files }, careerArcs = null) {
                 modelVersion: careerArcs.manifest.modelVersion,
                 issueDate: careerArcs.manifest.issueDate,
                 directory: careerArcs.manifest.shared.directory,
+                league: add('career-arcs/league', buildCareerArcsLeague(
+                    Object.values(careerArcs.players).map((name) => JSON.parse(careerArcs.files.get(name).toString('utf8')))
+                )),
                 players: Object.fromEntries(
                     Object.entries(careerArcs.players).map(([key, file]) => [key, file.split('.')[1]])
                 )

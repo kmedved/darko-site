@@ -27,7 +27,9 @@ export async function load({ url, setHeaders }) {
     }
 
     const requested = parseCareerArcsPlayerKey(url.searchParams.get('player'));
-    const fallbackKey = directory.players[0]?.player_key ?? null;
+    // Opens on the biggest future still in doubt: a sure thing makes a dull first look.
+    const inDoubt = directory.players.find((row) => !(row.tier_odds?.[0] > 0.95));
+    const fallbackKey = (inDoubt ?? directory.players[0])?.player_key ?? null;
     const initialPlayerKey = requested && directory.byKey.has(requested) ? requested : fallbackKey;
     const initialPlayer = initialPlayerKey ? await getCareerArcsPlayer(initialPlayerKey) : null;
 

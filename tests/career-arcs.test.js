@@ -4,13 +4,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    arcHeadline,
+    biggestCareers,
+    buildCareerArcsLeague,
     CAREER_ARCS_CSV_COLUMNS,
     careerArcsLongevityProfile,
+    careerFlow,
+    careerPaths,
+    careerPoints,
+    careerShareBehind,
+    evenOddsPoint,
+    extremePaths,
     filterCareerArcsRows,
-    formatArcPercent,
+    flowStops,
+    formatArcOdds,
     formatArcSigned,
+    lastSeasonOdds,
+    leagueCareer,
+    leagueFrame,
+    likelyTier,
+    OUT_TIER,
     parseCareerArcsPlayerKey,
-    survivorSelectionNotice,
+    peakAgeAhead,
+    ratherHave,
+    similarArcs,
+    tierOdds,
     unpackCareerArcsPlayer
 } from '../src/lib/utils/careerArcs.js';
 import { packRows } from '../src/lib/utils/columnar.js';
@@ -59,45 +77,128 @@ test('careerArcsLongevityProfile maps s1..s12 survival fractions to LongevityCar
     assert.equal(careerArcsLongevityProfile(null), null);
 });
 
-test('survivorSelectionNotice flags age-42+ extrapolation, matched sample count, and direction of divergence', () => {
-    const y1 = { h: 1, total: 0.62, o: 0.2, d: 0.42, p_play: 0.936, age_extrapolation: false, rated_draws: 1917 };
-    const y5Alvarado = {
-        h: 5, total: 0.62, o: 0.2, d: 0.42, same_careers_delta_total: -0.2,
-        p_both: 800 / 2048, p_play: 0.408, age_extrapolation: false, rated_draws: 836
-    };
-    const surv = survivorSelectionNotice(y5Alvarado, y1, 'total', 2048);
-    assert.equal(surv.kind, 'survivorship');
-    assert.match(surv.title, /Pool-composition effect/);
-    assert.match(surv.body, /800 paths rated in both years/);
-    assert.match(surv.body, /subset of paths active in this season/);
+// Two forecast seasons, two past ones with a season missed between, and three simulated careers.
+const flagg = {
+    meta: {
+        player_key: '7', player_name: 'Cooper Flagg', age_at_first_season: 21.2, o_now: 2, d_now: 0.5, prev_min: 1000,
+        future_minutes: 7000, remaining_qual_seasons: 15.4, peak_h: 6, p_best_ahead: 0.96
+    },
+    years: packRows([
+        { h: 1, target_season: 2028, total_display: 3, o_display: 2, d_display: 1, total_p10: 1, total_p25: 2, total_p75: 4, total_p90: 5, p_play: 0.8, minutes: 1600, expected_value: 100, career_ge_h: 0.9, age_extrapolation: false },
+        { h: 2, target_season: 2029, total_display: 4, o_display: 2.5, d_display: 1.5, total_p10: 1, total_p25: 2, total_p75: 5, total_p90: 6, p_play: 0.4, minutes: 800, expected_value: 90, career_ge_h: 0.4, age_extrapolation: false }
+    ]),
+    history: packRows([
+        { season: 2024, games: 70, minutes: 1500, o: -1, d: 0 },
+        { season: 2026, games: 60, minutes: 500, o: 1, d: 0.5 }
+    ]),
+    careers: { o: [[1, null, 3], [0.5], []], d: [[1, null, 2], [0], []] }
+};
 
-    // Negative gap reports the exact matched path count without overclaiming a cause.
-    const y2NegGap = {
-        h: 2, total: 0.3, o: 0.1, d: 0.2, same_careers_delta_total: -0.08,
-        p_both: 988 / 2048, p_play: 0.56, age_extrapolation: false, rated_draws: 1151
-    };
-    const negGap = survivorSelectionNotice(y2NegGap, y1, 'total', 2048);
-    assert.equal(negGap.kind, 'survivorship');
-    assert.match(negGap.body, /988 paths rated in both years/);
-    assert.doesNotMatch(negGap.body, /delayed-entry|weaker paths exit/);
+test('a career reads as one line: past seasons, the rating now, then a forecast that carries its odds', () => {
+    const player = unpackCareerArcsPlayer(flagg);
+    const points = careerPoints(player);
+    assert.deepEqual(points.map((point) => [point.kind, point.seasonLabel, Number(point.age.toFixed(1)), point.value, point.play]), [
+        ['past', '2023-24', 17.2, -1, 1],
+        ['past', '2025-26', 19.2, 1.5, 1],
+        ['now', '2026-27', 20.2, 2.5, 1],
+        ['future', '2027-28', 21.2, 3, 0.8],
+        ['future', '2028-29', 22.2, 4, 0.4]
+    ]);
+    // Published minutes already count the chance he's gone; the page shows them given that he plays.
+    assert.equal(points[3].minutes, 2000);
+    assert.equal(evenOddsPoint(points).seasonLabel, '2028-29');
+    assert.deepEqual(careerPoints(player, 'd').map((point) => point.value), [0, 0.5, 0.5, 1, 1.5]);
 
-    const y5Curry = { ...y5Alvarado, age_extrapolation: true, p_play: 0.468 };
-    const extrap = survivorSelectionNotice(y5Curry, y1, 'total', 2048);
-    assert.equal(extrap.kind, 'extrapolation');
-    assert.match(extrap.title, /Age 42\+/);
+    const paths = careerPaths(player);
+    assert.deepEqual(paths.map((path) => path.map((point) => point.value)), [[2, null, 5], [0.5], []]);
+    assert.deepEqual(extremePaths(paths), { best: 0, worst: 2 });
+    assert.equal(careerShareBehind(player), 0.3);
 });
 
-test('filterCareerArcsRows supports linked/unlinked scopes and searches draftees by name or key', () => {
+test('a release without past seasons or simulated careers still draws the forecast alone', () => {
+    const { history, careers, ...old } = flagg;
+    const { peak_h, p_best_ahead, ...meta } = old.meta;
+    const player = unpackCareerArcsPlayer({ ...old, meta });
+    assert.deepEqual(careerPoints(player).map((point) => point.kind), ['now', 'future', 'future']);
+    assert.deepEqual(careerPaths(player), []);
+    assert.equal(careerShareBehind(player), null);
+    assert.equal(arcHeadline(player), 'Projected at +3.0 next season, with about 15 more seasons after this one.');
+});
+
+test('a peak is only named while it is probably still ahead', () => {
+    const player = unpackCareerArcsPlayer(flagg);
+    assert.equal(Math.floor(peakAgeAhead(player.meta)), 26);
+    assert.equal(arcHeadline(player), 'Most likely peaks around 2032-33, at 26, with about 15 more seasons after this one.');
+    // His best season to come is his second, but he has already had a better one.
+    const veteran = { ...player, meta: { ...player.meta, peak_h: 2, p_best_ahead: 0.1, remaining_qual_seasons: 1.3 } };
+    assert.equal(peakAgeAhead(veteran.meta), null);
+    assert.equal(arcHeadline(veteran), 'Likely at or past his peak, with about 1 more season after this one.');
+});
+
+test('simulated odds never read as certain', () => {
+    assert.deepEqual([0, 0.004, 0.5, 0.996, 1, null].map(formatArcOdds), ['<1%', '<1%', '50%', '>99%', '>99%', '—']);
+});
+
+test('simulated careers sort into levels by season', () => {
+    // An MVP candidate who misses a season, a starter who fades, one more season, and none.
+    const careers = '0-01 345 3 '.split(' ');
+    assert.deepEqual(unpackCareerArcsPlayer({ ...flagg, career_tiers: '0-01 345 3 ' }).careerTiers, careers);
+    assert.deepEqual(tierOdds(careers, 1), [0.25, 0, 0, 0.5, 0, 0, 0.25]);
+    assert.deepEqual(tierOdds(careers, 2), [0, 0, 0, 0, 0.25, 0, 0.75]);
+    assert.deepEqual(likelyTier(careers), { tier: 3, h: 1 });
+
+    const stops = [0, 1, 3];
+    const all = careerFlow(careers, stops, 2);
+    assert.deepEqual(all.nodes, [[0, 0, 4, 0, 0, 0, 0], [1, 0, 0, 2, 0, 0, 1], [1, 0, 0, 0, 0, 1, 2]]);
+    assert.equal(all.links[1][3][OUT_TIER], 1);
+    const starters = careerFlow(careers, stops, 2, { stop: 1, tier: 3 });
+    assert.equal(starters.total, 2);
+    assert.deepEqual(starters.nodes[2], [0, 0, 0, 0, 0, 1, 1]);
+
+    const long = Array.from({ length: 10 }, (_, index) => '3'.repeat(index + 8));
+    assert.deepEqual(flowStops(long, 3, 5), [0, 5, 10, 15, 20]);
+    assert.deepEqual(flowStops(long, null, 9), [1, 3, 5, 7, 9, 11, 13, 15, 17]);
+});
+
+test('the chance each season is his last adds up to one', () => {
+    const careers = Array.from({ length: 100 }, (_, index) => '3'.repeat(index < 98 ? index % 8 : 20));
+    const bars = lastSeasonOdds(careers, 2028);
+    assert.equal(bars[0].season, 2027);
+    assert.deepEqual([bars.at(-1).season, bars.at(-1).orLater], [2034, true]);
+    assert.ok(Math.abs(bars.reduce((sum, bar) => sum + bar.odds, 0) - 1) < 1e-9);
+});
+
+test('the league file carries each career and blends between seasons', () => {
+    const star = { ...flagg, meta: { ...flagg.meta, player_key: '8', age_at_first_season: 33 }, history: packRows([{ season: 2025, games: 80, minutes: 3000, o: 6, d: 3 }]) };
+    const league = buildCareerArcsLeague([flagg, star]);
+    assert.equal(league.firstSeason, 2028);
+    assert.deepEqual(league.players['7'].past, [-1, null, 1.5]);
+    assert.deepEqual(leagueCareer(league, '7').map((point) => [point.season, point.rating]), [[2024, -1], [2026, 1.5], [2027, 2.5], [2028, 3], [2029, 4]]);
+
+    const rows = [flagg, star].map(({ meta }) => ({ player_key: meta.player_key, player_name: meta.player_name, age_at_first_season: meta.age_at_first_season }));
+    const half = leagueFrame(league, rows, 0.5).find((player) => player.key === '7');
+    assert.deepEqual([half.rating, half.value, Number(half.play.toFixed(2)), half.age], [3.5, 95, 0.6, 21.7]);
+    // The veteran's career is centred earlier, so his ridge comes first.
+    assert.deepEqual(biggestCareers(league, rows, 2).map((career) => career.key), ['8', '7']);
+    assert.deepEqual(biggestCareers(league, rows, 1, '7').map((career) => career.key), ['8', '7']);
+    assert.deepEqual(similarArcs(league, rows, '7').map((row) => row.player_key), ['8']);
+});
+
+test('who you would rather have can depend on for how long', () => {
+    assert.equal(ratherHave(['Jokic', 'Flagg'], [[10, 18, 20], [5, 12, 25]], 2028), 'Jokic if you keep him through 2028-29. Flagg if it’s any longer.');
+    assert.equal(ratherHave(['A', 'B', 'C'], [[9, 10, 11, 12], [5, 12, 13, 13], [1, 2, 9, 20]], 2028), 'A if you keep him through 2027-28. B through 2029-30. C if it’s any longer.');
+    assert.equal(ratherHave(['Wembanyama', 'Flagg'], [[9, 18], [3, 6]], 2028), 'Wembanyama, however long you keep him.');
+});
+
+test('filterCareerArcsRows searches draftees by name or key', () => {
     const rows = [
         { player_key: '1641705', nba_id: 1641705, player_name: 'Victor Wembanyama', draft_slot: 1 },
         { player_key: '-2026060', nba_id: null, player_name: 'Malique Lewis', draft_slot: 60 }
     ];
-    assert.equal(filterCareerArcsRows(rows, '', 'linked').length, 1);
-    assert.equal(filterCareerArcsRows(rows, '', 'unlinked').length, 1);
-    assert.deepEqual(filterCareerArcsRows(rows, '-2026060', 'all').map((r) => r.player_name), ['Malique Lewis']);
-    assert.deepEqual(filterCareerArcsRows(rows, 'malique', 'all').map((r) => r.player_key), ['-2026060']);
+    assert.equal(filterCareerArcsRows(rows, '').length, 2);
+    assert.deepEqual(filterCareerArcsRows(rows, '-2026060').map((r) => r.player_name), ['Malique Lewis']);
+    assert.deepEqual(filterCareerArcsRows(rows, 'malique').map((r) => r.player_key), ['-2026060']);
     assert.equal(formatArcSigned(5054.6, 0), '+5,055');
-    assert.equal(formatArcPercent(0.014493, 1), '1.4%');
     assert.ok(CAREER_ARCS_CSV_COLUMNS.some((c) => c.accessor === 's15'));
 });
 
