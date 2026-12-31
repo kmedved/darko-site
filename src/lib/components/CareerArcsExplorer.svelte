@@ -2,6 +2,7 @@
 	import CareerArcChart from './CareerArcChart.svelte';
 	import CareerArcsFaceoff from './CareerArcsFaceoff.svelte';
 	import CareerArcsFlow from './CareerArcsFlow.svelte';
+	import CareerArcsSeasons from './CareerArcsSeasons.svelte';
 	import OffenseDefenseSplit from './OffenseDefenseSplit.svelte';
 	import PlayerSearchField from './PlayerSearchField.svelte';
 	import StatTile from './StatTile.svelte';
@@ -21,6 +22,7 @@
 		formatArcOdds,
 		formatArcSigned,
 		lastSeasonOdds,
+		likelyEnding,
 		likelyTier,
 		tierOdds,
 		unbroken
@@ -47,6 +49,7 @@
 
 	let side = $state('total');
 	let wantedView = $state('range');
+	let bySeason = $state(false);
 	let comparing = $state(false);
 	let compareQuery = $state('');
 	// The reader's own pick; until then the chart rests on his typical peak or next season.
@@ -127,9 +130,25 @@
 	});
 
 	const lastSeasons = $derived(lastSeasonOdds(player.careerTiers, player.years[0].target_season));
-	const likeliest = $derived(lastSeasons.reduce((top, bar) => (top && top.odds >= bar.odds ? top : bar), null));
-	// A year is wider than a bar, so only as many are named as fit, counting back from the last.
-	const labelEvery = $derived(Math.ceil(lastSeasons.length / 7));
+	const tallest = $derived(Math.max(...lastSeasons.map((bar) => bar.odds)));
+	const ending = $derived(likelyEnding(lastSeasons));
+	const endingText = $derived.by(() => {
+		if (!ending) return '';
+		const [first, last] = [lastSeasons[ending.from], lastSeasons[ending.to]];
+		if (last.orLater) return `Most likely in ${first.season} or later.`;
+		if (ending.to === 0) return 'Most likely after this season.';
+		if (first === last) return `Most likely in ${first.season}.`;
+		return `Most likely ${ending.to - ending.from === 1 ? `in ${first.season} or` : `between ${first.season} and`} ${last.season}.`;
+	});
+	// A year is wider than a bar, so only as many are named as fit: the ends of that stretch, then the
+	// last bar and back from it.
+	const named = $derived.by(() => {
+		if (!ending) return [];
+		const apart = Math.ceil(lastSeasons.length / 7);
+		const picks = [ending.from, ending.to];
+		for (let index = lastSeasons.length - 1; index >= 0; index -= apart) picks.push(index);
+		return picks.reduce((kept, index) => (kept.some((other) => Math.abs(other - index) < apart) ? kept : [...kept, index]), []);
+	});
 	const hasPlayed = $derived(points[0]?.kind !== 'future');
 	const behind = $derived(careerShareBehind(player));
 
@@ -186,6 +205,10 @@
 		<section class="arc-flow" aria-labelledby="arc-flow-title" data-shiny-surface="panel" use:stayInView>
 			<div class="arc-flow-head">
 				<h3 id="arc-flow-title">What could he become?</h3>
+				<div class="arc-segmented" role="group" aria-label="Career outcomes">
+					<button type="button" class:active={!bySeason} aria-pressed={!bySeason} onclick={() => (bySeason = false)}>Right now</button>
+					<button type="button" class:active={bySeason} aria-pressed={bySeason} onclick={() => (bySeason = true)}>Season by season</button>
+				</div>
 				{#if rivals.length}
 					<div class="arc-segmented" role="group" aria-label="Player shown">
 						{#each everyone as item (item.meta.player_key)}
@@ -194,7 +217,11 @@
 					</div>
 				{/if}
 			</div>
-			<CareerArcsFlow player={flowPlayer} {ranks} />
+			{#if bySeason}
+				<CareerArcsSeasons player={flowPlayer} {ranks} />
+			{:else}
+				<CareerArcsFlow player={flowPlayer} {ranks} />
+			{/if}
 		</section>
 	{/if}
 {/snippet}
@@ -345,12 +372,13 @@
 	{#if lastSeasons.length && hasPlayed}
 		<figure class="arc-mini" data-shiny-surface="panel">
 			<figcaption>When does he retire? <small>Chance each season is his last</small></figcaption>
-			<div class="bars" role="img" aria-label="Chance each season is his last. Most likely: {seasonLabelFromEndYear(likeliest.season)}.">
+			<p class="arc-ending"><strong>{endingText}</strong> {formatArcOdds(ending.odds)} of his simulated careers end {ending.from === ending.to ? 'then' : 'in that stretch'}.</p>
+			<div class="bars" role="img" aria-label="Chance each season is his last. {endingText}">
 				{#each lastSeasons as bar, index (bar.season)}
-					<div class="bar" class:top={bar === likeliest} title="{seasonLabelFromEndYear(bar.season)}{bar.orLater ? ' or later' : ''}: {formatArcOdds(bar.odds)}">
-						<span class="bar-value">{bar === likeliest ? formatArcOdds(bar.odds) : ''}</span>
-						<span class="bar-fill" style:height="{(bar.odds / likeliest.odds) * 100}px"></span>
-						<span class="bar-label">{(lastSeasons.length - 1 - index) % labelEvery ? '' : `${bar.season}${bar.orLater ? '+' : ''}`}</span>
+					{@const likely = index >= ending.from && index <= ending.to}
+					<div class="bar" class:likely title="{seasonLabelFromEndYear(bar.season)}{bar.orLater ? ' or later' : ''}: {formatArcOdds(bar.odds)}">
+						<span class="bar-fill" style:height="{(bar.odds / tallest) * 100}px"></span>
+						<span class="bar-label" class:edge={index === ending.from || index === ending.to}>{named.includes(index) ? `${bar.season}${bar.orLater ? '+' : ''}` : ''}</span>
 					</div>
 				{/each}
 			</div>
@@ -728,14 +756,25 @@
 		font-weight: 400;
 	}
 
+	.arc-ending {
+		margin: 4px 0 0;
+		color: var(--text-secondary);
+		font-size: 15px;
+		line-height: 1.4;
+	}
+
+	.arc-ending strong {
+		color: var(--text);
+	}
+
 	.bars {
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
 		align-items: end;
 		gap: 3px;
-		height: 146px;
-		margin-top: 6px;
+		height: 122px;
+		margin-top: 14px;
 	}
 
 	.bar {
@@ -743,14 +782,6 @@
 		grid-template-columns: 100%;
 		justify-items: center;
 		min-width: 0;
-	}
-
-	.bar-value {
-		height: 18px;
-		font-size: 12px;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
 	}
 
 	.bar-fill {
@@ -761,7 +792,7 @@
 		background: color-mix(in srgb, var(--accent) 45%, var(--bg-surface));
 	}
 
-	.top .bar-fill,
+	.likely .bar-fill,
 	.bar:hover .bar-fill {
 		background: var(--accent);
 	}
@@ -773,6 +804,11 @@
 		color: var(--text-muted);
 		font-size: 11px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.bar-label.edge {
+		color: var(--text);
+		font-weight: 700;
 	}
 
 	/* Beside the chart when there's width for both: a desktop, or a small screen on its side. */
@@ -839,6 +875,10 @@
 
 		.arc-mini small {
 			display: block;
+		}
+
+		.bar:last-child .bar-label {
+			justify-self: end;
 		}
 
 		.arc-photo {

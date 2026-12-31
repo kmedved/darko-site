@@ -13,6 +13,7 @@ import {
     buildCareerArcsLeague,
     CAREER_ARCS_CSV_COLUMNS,
     careerArcsLongevityProfile,
+    careerFlow,
     careerMatchups,
     careerPaths,
     careerPoints,
@@ -20,12 +21,15 @@ import {
     evenOddsPoint,
     extremePaths,
     filterCareerArcsRows,
+    flowStops,
     formatArcOdds,
     formatArcSigned,
     lastSeasonOdds,
     leagueCareer,
     leagueFrame,
+    likelyEnding,
     likelyTier,
+    OUT_TIER,
     outcomeDetail,
     outcomeSeasons,
     parseCareerArcsPlayerKey,
@@ -186,6 +190,29 @@ test('what he could become reads as the outcome he is likelier than not to reach
     assert.equal(outcomeDetail(later, 3, '2031-32'), '30% chance he’s exactly that, and no better.');
     assert.deepEqual(outcomeSeasons(['3'.repeat(12)]), [3, 5, 10]);
     assert.deepEqual(outcomeSeasons(['33']), [1, 3, 5]);
+});
+
+test('every simulated career is counted once at each season drawn', () => {
+    const careers = ['33', '3', '0005', ''];
+    const stops = [0, 1, 4];
+    const all = careerFlow(careers, stops, 2);
+    assert.deepEqual(all.nodes, [[0, 0, 4, 0, 0, 0, 0], [1, 0, 0, 2, 0, 0, 1], [0, 0, 0, 0, 0, 1, 3]]);
+    assert.equal(all.links[1][3][OUT_TIER], 2);
+    const starters = careerFlow(careers, stops, 2, { stop: 1, tier: 3 });
+    assert.equal(starters.total, 2);
+    assert.deepEqual(starters.nodes[2], [0, 0, 0, 0, 0, 0, 2]);
+
+    const long = Array.from({ length: 10 }, (_, index) => '3'.repeat(index + 8));
+    assert.deepEqual(flowStops(long, 3, 5), [0, 4, 8, 12, 16]);
+    assert.deepEqual(flowStops(long, null, 9), [1, 3, 5, 7, 9, 11, 13, 15, 17]);
+});
+
+test('the likely ending is the shortest run of seasons with half the careers', () => {
+    const bars = (...odds) => odds.map((share, index) => ({ season: 2027 + index, orLater: false, odds: share }));
+    // The dip in the middle doesn't split it, and of two runs as short the likelier one wins.
+    assert.deepEqual(likelyEnding(bars(0.1, 0.2, 0.15, 0.2, 0.25, 0.1)), { from: 2, to: 4, odds: 0.15 + 0.2 + 0.25 });
+    assert.deepEqual(likelyEnding(bars(0.7, 0.2, 0.1)), { from: 0, to: 0, odds: 0.7 });
+    assert.equal(likelyEnding([]), null);
 });
 
 test('the chance each season is his last adds up to one', () => {
