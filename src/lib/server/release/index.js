@@ -102,13 +102,13 @@ function createProvider(index) {
         careerArcsHas() {
             return Boolean(index.careerArcs?.shared?.directory);
         },
-        /** The Career Arcs directory ({ metadata, players: unpackedRows }), or null when absent. */
+        /** The Career Arcs directory ({ metadata, players: unpackedRows, matchups }), or null when absent. */
         async careerArcsDirectory() {
             const file = index.careerArcs?.shared?.directory;
             if (!file) return null;
             return remember(permanent, file, async () => {
                 const raw = await fetchJson(file);
-                return { metadata: raw.metadata, players: unpackRows(raw.players) };
+                return { metadata: raw.metadata, players: unpackRows(raw.players), matchups: index.careerArcs.matchups ?? [] };
             });
         },
         /** One player's raw Career Arcs forecast payload ({ meta, years }), or null when absent. */

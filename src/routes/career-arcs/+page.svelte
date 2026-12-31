@@ -4,12 +4,14 @@
     import CareerArcsDirectory from '$lib/components/CareerArcsDirectory.svelte';
     import CareerArcsExplorer from '$lib/components/CareerArcsExplorer.svelte';
     import CareerArcsLeague from '$lib/components/CareerArcsLeague.svelte';
+    import CareerArcsMatchups from '$lib/components/CareerArcsMatchups.svelte';
     import CareerArcsTorch from '$lib/components/CareerArcsTorch.svelte';
     import PageHeader from '$lib/components/PageHeader.svelte';
     import PlayerSearchField from '$lib/components/PlayerSearchField.svelte';
     import { pinnedRelease, releaseCareerArcsLeague, releaseCareerArcsPlayer } from '$lib/release/client.js';
     import { filterCareerArcsRows, parseCareerArcsPlayerKey, peakAgeAhead, similarArcs, unpackCareerArcsPlayer } from '$lib/utils/careerArcs.js';
     import { unpackRows } from '$lib/utils/columnar.js';
+    import { lastName } from '$lib/utils/daily.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
     import { formatAsOfDate } from '$lib/utils/timeMachine.js';
 
@@ -29,13 +31,20 @@
             all_star: row.tier_odds?.[2] ?? null
         }))
     );
-    // The three biggest futures, and the three best players today who are past 30.
+    // Pairs whose answer depends on how long you keep them, picked when the release was built.
+    const matchups = $derived.by(() => {
+        const byKey = new Map(rows.map((row) => [String(row.player_key), row]));
+        return (data.matchups ?? [])
+            .map((matchup) => ({ ...matchup, rows: matchup.keys.map((key) => byKey.get(key)) }))
+            .filter((matchup) => matchup.rows.every(Boolean));
+    });
+    // The three biggest futures, and the best players today who are past 30.
     const picks = $derived.by(() => {
         const futures = rows.slice(0, 3);
         const veterans = rows
             .filter((row) => row.o_now != null && row.age_at_first_season >= 31 && !futures.includes(row))
             .sort((a, b) => b.o_now + b.d_now - a.o_now - a.d_now)
-            .slice(0, 3);
+            .slice(0, 2);
         return [...futures, ...veterans];
     });
     const issued = $derived(metadata?.issueDate ? formatAsOfDate(metadata.issueDate, { short: true }) : null);
@@ -50,6 +59,8 @@
     let stage = $state(null);
 
     const selectedKey = $derived(player?.meta.player_key ?? null);
+    const shownKeys = $derived(player ? [player, ...rivals].map((shown) => String(shown.meta.player_key)) : []);
+    const featured = $derived(matchups[0] ?? null);
     // Releases built without past seasons have no careers to draw, only futures.
     const hasPast = $derived(Boolean(league) && Object.values(league.players).some((entry) => entry.past.length));
     const suggestions = $derived.by(() => {
@@ -92,15 +103,16 @@
         replaceState(url, {});
     }
 
-    async function select(key, { scroll = false } = {}) {
+    /** Shows a player, beside whoever he's being compared with now, or beside `vs` alone. */
+    async function select(key, { vs = null, scroll = false } = {}) {
         pending = key;
         failed = false;
         try {
-            const next = key === selectedKey ? player : await loadPlayer(key);
+            const [next, rival] = await Promise.all([key === selectedKey ? player : loadPlayer(key), vs && loadPlayer(vs)]);
             // A later choice wins over one still loading.
             if (pending !== key) return;
             player = next;
-            rivals = rivals.filter((rival) => rival.meta.player_key !== key);
+            rivals = rival ? [rival] : rivals.filter((shown) => shown.meta.player_key !== key);
             syncAddress();
             if (scroll) stage?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch {
@@ -164,8 +176,14 @@
         </div>
     {:else}
         <div class="arc-picks" data-shiny-surface="controls">
+            {#if featured}
+                <button type="button" class="arc-pick" aria-pressed={featured.keys.join() === shownKeys.join()} onclick={() => void select(featured.keys[0], { vs: featured.keys[1] })}>
+                    <span class="arc-pick-pair">{#each featured.rows as row (row.player_key)}<img src={nbaHeadshotUrl(row.nba_id)} alt="" />{/each}</span>
+                    {featured.rows.map((row) => lastName(row.player_name)).join(' vs. ')}
+                </button>
+            {/if}
             {#each picks as row (row.player_key)}
-                <button type="button" class="arc-pick" aria-pressed={row.player_key === selectedKey} onclick={() => void select(row.player_key)}>
+                <button type="button" class="arc-pick" aria-pressed={row.player_key === selectedKey && !rivals.length} onclick={() => void select(row.player_key)}>
                     <img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" />{row.player_name}
                 </button>
             {/each}
@@ -182,6 +200,14 @@
         <div class="arc-stage-top" bind:this={stage}>
             <CareerArcsExplorer {player} {rivals} {levels} {ranks} {suggestions} loading={pending !== null} {searchPlayers} onCompare={(key) => void addRival(key)} onRemove={removeRival} />
         </div>
+
+        {#if matchups.length}
+            <section class="arc-section" aria-labelledby="arc-matchups-title">
+                <h2 id="arc-matchups-title">{rivals.length ? 'More matchups' : 'Who would you rather have?'}</h2>
+                <p class="arc-sub">The taller the hill, the further above average he is that season, counting the chance he’s done. Pick a pair to compare them.</p>
+                <CareerArcsMatchups {matchups} firstSeason={metadata.firstSeason} selectedKeys={shownKeys} onSelect={([key, vs]) => void select(key, { vs, scroll: true })} />
+            </section>
+        {/if}
 
         {#if league && hasPast}
             <section class="arc-section arc-panel" aria-labelledby="arc-torch-title" data-shiny-surface="panel">
@@ -306,6 +332,15 @@
         background: var(--bg-elevated);
         object-fit: cover;
         object-position: top;
+    }
+
+    .arc-pick-pair {
+        display: flex;
+    }
+
+    .arc-pick-pair img + img {
+        margin-left: -10px;
+        box-shadow: 0 0 0 2px var(--bg-surface);
     }
 
     .arc-pick--any {

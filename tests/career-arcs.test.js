@@ -11,6 +11,7 @@ import {
     buildCareerArcsLeague,
     CAREER_ARCS_CSV_COLUMNS,
     careerArcsLongevityProfile,
+    careerMatchups,
     careerPaths,
     careerPoints,
     careerShareBehind,
@@ -22,6 +23,8 @@ import {
     lastSeasonOdds,
     leagueCareer,
     leagueFrame,
+    likelyTier,
+    outcomeDetail,
     outcomeSeasons,
     parseCareerArcsPlayerKey,
     peakAgeAhead,
@@ -160,6 +163,16 @@ test('what he could become reads as the outcome he is likelier than not to reach
     // A rookie yet to play has no season to have another of.
     assert.equal(becomes([0, 0, 0, 0.1, 0.2, 0.3, 0.4], null), '60% chance he plays in the NBA.');
     assert.equal(becomes([0, 0, 0, 0.1, 0.1, 0.1, 0.7], null), '70% chance he doesn’t play in the NBA.');
+    assert.equal(likelyTier([0, 0, 0.1, 0.6, 0.2, 0, 0.1]), 3);
+    // A picked level counts every better one, and explains its own share.
+    assert.equal(becomes(rising, 3, null, 2), '94% chance he becomes an All-Star or better.');
+    assert.equal(outcomeDetail(rising, 2), '6% chance that’s as good as he gets.');
+    assert.equal(outcomeDetail(rising, 0, null, [5, 15, 30]), 'As valuable per game as today’s top 5.');
+    const later = [0.1, 0, 0, 0.3, 0.2, 0.1, 0.3];
+    assert.equal(becomes(later, 3, '2031-32', 6), '30% chance he’s out of the league in 2031-32.');
+    assert.equal(outcomeDetail(later, 6, '2031-32'), '70% chance he’s still playing.');
+    assert.equal(outcomeDetail(later, 5, '2031-32'), '10% chance he’s on the bench.');
+    assert.equal(outcomeDetail(later, 3, '2031-32'), '30% chance he’s exactly that, and no better.');
     assert.deepEqual(outcomeSeasons(['3'.repeat(12)]), [3, 5, 10]);
     assert.deepEqual(outcomeSeasons(['33']), [1, 3, 5]);
 });
@@ -192,6 +205,23 @@ test('who you would rather have can depend on for how long', () => {
     assert.equal(ratherHave(['Jokic', 'Flagg'], [[10, 18, 20], [5, 12, 25]], 2028), 'Jokic if you keep him through 2028-29. Flagg if it’s any longer.');
     assert.equal(ratherHave(['A', 'B', 'C'], [[9, 10, 11, 12], [5, 12, 13, 13], [1, 2, 9, 20]], 2028), 'A if you keep him through 2027-28. B through 2029-30. C if it’s any longer.');
     assert.equal(ratherHave(['Wembanyama', 'Flagg'], [[9, 18], [3, 6]], 2028), 'Wembanyama, however long you keep him.');
+});
+
+test('featured matchups pair players whose lead changes hands, each in one pair at most', () => {
+    const payload = (key, age, values) => ({
+        meta: { player_key: key, age_at_first_season: age, o_now: 2, d_now: 1 },
+        years: packRows(values.map((expected_value, index) => ({ h: index + 1, target_season: 2028 + index, total_display: 3, p_play: 0.9, expected_value })))
+    });
+    const matchups = careerMatchups([
+        payload('1', 33, [50, 30, 10, 0]),
+        payload('2', 21, [20, 30, 40, 50]),
+        payload('3', 25, [30, 35, 30, 30]),
+        // Ahead of everyone from the start, so there's nothing to argue about.
+        payload('4', 24, [90, 90, 90, 90])
+    ]);
+    assert.deepEqual(matchups.map(({ keys }) => keys), [['2', '1']]);
+    assert.deepEqual(matchups[0].values, [[20, 50, 90, 140], [50, 80, 90, 90]]);
+    assert.deepEqual(matchups[0].careers[0].slice(0, 2), [[2027, 3], [2028, 2.7]]);
 });
 
 test('filterCareerArcsRows searches draftees by name or key', () => {

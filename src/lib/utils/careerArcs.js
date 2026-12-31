@@ -169,14 +169,21 @@ export function outcomeSeasons(careers) {
     return tierOdds(careers, 10)[OUT_TIER] < 0.95 ? [3, 5, 10] : [1, 3, 5];
 }
 
+/** The best outcome he's likelier than not to match or beat. */
+export function likelyTier(odds) {
+    let reach = 0;
+    const tier = odds.findIndex((share) => (reach += share) >= 0.5);
+    return tier === -1 ? OUT_TIER : tier;
+}
+
 /**
- * The outcome he's likelier than not to match or beat, as a sentence: in `season`, or at any time
- * from here on when that's null.
+ * His chance of matching or beating an outcome, as a sentence: in `season`, or at any time from here
+ * on when that's null. Without a `picked` tier it's his likelyTier.
  */
-export function becomes(odds, tierNow, season = null) {
-    let chance = 0;
-    const tier = odds.findIndex((share) => (chance += share) >= 0.5);
-    if (tier === OUT_TIER || tier === -1) {
+export function becomes(odds, tierNow, season = null, picked = null) {
+    const tier = picked ?? likelyTier(odds);
+    const chance = odds.slice(0, tier + 1).reduce((sum, share) => sum + share, 0);
+    if (tier === OUT_TIER) {
         const out = season ? `he’s out of the league in ${season}` : tierNow == null ? 'he doesn’t play in the NBA' : 'this is his last season';
         return `${formatArcOdds(odds[OUT_TIER])} chance ${out}.`;
     }
@@ -185,6 +192,16 @@ export function becomes(odds, tierNow, season = null) {
     const level = `${CAREER_TIERS[tier].is}${tier === 0 ? '' : ' or better'}`;
     if (season) return `${lead}’s ${level} in ${season}.`;
     return tierNow != null && tierNow <= tier ? `${lead} has another season as ${level}.` : `${lead} becomes ${level}.`;
+}
+
+/** What a picked outcome's own number means, next to the bigger one in the sentence above it. */
+export function outcomeDetail(odds, tier, season = null, ranks = []) {
+    const share = formatArcOdds(odds[tier]);
+    if (tier === OUT_TIER) return `${formatArcOdds(1 - odds[OUT_TIER])} chance he’s ${season ? 'still playing' : 'back for more'}.`;
+    if (tier === 0) return ranks[0] ? `As valuable per game as today’s top ${ranks[0]}.` : '';
+    if (tier === OUT_TIER - 1) return `${share} chance he${season ? '’s on' : ' never gets off'} the bench.`;
+    if (season) return `${share} chance he’s exactly that, and no better.`;
+    return `${share} chance that’s as good as he gets.`;
 }
 
 /**
@@ -265,6 +282,36 @@ export function ratherHave(names, series, firstSeason) {
         if (item === runs.length - 1) return `${names[index]} if it’s any longer.`;
         return `${names[index]} ${item ? '' : 'if you keep him '}through ${seasonLabelFromEndYear(firstSeason + to - 1)}.`;
     }).join(' ');
+}
+
+/**
+ * Pairs of players worth arguing over, from their published files: one is worth more at first and the
+ * other in the long run. The best pairs are two big futures, far apart in age; nobody is in two.
+ * Each is { keys, values, careers }, whoever wins the long run first: what both have added up after
+ * each season, and their whole careers as [season, rating], a future rating shrunk by the chance he's
+ * done by then.
+ */
+export function careerMatchups(payloads, count = 3) {
+    const entries = payloads
+        .map((payload) => ({ payload, meta: payload.meta, values: cumulativeValue({ years: unpackRows(payload.years) }).map((value) => Number(value.toFixed(1))) }))
+        .sort((a, b) => b.values.at(-1) - a.values.at(-1))
+        .slice(0, 30);
+    const pairs = entries.flatMap((later, index) => entries.slice(index + 1).flatMap((first) => {
+        const runs = valueLeaders([later.values, first.values]);
+        if (runs.length !== 2) return [];
+        const apart = Math.abs(later.meta.age_at_first_season - first.meta.age_at_first_season);
+        return [{ both: [later, first], worth: first.values.at(-1) * Math.sqrt(apart) }];
+    })).sort((a, b) => b.worth - a.worth);
+    const chosen = [];
+    for (const { both } of pairs) {
+        const keys = both.map(({ meta }) => String(meta.player_key));
+        if (chosen.length === count) break;
+        if (chosen.some((matchup) => matchup.keys.some((key) => keys.includes(key)))) continue;
+        const league = buildCareerArcsLeague(both.map(({ payload }) => payload));
+        const careers = keys.map((key) => leagueCareer(league, key).map(({ season, rating, play }) => [season, Number((rating * play).toFixed(2))]));
+        chosen.push({ keys, values: both.map(({ values }) => values), careers });
+    }
+    return chosen;
 }
 
 /** Seasons ahead the league view and the directory's small lines cover. */

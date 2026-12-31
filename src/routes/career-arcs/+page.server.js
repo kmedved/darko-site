@@ -20,6 +20,7 @@ export async function load({ url, setHeaders }) {
             available: false,
             metadata: null,
             players: [],
+            matchups: [],
             initialPlayerKey: null,
             initialPlayer: null,
             asOfDate
@@ -37,6 +38,7 @@ export async function load({ url, setHeaders }) {
         available: true,
         metadata: directory.metadata,
         players: packRows(directory.players),
+        matchups: directory.matchups,
         initialPlayerKey,
         initialPlayer,
         asOfDate

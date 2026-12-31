@@ -10,6 +10,7 @@
 		CAREER_TIERS,
 		OUT_TIER,
 		arcHeadline,
+		bestTierOdds,
 		careerPaths,
 		careerPoints,
 		careerShareBehind,
@@ -19,6 +20,7 @@
 		formatArcOdds,
 		formatArcSigned,
 		lastSeasonOdds,
+		likelyTier,
 		peakAgeAhead,
 		tierOdds,
 		unbroken
@@ -123,12 +125,12 @@
 	const hasPlayed = $derived(points[0]?.kind !== 'future');
 	const behind = $derived(careerShareBehind(player));
 
-	// The level he's likeliest to play at in the season shown.
-	const likelyLevel = $derived.by(() => {
+	// The best level he'll probably reach, and his chance of being there in the season shown.
+	const reach = $derived.by(() => {
 		if (season?.kind !== 'future' || !player.careerTiers.length) return null;
-		const odds = tierOdds(player.careerTiers, season.h).slice(0, OUT_TIER);
-		const tier = odds.indexOf(Math.max(...odds));
-		return { name: CAREER_TIERS[tier].name, odds: odds[tier] };
+		const tier = Math.min(likelyTier(bestTierOdds(player.careerTiers)), OUT_TIER - 2);
+		const odds = tierOdds(player.careerTiers, season.h).slice(0, tier + 1).reduce((sum, share) => sum + share, 0);
+		return { name: `${CAREER_TIERS[tier].name}${tier === 0 ? '' : ' or better'}`, odds };
 	});
 
 	// When players are being compared, whose levels the chart below shows.
@@ -276,7 +278,7 @@
 					<dl>
 						{#if season.kind === 'future'}
 							<div><dt>Chance he plays</dt><dd>{formatArcOdds(season.play)}</dd></div>
-							{#if likelyLevel}<div><dt>{likelyLevel.name}</dt><dd>{formatArcOdds(likelyLevel.odds)}</dd></div>{/if}
+							{#if reach}<div><dt>{reach.name}</dt><dd>{formatArcOdds(reach.odds)}</dd></div>{/if}
 							<div><dt>Minutes if he plays</dt><dd>{formatArcInt(season.minutes)}</dd></div>
 						{:else if season.kind === 'past'}
 							<div><dt>Games</dt><dd>{formatArcInt(season.games)}</dd></div>
