@@ -110,14 +110,10 @@ export function survivorSelectionNotice(yearRow, y1Row, side = 'total', draws = 
             ? `${formatArcInt(matchedCount)} paths rated in both years`
             : `${formatArcInt(yearRow.rated_draws)} rated paths in this year`;
     if (Math.abs(gap) >= 0.15) {
-        const directionNote =
-            gap > 0
-                ? 'weaker paths exit the league first.'
-                : 'delayed-entry or returning paths enter the active pool.';
         return {
             kind: 'survivorship',
             title: `Pool-composition effect (${formatArcSigned(gap, 2)} vs. matched)`,
-            body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1, while the same simulated careers (${sampleText}) move ${formatArcSigned(matched, 2)} — ${directionNote}`
+            body: `Raw survivor mean moves ${formatArcSigned(rawDiff, 2)} from Year +1, while the same simulated careers (${sampleText}) move ${formatArcSigned(matched, 2)} — reflecting differences between the full Year +1 pool and the subset of paths active in this season.`
         };
     }
     return {

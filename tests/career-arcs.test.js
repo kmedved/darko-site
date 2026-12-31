@@ -69,9 +69,9 @@ test('survivorSelectionNotice flags age-42+ extrapolation, matched sample count,
     assert.equal(surv.kind, 'survivorship');
     assert.match(surv.title, /Pool-composition effect/);
     assert.match(surv.body, /800 paths rated in both years/);
-    assert.match(surv.body, /weaker paths exit the league first/);
+    assert.match(surv.body, /subset of paths active in this season/);
 
-    // Negative gap (delayed entry/returning pool shift) must not claim weaker paths exited.
+    // Negative gap reports the exact matched path count without overclaiming a cause.
     const y2NegGap = {
         h: 2, total: 0.3, o: 0.1, d: 0.2, same_careers_delta_total: -0.08,
         p_both: 988 / 2048, p_play: 0.56, age_extrapolation: false, rated_draws: 1151
@@ -79,7 +79,7 @@ test('survivorSelectionNotice flags age-42+ extrapolation, matched sample count,
     const negGap = survivorSelectionNotice(y2NegGap, y1, 'total', 2048);
     assert.equal(negGap.kind, 'survivorship');
     assert.match(negGap.body, /988 paths rated in both years/);
-    assert.match(negGap.body, /delayed-entry or returning paths/);
+    assert.doesNotMatch(negGap.body, /delayed-entry|weaker paths exit/);
 
     const y5Curry = { ...y5Alvarado, age_extrapolation: true, p_play: 0.468 };
     const extrap = survivorSelectionNotice(y5Curry, y1, 'total', 2048);
