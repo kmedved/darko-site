@@ -607,8 +607,10 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Beside his name, even when the line runs to two. */
 	.arc-season-rivals .arc-dot {
-		align-self: center;
+		align-self: start;
+		margin-top: 6px;
 	}
 
 	.arc-rival-name {
