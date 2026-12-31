@@ -165,7 +165,8 @@ export function profileSections(shown) {
 		['comps', 'Comps & futures'],
 		['current-comps', 'Top 10 comps today'],
 		['seasons', 'Season by season'],
-		['contract', 'Contract & longevity']
+		['contract', 'Contract & longevity'],
+		['outlook', 'Career outlook']
 	]
 		.filter(([id]) => shown[id])
 		.map(([id, label]) => ({ id, label }));

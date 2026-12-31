@@ -12,7 +12,7 @@
 	import { scrollEdges } from '$lib/utils/scrollEdges.js';
 	import { getNextSortState, getSortAriaValue, getSortedRows, getSortGlyph } from '$lib/utils/sortableTable.js';
 
-	/** Every projected player in one table. Clicking a row opens his career above. */
+	/** Every projected player in one table. Clicking a row opens his career below. */
 	let { rows, league = null, metadata = null, selectedKey = null, onSelect = () => {} } = $props();
 
 	const PAGE_SIZE = 25;
@@ -71,7 +71,8 @@
 {/snippet}
 
 <div class="directory-tools" data-shiny-surface="controls">
-	<input type="search" placeholder="Find a player" aria-label="Find a player in the table" bind:value={query} oninput={() => (page = 1)} />
+	<h2 id="arc-directory-title">All {rows.length} players</h2>
+	<input type="search" placeholder="Filter players" aria-label="Find a player in the table" bind:value={query} oninput={() => (page = 1)} />
 	<button type="button" class="btn btn-sm" onclick={exportCsv}>Download CSV</button>
 </div>
 
@@ -138,13 +139,18 @@
 	.directory-tools {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: 10px;
 		margin-bottom: 12px;
 	}
 
+	.directory-tools h2 {
+		margin: 0 auto 0 0;
+		font-size: 21px;
+	}
+
 	.directory-tools input {
-		flex: 0 1 280px;
+		flex: 0 1 min(260px, 55%);
 		min-width: 0;
 		height: 36px;
 		padding: 0 12px;
@@ -154,6 +160,11 @@
 		color: var(--text);
 		font: inherit;
 		font-size: 14px;
+	}
+
+	@media (max-width: 620px) {
+		.directory-tools h2 { flex-basis: 100%; }
+		.directory-tools input { flex: 1 1 140px; }
 	}
 
 	.directory-tools input:focus {
@@ -278,7 +289,7 @@
 	}
 
 	/* Below this width the table scrolls sideways with the player's name in view. */
-	@media (max-width: 1024px) {
+	@media (max-width: 1200px) {
 		.table-wrapper {
 			overflow-x: auto;
 		}
@@ -314,8 +325,8 @@
 
 		.player-cell a {
 			max-width: 128px;
-			overflow: hidden;
-			text-overflow: ellipsis;
+			white-space: normal;
+			line-height: 1.2;
 		}
 	}
 </style>

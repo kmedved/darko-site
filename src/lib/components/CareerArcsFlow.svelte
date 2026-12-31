@@ -41,7 +41,7 @@
 	const season = $derived(h === null ? null : seasonAt(h));
 	const lit = $derived(over ?? picked);
 	const story = $derived(becomes(odds, meta.tier_now, season, lit));
-	const detail = $derived(lit === null ? 'Pick a level to see his chance of getting there.' : outcomeDetail(odds, lit, season, ranks));
+	const detail = $derived(lit === null ? h === null ? 'Each band shows his highest level. Pick one to include better outcomes.' : 'Each band shows one level that season. Pick one to include better outcomes.' : outcomeDetail(odds, lit, season, ranks));
 	// Reaching a level counts everything better too, but being out of the league is only itself.
 	const isLit = (tier) => lit === null || (lit === OUT_TIER ? tier === lit : tier <= lit);
 

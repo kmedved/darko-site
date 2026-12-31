@@ -141,6 +141,14 @@ export function releaseCareerArcsPlayer(playerKey) {
     }, MAX_FILES));
 }
 
+/** One player's tier path per key, for the same numbered draw across today's players. */
+export async function releaseCareerArcsReplay({ files: batches, size }, draw) {
+    const file = batches[Math.floor((draw - 1) / size)];
+    const batch = await recovering(remember(files, file, () => fetchReleaseJson(file), MAX_FILES));
+    const index = (draw - 1) % size;
+    return Object.fromEntries(Object.entries(batch).map(([key, paths]) => [key, paths[index]]));
+}
+
 /** Every player's Career Arcs forecast by season (buildCareerArcsLeague), or null without one. */
 export function releaseCareerArcsLeague() {
     return recovering(remember(permanent, 'career-arcs-league', async () => {

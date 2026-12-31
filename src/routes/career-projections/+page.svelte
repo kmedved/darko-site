@@ -1,14 +1,14 @@
 <script>
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
+    import { apiCareerProjection } from '$lib/api.js';
     import { replaceState } from '$app/navigation';
     import CareerArcsDirectory from '$lib/components/CareerArcsDirectory.svelte';
     import CareerArcsExplorer from '$lib/components/CareerArcsExplorer.svelte';
-    import CareerArcsLeague from '$lib/components/CareerArcsLeague.svelte';
+    import CareerArcsOverview from '$lib/components/CareerArcsOverview.svelte';
     import CareerArcsMatchups from '$lib/components/CareerArcsMatchups.svelte';
-    import CareerArcsTorch from '$lib/components/CareerArcsTorch.svelte';
     import PageHeader from '$lib/components/PageHeader.svelte';
     import PlayerSearchField from '$lib/components/PlayerSearchField.svelte';
-    import { pinnedRelease, releaseCareerArcsLeague, releaseCareerArcsPlayer } from '$lib/release/client.js';
+    import { pinnedRelease, releaseCareerArcsLeague } from '$lib/release/client.js';
     import { bestAheadAge, filterCareerArcsRows, parseCareerArcsPlayerKey, similarArcs, unpackCareerArcsPlayer } from '$lib/utils/careerArcs.js';
     import { unpackRows } from '$lib/utils/columnar.js';
     import { lastName } from '$lib/utils/daily.js';
@@ -53,16 +53,16 @@
     let player = $derived(data.initialPlayer ? unpackCareerArcsPlayer(data.initialPlayer) : null);
     let rivals = $state([]);
     let league = $state(null);
-    let query = $state('');
-    let pending = $state(null);
+    let playerQuery = $state('');
+    let leagueLoading = $state(true);
+    let pending = $state.raw(null);
     let failed = $state(false);
     let stage = $state(null);
+    let overview = $state(null);
 
     const selectedKey = $derived(player?.meta.player_key ?? null);
     const shownKeys = $derived(player ? [player, ...rivals].map((shown) => String(shown.meta.player_key)) : []);
     const featured = $derived(matchups[0] ?? null);
-    // Releases built without past seasons have no careers to draw, only futures.
-    const hasPast = $derived(Boolean(league) && Object.values(league.players).some((entry) => entry.past.length));
     const suggestions = $derived.by(() => {
         if (!league || !player) return [];
         const shown = new Set(rivals.map((rival) => rival.meta.player_key));
@@ -71,11 +71,32 @@
 
     onMount(() => {
         if (!data.available) return;
-        // The league view and the table's small lines arrive after the player they sit under.
-        releaseCareerArcsLeague().then((file) => (league = file), () => {});
-        const wanted = (new URL(window.location.href).searchParams.get('vs') ?? '').split(',').map(parseCareerArcsPlayerKey);
-        for (const key of wanted.slice(0, MAX_RIVALS)) if (key) void addRival(key);
+        const vs = new URL(window.location.href).searchParams.get('vs') ?? '';
+        const wanted = player ? vs.split(',').map(parseCareerArcsPlayerKey).filter(Boolean).slice(0, MAX_RIVALS) : [];
+        // Let the charts and the table take their places before jumping to a linked player.
+        const initial = selectedKey;
+        const loadLeague = pinnedRelease() ? releaseCareerArcsLeague() : Promise.resolve(null);
+        loadLeague.then((file) => (league = file)).catch(() => {}).finally(async () => {
+            leagueLoading = false;
+            if (initial && initial === selectedKey && !window.location.hash) {
+                await showPlayer('instant');
+            }
+        });
+        for (const key of wanted) void addRival(key);
     });
+
+    function replay(key, draw, horizon) {
+        overview.replay(key, draw, horizon);
+    }
+
+    async function showPlayer(behavior = 'smooth') {
+        await tick();
+        // The directory's sparklines and the league chart measure their containers on mount.
+        requestAnimationFrame(() => {
+            stage?.focus({ preventScroll: true });
+            stage?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior, block: 'start' });
+        });
+    }
 
     function searchPlayers(text) {
         if (!text.trim()) return [];
@@ -88,45 +109,54 @@
     }
 
     async function loadPlayer(key) {
-        const raw = pinnedRelease() ? await releaseCareerArcsPlayer(key) : null;
-        if (raw) return unpackCareerArcsPlayer(raw);
-        const response = await fetch(`/api/career-arcs/${encodeURIComponent(key)}`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return unpackCareerArcsPlayer(await response.json());
+        return unpackCareerArcsPlayer(await apiCareerProjection(key));
     }
 
     function syncAddress() {
         const url = new URL(window.location.href);
-        url.searchParams.set('player', player.meta.player_key);
+        url.hash = '';
+        if (player) url.searchParams.set('player', player.meta.player_key);
+        else url.searchParams.delete('player');
         if (rivals.length) url.searchParams.set('vs', rivals.map((rival) => rival.meta.player_key).join(','));
         else url.searchParams.delete('vs');
         replaceState(url, {});
     }
 
-    /** Shows a player, beside whoever he's being compared with now, or beside `vs` alone. */
-    async function select(key, { vs = null, scroll = false } = {}) {
-        pending = key;
+    async function select(key, vs = null) {
+        const request = { key, vs };
+        pending = request;
         failed = false;
         try {
             const [next, rival] = await Promise.all([key === selectedKey ? player : loadPlayer(key), vs && loadPlayer(vs)]);
-            // A later choice wins over one still loading.
-            if (pending !== key) return;
+            if (pending !== request) return;
             player = next;
-            rivals = rival ? [rival] : rivals.filter((shown) => shown.meta.player_key !== key);
+            rivals = rival ? [rival] : [];
             syncAddress();
-            if (scroll) stage?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            await showPlayer();
         } catch {
-            if (pending === key) failed = true;
+            if (pending === request) {
+                failed = true;
+                await showPlayer();
+            }
         } finally {
-            if (pending === key) pending = null;
+            if (pending === request) pending = null;
         }
+    }
+
+    function closePlayer() {
+        pending = null;
+        failed = false;
+        player = null;
+        rivals = [];
+        syncAddress();
     }
 
     async function addRival(key) {
         failed = false;
+        const initial = selectedKey;
         try {
             const rival = await loadPlayer(key);
-            if (rivals.length >= MAX_RIVALS || [player, ...rivals].some((shown) => shown.meta.player_key === key)) return;
+            if (!initial || initial !== selectedKey || rivals.length >= MAX_RIVALS || [player, ...rivals].some((shown) => shown.meta.player_key === key)) return;
             rivals = [...rivals, rival];
             syncAddress();
         } catch {
@@ -142,7 +172,7 @@
     function surprise() {
         // Someone likely to be in the league next season, so there's a career to look at.
         const others = rows.filter((row) => row.player_key !== selectedKey && row.s1 >= 0.9);
-        void select(others[Math.floor(Math.random() * others.length)].player_key);
+        if (others.length) void select(others[Math.floor(Math.random() * others.length)].player_key);
     }
 </script>
 
@@ -157,83 +187,87 @@
 <div class="container career-arcs-page" data-shiny-page="career-arcs" data-shiny-surface="page">
     <PageHeader title="Career Projections">
         <p class="arc-lede">
-            <span class="arc-slogan">Where every NBA career could go from here.</span>
             {#if metadata}<span class="arc-beta">Beta {metadata.modelVersion}</span>{/if}
-            {#if issued}<span class="arc-issued">Updated {issued}</span>{/if}
+            {#if issued}<span class="arc-issued"><span class="long">Updated{' '}</span>{issued}</span>{/if}
         </p>
         {#snippet actions()}
             {#if data.available}
-                <div class="arc-search">
-                    <PlayerSearchField bind:query results={searchPlayers(query)} placeholder="Find a player" onSelect={(choice) => void select(String(choice.nba_id))} />
-                </div>
+                <a class="jump" href="#all-players"><span class="long">All {rows.length} players</span><span class="short">Table</span> ↓</a>
+                <a class="jump" href="#player-explorer">Player<span class="long">{' '}explorer</span> ↓</a>
             {/if}
         {/snippet}
     </PageHeader>
 
-    {#if !data.available || !player}
+    {#if !data.available}
         <div class="arc-panel" data-shiny-surface="panel">
             <p>Career Projections isn’t available right now.</p>
         </div>
     {:else}
-        <div class="arc-picks" data-shiny-surface="controls">
-            {#if featured}
-                <button type="button" class="arc-pick" aria-pressed={featured.keys.join() === shownKeys.join()} onclick={() => void select(featured.keys[0], { vs: featured.keys[1] })}>
-                    <span class="arc-pick-pair">{#each featured.rows as row (row.player_key)}<img src={nbaHeadshotUrl(row.nba_id)} alt="" />{/each}</span>
-                    {featured.rows.map((row) => lastName(row.player_name)).join(' vs. ')}
-                </button>
-            {/if}
-            {#each picks as row (row.player_key)}
-                <button type="button" class="arc-pick" aria-pressed={row.player_key === selectedKey && !rivals.length} onclick={() => void select(row.player_key)}>
-                    <img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" />{row.player_name}
-                </button>
-            {/each}
-            <button type="button" class="arc-pick arc-pick--any" onclick={surprise}>Surprise me</button>
-        </div>
-
         {#if data.asOfDate}
             <p class="arc-notice" role="status">Career Projections always looks ahead from the latest update, so the Time Machine date doesn’t change it.</p>
         {/if}
-        {#if failed}
-            <p class="arc-notice" role="alert">That player didn’t load. Please try again.</p>
+
+        {#if league}
+            <CareerArcsOverview bind:this={overview} {league} {rows} {metadata} {selectedKey} onSelect={select} />
+        {:else if leagueLoading}
+            <div class="arc-loading" role="status">Loading league projections…</div>
         {/if}
 
-        <div class="arc-stage-top" bind:this={stage}>
-            <CareerArcsExplorer {player} {rivals} {levels} {ranks} {suggestions} loading={pending !== null} {searchPlayers} onCompare={(key) => void addRival(key)} onRemove={removeRival} />
-        </div>
+        <section class="arc-section" id="all-players" aria-labelledby="arc-directory-title">
+            <CareerArcsDirectory {rows} {league} {metadata} {selectedKey} onSelect={select} />
+        </section>
 
         {#if matchups.length}
             <section class="arc-section" aria-labelledby="arc-matchups-title">
                 <h2 id="arc-matchups-title">{rivals.length ? 'More matchups' : 'Who would you rather have?'}</h2>
-                <p class="arc-sub">The taller the hill, the further above average he is that season, counting the chance he’s done. Pick a pair to compare them.</p>
-                <CareerArcsMatchups {matchups} firstSeason={metadata.firstSeason} selectedKeys={shownKeys} onSelect={([key, vs]) => void select(key, { vs, scroll: true })} />
+                <p class="arc-sub">Each line shows impact in that season. Pick a pair to compare their careers by age and total value from today.</p>
+                <CareerArcsMatchups {matchups} firstSeason={metadata.firstSeason} selectedKeys={shownKeys} onSelect={([key, vs]) => void select(key, vs)} />
             </section>
         {/if}
 
-        {#if league && hasPast}
-            <section class="arc-section arc-panel" aria-labelledby="arc-torch-title" data-shiny-surface="panel">
-                <h2 id="arc-torch-title">Passing the torch</h2>
-                <p class="arc-sub">The biggest careers in today’s league, from the ones winding down to the ones just starting. The taller the ridge, the further above average he was that season, or is projected to be.</p>
-                <CareerArcsTorch {league} {rows} {selectedKey} onSelect={(key) => void select(key, { scroll: true })} />
-            </section>
-        {/if}
+        <section id="player-explorer" class="arc-section" aria-labelledby="player-explorer-title">
+            <div class="explorer-head">
+                <h2 id="player-explorer-title">Player explorer</h2>
+                <a class="jump" href="#all-players">Back to table ↑</a>
+                <div class="arc-search">
+                    <PlayerSearchField bind:query={playerQuery} results={searchPlayers(playerQuery)} placeholder="Choose a player" onSelect={(choice) => void select(String(choice.nba_id))} />
+                </div>
+            </div>
 
-        {#if league}
-            <section class="arc-section arc-panel" aria-labelledby="arc-league-title" data-shiny-surface="panel">
-                <h2 id="arc-league-title">Fast-forward the league</h2>
-                <p class="arc-sub">Press play and today’s players age together. Dots fade as careers wind down. Rookies who haven’t been drafted yet aren’t here.</p>
-                <CareerArcsLeague {league} {rows} {selectedKey} onSelect={(key) => void select(key, { scroll: true })} />
-            </section>
-        {/if}
+            <div class="arc-picks" data-shiny-surface="controls">
+                {#if featured}
+                    <button type="button" class="arc-pick" aria-pressed={featured.keys.join() === shownKeys.join()} onclick={() => void select(...featured.keys)}>
+                        <span class="arc-pick-pair">{#each featured.rows as row (row.player_key)}<img src={nbaHeadshotUrl(row.nba_id)} alt="" />{/each}</span>
+                        {featured.rows.map((row) => lastName(row.player_name)).join(' vs. ')}
+                    </button>
+                {/if}
+                {#each picks as row (row.player_key)}
+                    <button type="button" class="arc-pick" aria-pressed={row.player_key === selectedKey && !rivals.length} onclick={() => void select(row.player_key)}>
+                        <img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" />{row.player_name}
+                    </button>
+                {/each}
+                <button type="button" class="arc-pick arc-pick--any" onclick={surprise}>Surprise me</button>
+            </div>
 
-        <section class="arc-section" aria-labelledby="arc-directory-title">
-            <h2 id="arc-directory-title">All {rows.length} players</h2>
-            <CareerArcsDirectory {rows} {league} {metadata} {selectedKey} onSelect={(key) => void select(key, { scroll: true })} />
+            <div class="arc-stage-top" bind:this={stage} tabindex="-1">
+                {#if failed}
+                    <p class="arc-notice" role="alert">That player didn’t load. Please try again.</p>
+                {/if}
+                {#if player}
+                    {#key selectedKey}
+                        <CareerArcsExplorer {player} {rivals} {levels} {ranks} {suggestions} loading={pending !== null} {searchPlayers} onCompare={(key) => void addRival(key)} onRemove={removeRival} onClose={closePlayer} onReplay={league?.replays ? replay : null} />
+                    {/key}
+                {:else if pending}
+                    <p role="status">Loading career…</p>
+                {/if}
+            </div>
         </section>
 
         <details class="arc-how arc-panel">
             <summary>How this works</summary>
             <ul>
                 <li>We play out the rest of each player’s career {metadata.draws.toLocaleString('en-US')} times. His rating, his minutes and the season he’s done differ every time.</li>
+                <li>League replay uses the same simulation number for each of today’s players. Their careers are drawn separately. Future draft picks, rosters and award voting are outside this forecast.</li>
                 <li>Ratings are points per 100 possessions compared with an average player, judged only by how his teams score with him on and off the court, adjusted for everyone else out there. It’s called NPI-RAPM, and it isn’t the DPM you see elsewhere on this site.</li>
                 <li>The shaded range covers 80% of the careers where he’s still playing that season, and the darker part covers the middle half.</li>
                 <li>Late in the chart, only his better careers are still going, so the line can level off or rise even as he ages. It fades to show how few are left.</li>
@@ -247,26 +281,33 @@
 </div>
 
 <style>
-    /* The title shares its row with the search box whenever both fit. */
-    .career-arcs-page :global(.page-header-main) {
-        flex: 1 1 340px;
+    .career-arcs-page :global(.page-header) {
+        align-items: center;
+        gap: 6px 12px;
+        padding: 24px 0 18px;
     }
 
-    @media (max-height: 640px) {
-        .career-arcs-page :global(.page-header) {
-            padding: 14px 0 12px;
-        }
+    .career-arcs-page :global(.page-header-main) {
+        flex: 1 1 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 16px;
+    }
+
+    .career-arcs-page :global(.page-header-actions) {
+        width: auto;
     }
 
     .arc-lede {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        gap: 4px 10px;
-        margin: 4px 0 0;
+        gap: 8px;
+        margin: 0;
         color: var(--text-secondary);
-        font-size: 16px;
     }
+
+    .short { display: none; }
 
     .arc-issued {
         color: var(--text-muted);
@@ -281,8 +322,39 @@
         font-weight: 600;
     }
 
+    .explorer-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        margin-bottom: 12px;
+    }
+
+    .arc-section .explorer-head h2 {
+        margin: 0 auto 0 0;
+    }
+
+    .jump {
+        padding: 8px 4px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .jump:hover {
+        color: var(--accent);
+    }
+
+    .arc-loading {
+        display: grid;
+        place-items: center;
+        min-height: 370px;
+        color: var(--text-muted);
+    }
+
     .arc-search {
-        width: 300px;
+        width: 245px;
         max-width: 100%;
     }
 
@@ -354,12 +426,16 @@
         font-size: 14px;
     }
 
-    .arc-stage-top {
+    .arc-stage-top:focus {
+        outline: none;
+    }
+
+    .arc-stage-top, .arc-section {
         scroll-margin-top: calc(var(--nav-sticky-offset) + 12px);
     }
 
     .arc-section {
-        margin-top: 32px;
+        margin-top: 24px;
     }
 
     .arc-section h2 {
@@ -372,10 +448,6 @@
         border: 1px solid var(--border);
         border-radius: var(--radius);
         background: var(--bg-surface);
-    }
-
-    .arc-panel h2 {
-        margin-bottom: 2px;
     }
 
     .arc-sub {
@@ -418,11 +490,10 @@
         }
     }
 
-    /* On a phone the bar above already names the page, so his chart gets the room. */
-    @media (max-width: 640px) {
+    /* In the compact navigation the top bar already names this page. */
+    @media (max-width: 720px) {
         .career-arcs-page :global(.page-header) {
-            gap: 8px;
-            padding: 10px 0;
+            padding: 6px 0;
         }
 
         .career-arcs-page :global(.page-header h1) {
@@ -433,12 +504,12 @@
             clip-path: inset(50%);
         }
 
-        .arc-lede {
-            margin: 0;
-        }
+        #all-players { margin-top: 16px; }
+    }
 
-        .arc-slogan {
-            display: none;
-        }
+    @media (max-width: 500px) {
+        .long { display: none; }
+        .short { display: inline; }
+        .arc-beta, .arc-issued { font-size: 12px; }
     }
 </style>

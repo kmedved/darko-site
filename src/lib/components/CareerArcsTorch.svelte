@@ -3,32 +3,42 @@
 	import { cubicInOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import { biggestCareers, formatArcSigned } from '$lib/utils/careerArcs.js';
+	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { lastName } from '$lib/utils/daily.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/** One ridge per career, oldest at the top: how far above average each season was, or could be. */
-	let { league, rows, selectedKey = null, onSelect = () => {} } = $props();
+	let { league, rows, selectedKey = null, expanded = false, onSelect = () => {} } = $props();
 
-	const PLAYERS = 26;
 	const ROW = 28;
-	const TALLEST = 112;
-	const M = { top: 118, right: 10, bottom: 26, left: 10 };
 	const uid = $props.id();
 
 	let width = $state(0);
 	let hovered = $state(null);
-	const reveal = new Tween(0, { duration: 1800, easing: cubicInOut });
+	const reveal = new Tween(0, { duration: 850, easing: cubicInOut });
 
 	const now = $derived(league.firstSeason - 1);
-	const careers = $derived(biggestCareers(league, rows, PLAYERS, selectedKey));
-	const height = $derived(M.top + careers.length * ROW + M.bottom);
 	const narrow = $derived(width < 620);
+	const tallest = $derived(expanded ? 88 : 44);
+	const M = $derived({ top: tallest + 5, right: narrow ? 16 : 30, bottom: 26, left: narrow ? 108 : 197 });
+	const careers = $derived.by(() => {
+		const leaders = biggestCareers(league, rows, 26, selectedKey);
+		if (expanded) return leaders;
+		// A compact view needs both generations. The directory is ordered by remaining value.
+		const count = narrow ? 4 : 6;
+		const past = (career) => d3.sum(career.points, (point) => point.season <= now ? Math.max(0, point.rating) : 0);
+		const veterans = [...leaders].sort((a, b) => past(b) - past(a)).slice(0, count);
+		const futures = new Set(rows.slice(0, count - 1).map((row) => row.player_key));
+		return leaders.filter((career) => veterans.includes(career) || futures.has(career.key) || career.key === selectedKey);
+	});
+	const height = $derived(M.top + careers.length * ROW + M.bottom);
 
 	const x = $derived.by(() => {
 		const points = careers.flatMap((career) => career.points.filter((point) => point.play >= 0.05));
 		return d3.scaleLinear().domain(d3.extent(points, (point) => point.season)).range([M.left, width - M.right]);
 	});
-	const lift = $derived(d3.scaleLinear().domain([0, d3.max(careers, (career) => d3.max(career.points, (point) => point.rating))]).range([0, TALLEST]));
-	const ticks = $derived(x.ticks(narrow ? 4 : 8).filter((season) => Number.isInteger(season) && Math.abs(x(season) - x(now)) > 34));
+	const lift = $derived(d3.scaleLinear().domain([0, d3.max(careers, (career) => d3.max(career.points, (point) => point.rating))]).range([0, tallest]));
+	const ticks = $derived(x.ticks(Math.floor((width - M.left) / (narrow ? 50 : 85))).filter((season) => Number.isInteger(season)));
 
 	const ridges = $derived.by(() => {
 		if (!width) return [];
@@ -41,15 +51,10 @@
 			const past = points.filter((point) => point.season <= now);
 			const future = points.filter((point) => point.season >= now);
 			const best = points.reduce((top, point) => (point.play >= 0.5 && point.rating > (top?.rating ?? -Infinity) ? point : top), null);
-			const from = x(points[0].season);
-			const to = x(points.at(-1).season);
-			// His name goes where his career isn't: before it starts, or after it ends.
-			const name = narrow ? career.name.split(' ').slice(1).join(' ') || career.name : career.name;
-			const room = name.length * 6.8 + 10;
-			const before = from > room;
 			return {
 				...career,
-				name,
+				label: narrow ? lastName(career.name) : career.name,
+				begin: x(points[0].season),
 				base,
 				best: best && { ...best, x: x(best.season), y: y(best) },
 				all: area(points),
@@ -60,8 +65,7 @@
 					from: x(future[0]?.season ?? now),
 					to: x(future.at(-1)?.season ?? now) + 0.01,
 					fade: future.map((point) => ({ at: future.length > 1 ? (point.season - future[0].season) / (future.at(-1).season - future[0].season) : 0, play: point.play }))
-				},
-				label: before ? { x: from - 8, anchor: 'end' } : { x: Math.min(to + 6, width - room), anchor: 'start' }
+				}
 			};
 		});
 	});
@@ -101,12 +105,16 @@
 				{/each}
 			</defs>
 
+			<rect class="future" x={x(now)} y="24" width={Math.max(0, width - x(now))} height={height - M.bottom - 17} rx="5" />
 			{#each ticks as season (season)}
-				<line class="grid" x1={x(season)} x2={x(season)} y1={48} y2={height - M.bottom + 4} />
+				<line class="grid" x1={x(season)} x2={x(season)} y1={25} y2={height - M.bottom + 4} />
 				<text class="tick" x={x(season)} y={height - 6} text-anchor="middle">{narrow ? season : seasonLabelFromEndYear(season)}</text>
 			{/each}
 
 			<g clip-path="url(#{uid}-reveal)">
+				{#each ridges as ridge (ridge.key)}
+					<line class="guide" x1={M.left - 8} x2={ridge.begin} y1={ridge.base} y2={ridge.base} />
+				{/each}
 				{#each ridges as ridge, index (ridge.key)}
 					<g
 						class="ridge"
@@ -125,21 +133,24 @@
 						<rect class="hit" x="0" y={ridge.base - ROW + 3} {width} height={ROW} />
 						<path class="cover" d={ridge.all} />
 						<path class="past" d={ridge.past.area} />
-						<path d={ridge.future.area} fill="url(#{uid}-{index})" fill-opacity="0.3" />
+						<path d={ridge.future.area} fill="url(#{uid}-{index})" fill-opacity="0.39" />
 						<path class="line past-line" d={ridge.past.line} />
 						<path class="line" d={ridge.future.line} stroke="url(#{uid}-{index})" />
 					</g>
 				{/each}
 				<!-- Over every ridge, so a tall career never covers the name above it. -->
 				{#each ridges as ridge (ridge.key)}
-					<text class="name" class:active={ridge.key === active} x={ridge.label.x} y={ridge.base - 5} text-anchor={ridge.label.anchor}>{ridge.name}</text>
+					{#if !narrow && nbaHeadshotUrl(ridge.key)}
+						<image href={nbaHeadshotUrl(ridge.key)} width="35" height="25" y={ridge.base - 24} pointer-events="none" />
+					{/if}
+					<text class="name" class:active={ridge.key === active} x={narrow ? 0 : 40} y={ridge.base - 7}>{ridge.label}</text>
 				{/each}
 			</g>
 
 			<line class="now" x1={x(now)} x2={x(now)} y1="22" y2={height - M.bottom + 4} />
 			<text class="now-label" x={x(now)} y="14" text-anchor="middle">Now</text>
-			<text class="tick" x={x(now) - 12} y="36" text-anchor="end">Already happened</text>
-			<text class="tick" x={x(now) + 12} y="36">Still to come</text>
+			<text class="tick" x={x(now) - 28} y="14" text-anchor="end">Past</text>
+			<text class="tick projected" x={x(now) + 28} y="14">Projected</text>
 
 			{#each ridges as ridge (ridge.key)}
 				{#if ridge.key === active && ridge.best && reveal.current === 1}
@@ -170,6 +181,20 @@
 		font-family: var(--font-sans);
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.guide {
+		stroke: var(--border);
+		stroke-dasharray: 2 4;
+	}
+
+	.future {
+		fill: color-mix(in srgb, var(--accent) 4%, transparent);
+	}
+
+	.projected {
+		fill: var(--accent);
+		font-weight: 650;
 	}
 
 	.ridge {
@@ -214,6 +239,10 @@
 		stroke-linejoin: round;
 		paint-order: stroke;
 		pointer-events: none;
+	}
+
+	@media (max-width: 480px) {
+		.name { font-size: 11px; }
 	}
 
 	.name.active {

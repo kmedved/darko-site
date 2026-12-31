@@ -61,6 +61,10 @@
 		const starts = arcs.map((arc) => arc.points.find((point) => point.kind === 'future')?.age ?? 0);
 		// The axis runs until about one simulated career in a hundred is left; the marks have faded by then.
 		const reached = arcs.flatMap((arc) => arc.points.filter((point) => point.play >= 0.01).map((point) => point.age));
+		// One of the sampled careers can outlast the 1% cutoff used for the forecast band.
+		if (single && view === 'careers') {
+			for (const path of main.paths) if (path.length) reached.push(path.at(-1).age);
+		}
 		const x = d3.scaleLinear()
 			.domain([Math.min(...ages, ...starts) - 0.5, Math.max(...reached, Math.max(...starts) + 4) + 0.4])
 			.range([M.left, width - M.right]);
@@ -81,7 +85,7 @@
 		const y = d3.scaleLinear().domain([low - room, high + room]).range([plotBottom, M.top]);
 		const strip = d3.scaleLinear().domain([0, 1]).range([stripTop + STRIP, stripTop]);
 
-		const step = [1, 2, 3, 4, 5, 10].find((size) => (x(size) - x(0)) >= (single ? 50 : 34)) ?? 10;
+		const step = [1, 2, 3, 4, 5, 10].find((size) => (x(size) - x(0)) >= (single ? 64 : 34)) ?? 10;
 		// One player's labels sit under his own seasons, counted out from next season. Several players'
 		// birthdays differ, so theirs sit mid-year: a season just left of "33" is one he plays at 32.
 		const next = main.points.find((point) => point.kind === 'future') ?? main.points.at(-1);

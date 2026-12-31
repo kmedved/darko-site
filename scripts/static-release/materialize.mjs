@@ -565,12 +565,31 @@ export function browserSearch({ players, snapshots, wowyPlayers }) {
 }
 
 /**
+ * A numbered replay lines up one draw from each player. Keep the original one-based order,
+ * including empty careers. Only the requested batch is downloaded, never 549 player files.
+ */
+function leagueWithReplays(arcs, add) {
+    const league = buildCareerArcsLeague(arcs);
+    if (!arcs.length || arcs.some((arc) => arc.career_tiers == null)) return league;
+    const paths = arcs.map(({ meta, career_tiers }) => [meta.player_key, career_tiers.split(' ')]);
+    const count = paths[0][1].length;
+    const size = 64;
+    const files = [];
+    for (let offset = 0; offset < count; offset += size) {
+        const batch = Object.fromEntries(paths.map(([key, draws]) => [key, draws.slice(offset, offset + size)]));
+        files.push(add(`career-arcs/replay-${offset + 1}`, batch));
+    }
+    return { ...league, replays: { size, count, files } };
+}
+
+/**
  * Files derived from the verified release (#975 Phase 2.2b, #1174):
  * - `c/<id>.<hash8>.json`, each player's career as pages read it (pageCareer);
  * - `p/<id>.<hash8>.json`, what his page renders on the server: his panel and the few history rows of
  *   its first render (profileShell.js), so a render reads neither a panel shard nor a career;
  * - `search.<hash8>.json`, the browser's search index (browserSearch);
  * - `career-arcs/league.<hash8>.json`, every player's forecast by season (buildCareerArcsLeague);
+ * - `career-arcs/replay-<first>.<hash8>.json`, batches of numbered career paths for replay;
  * - `client.<hash8>.json`, the browser's manifest: that search file, and each player's career hash.
  */
 export function derivedFiles({ manifest, files }, careerArcs = null) {
@@ -609,7 +628,7 @@ export function derivedFiles({ manifest, files }, careerArcs = null) {
                 modelVersion: careerArcs.manifest.modelVersion,
                 issueDate: careerArcs.manifest.issueDate,
                 directory: careerArcs.manifest.shared.directory,
-                league: add('career-arcs/league', buildCareerArcsLeague(arcs)),
+                league: add('career-arcs/league', leagueWithReplays(arcs, add)),
                 players: Object.fromEntries(
                     Object.entries(careerArcs.players).map(([key, file]) => [key, file.split('.')[1]])
                 )

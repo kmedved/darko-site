@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import SocialMetadata from '$lib/components/SocialMetadata.svelte';
+	import CareerArcsProfile from '$lib/components/CareerArcsProfile.svelte';
 	import AllPlayerSearch from '$lib/components/AllPlayerSearch.svelte';
 	import CompsFutures from '$lib/components/CompsFutures.svelte';
 	import CurrentPlayerComps from '$lib/components/CurrentPlayerComps.svelte';
@@ -297,6 +298,7 @@
 	// them, only for current players outside the Time Machine.
 	const showLongevity = $derived(hasLongevityData && isCurrentPlayer && !asOfDate);
 	const showContract = $derived(contract.length > 0 || showLongevity);
+	const showOutlook = $derived(Boolean(data.careerArc) && isCurrentPlayer && !asOfDate);
 
 	// The jump menu lists the sections this player's page shows, in page order.
 	const sections = $derived(
@@ -305,6 +307,7 @@
 			'current-comps': currentComps.length > 0 && !asOfDate,
 			career: Boolean(playerInfo),
 			contract: showContract,
+			outlook: showOutlook,
 			seasons: seasonsTable.length > 0,
 			percentiles: Boolean(percentileValues),
 			'box-score': Boolean(boxScore)
@@ -749,6 +752,12 @@
 							{/if}
 						</div>
 					</section>
+				{/if}
+
+				{#if showOutlook}
+					{#key nbaId}
+						<CareerArcsProfile playerKey={data.careerArc.player_key} metadata={data.careerArcMeta} />
+					{/key}
 				{/if}
 
 			{/if}

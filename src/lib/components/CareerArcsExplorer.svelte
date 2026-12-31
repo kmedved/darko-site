@@ -2,6 +2,7 @@
 	import CareerArcChart from './CareerArcChart.svelte';
 	import CareerArcsFaceoff from './CareerArcsFaceoff.svelte';
 	import CareerArcsFlow from './CareerArcsFlow.svelte';
+	import CareerArcsSeasons from './CareerArcsSeasons.svelte';
 	import OffenseDefenseSplit from './OffenseDefenseSplit.svelte';
 	import PlayerSearchField from './PlayerSearchField.svelte';
 	import StatTile from './StatTile.svelte';
@@ -41,12 +42,16 @@
 		loading = false,
 		suggestions = [],
 		searchPlayers = () => [],
-		onCompare = () => {},
+		onCompare = null,
+		onProfile = false,
+		onReplay = null,
+		onClose = null,
 		onRemove = () => {}
 	} = $props();
 
 	let side = $state('total');
 	let wantedView = $state('range');
+	let bySeason = $state(true);
 	let comparing = $state(false);
 	let compareQuery = $state('');
 	// The reader's own pick; until then the chart rests on his typical peak or next season.
@@ -65,7 +70,10 @@
 	})));
 	const points = $derived(arcs[0].points);
 	const paths = $derived(arcs[0].paths);
-	const view = $derived(paths.length && !rivals.length ? wantedView : 'range');
+	const view = $derived(paths.length ? wantedView : 'range');
+	// Keep the other players selected while inspecting the main player's simulations.
+	const compareByAge = $derived(rivals.length > 0 && view === 'range');
+	const shownArcs = $derived(compareByAge ? arcs : [arcs[0]]);
 	const next = $derived(points.find((point) => point.kind === 'future') ?? null);
 	const bestAge = $derived(bestAheadAge(meta));
 	// The chart marks his best season ahead only when his line climbs to it. On a falling line it can sit
@@ -97,9 +105,9 @@
 
 	const extremes = $derived(extremePaths(paths));
 	const outcome = $derived(focus === null ? null : describePath(paths[focus]));
-	const outcomeName = $derived(focus === extremes.best ? 'His best' : focus === extremes.worst ? 'His worst' : 'This one');
+	const outcomeName = $derived(`Simulation ${focus + 1}`);
 	const outcomeText = $derived.by(() => {
-		if (!outcome) return 'Each line is one way his career could go, and a dot marks where it ends. Pick a line to follow it.';
+		if (!outcome) return 'Select a line to follow one simulated career. Each dot marks a last rated season.';
 		const { last, best } = outcome;
 		if (!last) return `${outcomeName}: he never plays again.`;
 		const ending = `his last season is ${last.seasonLabel}, at ${age(last.age)}.`;
@@ -111,6 +119,7 @@
 	function compare(key) {
 		comparing = false;
 		compareQuery = '';
+		wantedView = 'range';
 		onCompare(key);
 	}
 
@@ -145,7 +154,7 @@
 	let flowKey = $state(null);
 	const flowPlayer = $derived(everyone.find((item) => item.meta.player_key === flowKey) ?? player);
 
-	const profileHref = $derived(meta.nba_id == null ? null : `/player/${meta.nba_id}`);
+	const profileHref = $derived(onProfile || meta.nba_id == null ? null : `/player/${meta.nba_id}`);
 	const photo = $derived(nbaHeadshotUrl(meta.nba_id));
 
 	// Folding, opening or turning a phone reflows everything on the page. Whichever chart was most on
@@ -186,6 +195,10 @@
 		<section class="arc-flow" aria-labelledby="arc-flow-title" data-shiny-surface="panel" use:stayInView>
 			<div class="arc-flow-head">
 				<h3 id="arc-flow-title">What could he become?</h3>
+				<div class="arc-segmented" role="group" aria-label="Career outcomes">
+					<button type="button" class:active={bySeason} aria-pressed={bySeason} onclick={() => (bySeason = true)}>Season by season</button>
+					<button type="button" class:active={!bySeason} aria-pressed={!bySeason} onclick={() => (bySeason = false)}>Snapshot</button>
+				</div>
 				{#if rivals.length}
 					<div class="arc-segmented" role="group" aria-label="Player shown">
 						{#each everyone as item (item.meta.player_key)}
@@ -194,7 +207,11 @@
 					</div>
 				{/if}
 			</div>
-			<CareerArcsFlow player={flowPlayer} {ranks} />
+			{#if bySeason}
+				<CareerArcsSeasons player={flowPlayer} {ranks} {onReplay} />
+			{:else}
+				<CareerArcsFlow player={flowPlayer} {ranks} />
+			{/if}
 		</section>
 	{/if}
 {/snippet}
@@ -206,9 +223,12 @@
 		{/key}
 		<div class="arc-title">
 			<h2 id="arc-player-name">
-				{#if profileHref}<a href={profileHref}>{meta.player_name}</a>{:else}{meta.player_name}{/if}
+				{#if onProfile}Career outlook{:else if profileHref}<a href={profileHref}>{meta.player_name}</a>{:else}{meta.player_name}{/if}
 			</h2>
 			<p class="arc-headline">{unbroken(arcHeadline(player))}{#if profileHref}{' '}<a href={profileHref}>Player page</a>{/if}</p>
+			{#if onProfile}
+				<p class="arc-measure">These projections use NPI-RAPM, measured in points above average per 100 possessions.</p>
+			{/if}
 		</div>
 	</header>
 	<div class="arc-controls" data-shiny-surface="controls">
@@ -217,15 +237,16 @@
 				<button type="button" class:active={side === key} aria-pressed={side === key} onclick={() => (side = key)}>{config.label}</button>
 			{/each}
 		</div>
-		{#if rivals.length < 2}
+		{#if onCompare && rivals.length < 2}
 			<button type="button" class="btn arc-compare-button" aria-pressed={comparing} onclick={() => (comparing = !comparing)}>Compare</button>
 		{/if}
-		{#if paths.length && !rivals.length}
+		{#if paths.length}
 			<div class="arc-segmented" role="group" aria-label="How the future is drawn">
-				<button type="button" class:active={view === 'range'} aria-pressed={view === 'range'} onclick={() => (wantedView = 'range')}>Likely range</button>
-				<button type="button" class:active={view === 'careers'} aria-pressed={view === 'careers'} onclick={() => (wantedView = 'careers')}>Possible careers</button>
+				<button type="button" class:active={view === 'range'} aria-pressed={view === 'range'} onclick={() => (wantedView = 'range')}>{rivals.length ? 'Compare by age' : 'Likely range'}</button>
+				<button type="button" class:active={view === 'careers'} aria-pressed={view === 'careers'} onclick={() => (wantedView = 'careers')}>Simulations ({paths.length})</button>
 			</div>
 		{/if}
+		{#if onClose}<button type="button" class="btn btn-icon" aria-label="Close player explorer" title="Close player" onclick={onClose}>×</button>{/if}
 	</div>
 
 	{#if comparing}
@@ -251,14 +272,14 @@
 		<div class="arc-season">
 			{#if season}
 				<p class="arc-season-when">
-					{#if rivals.length}
+					{#if compareByAge}
 						<strong>At age {age(season.age)}</strong>
 					{:else}
 						<strong>{season.kind === 'now' ? 'Right now' : season.seasonLabel}</strong>
 						<span>Age {age(season.age)}</span>
 					{/if}
 				</p>
-				{#if rivals.length}
+				{#if compareByAge}
 					<ul class="arc-season-rivals">
 						{#each compared as arc (arc.key)}
 							<li>
@@ -303,7 +324,7 @@
 		</div>
 
 		<div class="arc-plot">
-			<CareerArcChart {arcs} {view} bestAge={climbsTo} {focus} levels={side === 'total' ? levels : []} selectedAge={shownAge} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
+			<CareerArcChart arcs={shownArcs} {view} bestAge={climbsTo} {focus} levels={side === 'total' ? levels : []} selectedAge={shownAge} onselect={(value) => (pickedAge = value)} onfollow={(index) => (focus = index)} />
 		</div>
 	</div>
 
@@ -311,12 +332,15 @@
 		<div class="arc-careers">
 			<div class="arc-careers-play">
 				<button type="button" class="btn btn-primary" onclick={playOne}>{focus === null ? 'Play one out' : 'Play another'}</button>
-				<button type="button" class="btn" aria-pressed={focus !== null && focus === extremes.best} onclick={() => (focus = extremes.best)}>Best case</button>
-				<button type="button" class="btn" aria-pressed={focus !== null && focus === extremes.worst} onclick={() => (focus = extremes.worst)}>Worst case</button>
+				<button type="button" class="btn" aria-pressed={focus !== null && focus === extremes.best} onclick={() => (focus = extremes.best)}>Best of {paths.length}</button>
+				<button type="button" class="btn" aria-pressed={focus !== null && focus === extremes.worst} onclick={() => (focus = extremes.worst)}>Worst of {paths.length}</button>
 			</div>
 			<p aria-live="polite">
-				{unbroken(outcomeText)}
+				{#if rivals.length}<strong>{meta.player_name}</strong>{' · '}{/if}{unbroken(outcomeText)}
 				<span>By {unbroken(season?.seasonLabel ?? '')}, {over} of these {paths.length} {over === 1 ? 'is' : 'are'} over.</span>
+				{#if onReplay && focus !== null}
+					<button type="button" class="arc-replay-link" onclick={() => onReplay(meta.player_key, focus + 1)}>Replay #{focus + 1} across the league ↑</button>
+				{/if}
 			</p>
 		</div>
 	{/if}
@@ -427,6 +451,12 @@
 		color: var(--text-secondary);
 		font-size: 15px;
 		line-height: 1.4;
+	}
+
+	.arc-measure {
+		margin: 4px 0 0;
+		color: var(--text-muted);
+		font-size: 13px;
 	}
 
 	.arc-controls {
@@ -647,6 +677,18 @@
 		background: var(--text);
 	}
 
+	:global(.arc-replay-link) {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+		padding: 0;
+	}
+
+	:global(.arc-replay-link:hover) { text-decoration: underline; }
+
 	.arc-careers-play {
 		display: flex;
 		flex: none;
@@ -690,7 +732,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px 14px;
-		margin-bottom: 4px;
+		margin-bottom: 12px;
 	}
 
 	.arc-flow :global(.arc-segmented) {
@@ -850,19 +892,16 @@
 			flex-basis: 100%;
 		}
 
-		/* The chart first, then the ways to change it. */
 		.arc-controls {
-			order: 1;
 			margin-top: 12px;
 		}
 
-		.arc-compare {
-			order: 2;
-			margin-bottom: 0;
+		.arc-controls .arc-segmented {
+			flex: 1 0 auto;
 		}
 
-		.arc-careers {
-			order: 3;
+		.arc-controls .arc-segmented button {
+			flex-grow: 1;
 		}
 
 		.arc-title h2 {
@@ -906,6 +945,7 @@
 
 		.arc-careers-play {
 			width: 100%;
+			flex-wrap: wrap;
 		}
 
 		.arc-careers .btn {
