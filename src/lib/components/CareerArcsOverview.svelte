@@ -1,5 +1,5 @@
 <script>
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import CareerArcsLeague from './CareerArcsLeague.svelte';
 	import CareerArcsTorch from './CareerArcsTorch.svelte';
@@ -18,7 +18,7 @@
 	let expanded = $state(false);
 	let simulation = $derived(initialDraw ?? 1);
 	let replayRequest = $state(0);
-	let following = $state(untrack(() => initialDraw && selectedKey ? [selectedKey] : []));
+	let linkedPlayer = $state(null);
 	let season = $state(0);
 	let panel = $state(null);
 
@@ -37,12 +37,12 @@
 
 	// A line in the rating chart and a path through the Sankey share the same draw number.
 	export async function replay(key, draw, horizon = 1) {
-		// Stop any previous playback and clear its selected tier or highlight.
+		// Stop any previous playback and reset the chart to the requested season.
 		replayRequest++;
 		chosen = 'replay';
 		simulation = draw;
 		season = horizon - 1;
-		following = [key, ...following.filter((id) => id !== key)];
+		linkedPlayer = key;
 		await tick();
 		panel.focus({ preventScroll: true });
 		panel.scrollIntoView({ block: 'start' });
@@ -81,7 +81,7 @@
 		<CareerArcsLeague {league} {rows} {selectedKey} {onSelect} />
 	{:else}
 		{#key replayRequest}
-			<CareerArcsReplay {league} {rows} {onSelect} bind:simulation bind:season bind:following />
+			<CareerArcsReplay {league} {rows} bind:simulation bind:season bind:linkedPlayer />
 		{/key}
 	{/if}
 </section>

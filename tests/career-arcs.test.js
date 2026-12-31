@@ -30,8 +30,7 @@ import {
     outcomeSeasons,
     parseCareerArcsPlayerKey,
     ratherHave,
-    replayLeague,
-    replayMoments,
+    replayStandings,
     similarArcs,
     tierOdds,
     unpackCareerArcsPlayer
@@ -198,18 +197,37 @@ test('the chance each season is his last adds up to one', () => {
     assert.ok(Math.abs(bars.reduce((sum, bar) => sum + bar.odds, 0) - 1) < 1e-9);
 });
 
-test('replay uses the ratings within a level and fades across a missed season without inventing a rating', () => {
-    // First four seasons of Wembanyama's v2.5 simulation 745.
-    const rows = [{ player_key: '1641705', player_name: 'Victor Wembanyama', age_at_first_season: 24.076659822039698 }];
-    const draw = { 1641705: [[8.7, 199.5, 0], [10.2, 262.2, 0], null, [9.7, 165.3, 1]] };
-    const league = replayLeague(2028, draw);
-    const at = (t) => leagueFrame(league, rows, t)[0];
-    assert.equal(at(0.5).rating, 9.45);
-    assert.equal(at(1).value, 262.2);
-    assert.equal(at(1.5).play, 0.5);
-    assert.equal(at(2), undefined);
-    assert.equal(at(3).rating, 9.7);
-    assert.deepEqual(replayMoments(rows, draw).map((m) => [m.kind, m.season]), [['streak', 0], ['return', 3]]);
+test('replay follows the highest ratings and keeps a missed season blank when a leader returns', () => {
+    // The players in the 2028-29 through 2030-31 top tens in v2.5 draw 745.
+    const draw = {
+        1641705: [[8.7, 199.5, 0], [10.2, 262.2, 0], null, [9.7, 165.3, 1]],
+        203999: [[7.9, 363.8, 0], [6.7, 305.4, 0], [6.3, 104.3, 1], [5, 33.7, 4]],
+        1628369: [[5, 301.1, 1], [6.1, 419.8, 0], [6.9, 277.1, 0], [6.4, 157.5, 0]],
+        1628401: [[5.1, 239.8, 1], [6, 250.7, 1], [6.2, 254.3, 1], [5, 234.6, 1]],
+        1627936: [[5.8, 109.7, 3], [5.7, 132.8, 2], [4.9, 95.6, 3], [3.3, 81.1, 3]],
+        1631096: [[5.7, 161.4, 1], [5.6, 330.4, 0], [6.3, 339.3, 0], [6.9, 318.2, 0]],
+        1642270: [[4.7, 78.9, 3], [5.5, 152.7, 2], [6.2, 107.1, 0], [5, 87.7, 2]],
+        1641744: [[3.9, 28.8, 3], [5, 135.6, 2], [5.4, 192.7, 1], [4.4, 190.9, 2]],
+        1630578: [[3.6, 159.4, 2], [4.9, 289.4, 1], [5.7, 265.3, 0], [5.1, 237, 1]],
+        1630549: [[3.7, 81.6, 3], [4.9, 107.1, 3], [5.1, 208.3, 1], [4.4, 122.6, 1]],
+        1630163: [[4.5, 247.4, 1], [4.8, 192, 1], [5.4, 275.1, 0], [3.9, 102.9, 1]],
+        1627750: [[1.3, 69, 3], [3.3, 141.2, 3], [5.1, 215.6, 0], [4.3, 214.8, 1]],
+        1642843: [[4.1, 207.1, 1], [4.2, 168.9, 1], [4.3, 109.9, 1], [4.3, 264.5, 1]]
+    };
+    const rows = Object.keys(draw).map((player_key) => ({ player_key }));
+    const players = Object.fromEntries(Object.keys(draw).map((key) => [key, { past: [], now: null }]));
+    const [, before, missed, back] = replayStandings({ players }, rows, draw);
+    assert.equal(before.board[0].rating, 10.2);
+    assert.equal(missed.playing, 12);
+    assert.deepEqual(missed.board.slice(0, 3).map((entry) => entry.player.key), ['1628369', '1631096', '203999']);
+    assert.equal(missed.board[8].player.key, '1627750');
+    assert.equal(missed.board[8].change, 'New');
+    assert.equal(new Set(missed.board.map(({ player }) => player.slot)).size, 10);
+    assert.equal(back.board[0].player.key, '1641705');
+    assert.equal(back.board[0].player.slot, before.board[0].player.slot);
+    assert.equal(back.board[0].change, 'Back');
+    assert.deepEqual(back.board[0].player.ratings.slice(-4), [8.7, 10.2, null, 9.7]);
+    assert.equal(back.board.at(-1).player.key, '1642843');
 });
 
 test('the league file carries each career and blends between seasons', () => {

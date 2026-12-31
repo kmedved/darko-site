@@ -146,40 +146,6 @@ export function tierAt(career, h) {
     return code === undefined || code === '-' ? OUT_TIER : Number(code);
 }
 
-/**
- * Three moments from this draw: the longest MVP-level streak, the least likely player
- * to reach an All-Star or higher tier, and the highest level on returning after a gap.
- * tier_odds counts careers reaching that tier or better at any point, not that season.
- */
-export function replayMoments(rows, draw) {
-    let streak, surprise, comeback;
-    for (const row of rows) {
-        const path = draw[row.player_key] ?? [];
-        let run = 0;
-        let previous = -1;
-        for (let season = 0; season < path.length; season++) {
-            const tier = path[season]?.[2] ?? OUT_TIER;
-            run = tier === 0 ? run + 1 : 0;
-            if (tier === OUT_TIER) continue;
-            if (run > (streak?.length ?? 1)) {
-                streak = { kind: 'streak', row, tier, season: season - run + 1, length: run };
-            }
-            const chance = row.tier_odds?.[tier];
-            if (tier <= 2 && chance != null && chance < (surprise?.chance ?? 1)) {
-                surprise = { kind: 'surprise', row, tier, season, chance };
-            }
-            const missed = season - previous - 1;
-            if (previous >= 0 && missed > 0 && tier < (comeback?.tier ?? OUT_TIER)) {
-                comeback = { kind: 'return', row, tier, season, missed };
-            }
-            previous = season;
-        }
-    }
-    return [streak, surprise, comeback].filter(Boolean)
-        .filter((moment, index, all) => all.findIndex((m) => m.row === moment.row && m.season === moment.season) === index)
-        .sort((a, b) => a.season - b.season);
-}
-
 /** Each tier's share of the simulated careers, `h` seasons after this one. */
 export function tierOdds(careers, h) {
     const odds = Array(CAREER_TIERS.length).fill(0);
@@ -423,20 +389,52 @@ export function buildCareerArcsLeague(payloads) {
 }
 
 /**
- * Use Fast-forward's coordinates and time scale for a single draw. Each played season
- * contains [rating, value, tier]. Leave missing ratings blank. The extra zero lets a
- * player fade out after his last game instead of jumping to an average rating.
+ * The history video's leaderboard, one season at a time. Rank by the plotted rating,
+ * then by season value and player id for ties. Keep the same colours when scrubbing
+ * backwards. A missing rating means a break in the trail, never a season at zero.
  */
-export function replayLeague(firstSeason, draw) {
-    const players = {};
-    for (const [key, seasons] of Object.entries(draw)) {
-        players[key] = {
-            total: seasons.map((s) => s?.[0] ?? null),
-            value: [...seasons.map((s) => s?.[1] ?? 0), 0],
-            play: [...seasons.map((s) => s?.[0] == null ? 0 : 1), 0]
-        };
+export function replayStandings(league, rows, draw) {
+    const players = rows.map(({ player_key: key, player_name: name }) => {
+        const { past, now } = league.players[key];
+        const path = draw[key] ?? [];
+        const ratings = [...past, now, ...path.map((point) => point?.[0] ?? null)];
+        return { key, name, ratings, offset: past.length + 1, path };
+    });
+    const last = Math.max(...players.map((p) => p.path.length)) - 1;
+    const seasons = [];
+    const seen = new Set();
+    const appearances = new Map();
+    let previous = new Map();
+    for (let h = -1; h <= last; h++) {
+        const rated = players.flatMap((player) => {
+            const rating = player.ratings[player.offset + h];
+            return rating == null ? [] : [{ player, rating, value: player.path[h]?.[1] ?? 0 }];
+        });
+        rated.sort((a, b) => b.rating - a.rating || b.value - a.value || Number(a.player.key) - Number(b.player.key));
+        const leaders = rated.slice(0, 10);
+        if (h >= 0) {
+            const used = new Set();
+            const board = leaders.map(({ player, rating }, i) => {
+                const change = previous.has(player) ? previous.get(player) - i : seen.has(player) ? 'Back' : 'New';
+                if (!appearances.has(player)) appearances.set(player, []);
+                appearances.get(player).push(used);
+                return { player, rating, change };
+            });
+            const playing = players.filter((p) => p.path[h] != null).length;
+            seasons.push({ board, playing, contenders: rated.slice(0, 20).map((r) => r.player) });
+        }
+        previous = new Map(leaders.map(({ player }, i) => [player, i]));
+        for (const { player } of leaders) seen.add(player);
     }
-    return { firstSeason, players };
+    // Reserve one colour across all of a player's appearances, even after a missed year.
+    // Two players can share a colour only if they never appear together.
+    for (const [player, boards] of appearances) {
+        let slot = 0;
+        while (boards.some((used) => used.has(slot))) slot++;
+        player.slot = slot;
+        for (const used of boards) used.add(slot);
+    }
+    return seasons;
 }
 
 /** One player's league entry as a line through his whole career: { season, rating, play }, oldest first. */
