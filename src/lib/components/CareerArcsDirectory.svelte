@@ -23,7 +23,8 @@
 		{ key: 'age_at_first_season', label: 'Age', first: 'asc' },
 		{ key: 'y1_total', label: 'Next season', first: 'desc' },
 		...(hasPeaks ? [
-			{ key: 'peak_age', label: 'Typical peak', first: 'asc' },
+			{ key: 'best_age', label: 'Best season ahead', title: 'His typical age in the best season he has left', first: 'asc' },
+			{ key: 'p_best_ahead', label: 'New best', title: 'Chance of a season rated above his best so far', first: 'desc' },
 			{ key: 'all_star', label: 'All-Star or better', title: 'Chance of at least one more season at an All-Star level or better', first: 'desc' }
 		] : []),
 		{ key: 'remaining_qual_seasons', label: 'Seasons left', first: 'desc' },
@@ -108,7 +109,8 @@
 						{#if league}<td class="arc-cell"><ArcSparkline {league} playerKey={row.player_key} /></td>{/if}
 						<td class="align-right">{formatArcSigned(row.y1_total)}</td>
 						{#if hasPeaks}
-							<td class="align-right" class:num-quiet={row.peak_age === null}>{row.peak_age === null ? (row.peak_h === null ? '—' : 'Reached') : Math.floor(row.peak_age)}</td>
+							<td class="align-right">{row.best_age === null ? '—' : `Age ${Math.floor(row.best_age)}`}</td>
+							<td class="align-right">{formatArcOdds(row.p_best_ahead)}</td>
 							<td class="align-right">{formatArcOdds(row.all_star)}</td>
 						{/if}
 						<td class="align-right">{row.remaining_qual_seasons?.toFixed(1) ?? '—'}</td>

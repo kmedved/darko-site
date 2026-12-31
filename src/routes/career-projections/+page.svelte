@@ -9,7 +9,7 @@
     import PageHeader from '$lib/components/PageHeader.svelte';
     import PlayerSearchField from '$lib/components/PlayerSearchField.svelte';
     import { pinnedRelease, releaseCareerArcsLeague, releaseCareerArcsPlayer } from '$lib/release/client.js';
-    import { filterCareerArcsRows, parseCareerArcsPlayerKey, peakAgeAhead, similarArcs, unpackCareerArcsPlayer } from '$lib/utils/careerArcs.js';
+    import { bestAheadAge, filterCareerArcsRows, parseCareerArcsPlayerKey, similarArcs, unpackCareerArcsPlayer } from '$lib/utils/careerArcs.js';
     import { unpackRows } from '$lib/utils/columnar.js';
     import { lastName } from '$lib/utils/daily.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
@@ -27,7 +27,7 @@
         (data.players?.keys ? unpackRows(data.players) : []).map((row) => ({
             ...row,
             peak_h: row.peak_h ?? null,
-            peak_age: peakAgeAhead(row),
+            best_age: bestAheadAge(row),
             all_star: row.tier_odds?.[2] ?? null
         }))
     );
@@ -238,7 +238,7 @@
                 <li>The shaded range covers 80% of the careers where he’s still playing that season, and the darker part covers the middle half.</li>
                 <li>Late in the chart, only his better careers are still going, so the line can level off or rise even as he ages. It fades to show how few are left.</li>
                 {#if ranks.length}<li>The levels describe how he plays, not awards or contracts. An MVP candidate, a max player and an All-Star are as valuable per game as today’s top {ranks[0]}, {ranks[1]} and {ranks[2]} players. Starters and rotation players are in the top {ranks[3]} and {ranks[4]} for value or for minutes per game.</li>{/if}
-                <li>His typical peak is the middle of the ages at which those careers hit their best season.</li>
+                <li>His best season ahead is the middle of the ages at which those careers hit the best season he has left. The chance of a new best is how many of them have a season rated above today’s rating and every past season’s average. It’s about his rating alone, so more minutes don’t count.</li>
                 <li>“Today’s No. 25” is the rating of the 25th-best player in the league right now, by this measure.</li>
                 <li>Career value adds up the points he’d be worth above an average player, counting the chance that he’s no longer playing.</li>
             </ul>
