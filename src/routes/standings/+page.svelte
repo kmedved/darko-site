@@ -487,6 +487,7 @@
     <tr class="table-sizing-row">
         {#each visibleStandingsColumns as column (column.key)}
             <th
+                data-pinned={column.isTeam ? 'left' : undefined}
                 class="{column.alignClass} {column.dataType === 'percent' ? 'pct' : ''} {sortColumn === column.key ? 'active' : ''}"
                 title={column.hint}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
@@ -622,7 +623,8 @@
                                                                         <img src={teamLogoUrl(team.team_name)} alt="" loading="lazy" onerror={hideBrokenImage} />
                                                                     {/if}
                                                                 </span>
-                                                                <span>{team.team_name}</span>
+                                                                <span class="team-full">{team.team_name}</span>
+                                                                <abbr title={team.team_name}>{teamAbbr(team.team_name)}</abbr>
                                                             </a>
                                                         {:else}
                                                             {formatCellValue(column, team?.[column.key])}
@@ -1291,21 +1293,36 @@
         }
     }
 
-    /* On a phone the rank and team columns scroll with the rest instead of pinning most of the
-       screen. */
+    .team-link abbr {
+        display: none;
+        text-decoration: none;
+    }
+
+    /* Let the rank scroll away, leaving the team beside the numbers. */
     @media (max-width: 768px) {
         td.rk,
-        td.name,
-        th:nth-child(1),
-        th:nth-child(2) {
+        th.rk {
             position: static;
-            left: auto;
-            box-shadow: none;
         }
 
         td.name,
-        th:nth-child(2) {
+        th.name {
+            left: 0;
             min-width: 0;
+        }
+    }
+
+    @media (max-width: 500px) {
+        .team-link .team-full {
+            display: none;
+        }
+
+        .team-link abbr {
+            display: inline;
+        }
+
+        .team-link {
+            gap: 5px;
         }
     }
 

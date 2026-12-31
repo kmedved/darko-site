@@ -560,6 +560,7 @@
     <tr class="table-sizing-row">
         {#each tableColumns as column (column.key)}
             <th
+                data-pinned={column.key === 'lineup_label' ? 'left' : undefined}
                 class="{column.alignClass} {sortColumn === column.key ? 'active' : ''}"
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
             >
@@ -1600,6 +1601,43 @@
         }
     }
     /* End touch/mobile scroll mode */
+
+    /* The five surnames identify a row even after the rank and team scroll away.
+       Wrap between names, with room left for at least two ratings on a phone. */
+    @media (max-width: 1024px) {
+        table {
+            width: max-content;
+            table-layout: auto;
+        }
+
+        .lineup-col {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            min-width: 0;
+            box-shadow: 1px 0 0 var(--border-subtle);
+        }
+
+        .lineup-player-links {
+            width: clamp(132px, 36vw, 300px);
+            gap: 1px 8px;
+            line-height: 1.35;
+        }
+
+        .lineup-player-links a {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .lineup-separator {
+            display: none;
+        }
+
+        th,
+        td {
+            padding-inline: 7px;
+        }
+    }
 
     /* Below 1600px the side panels move under the table, which needs the width for its
        one-line lineup names. */

@@ -272,6 +272,7 @@
     <tr class="table-sizing-row">
         {#each teamPlayerColumns as column (column.key)}
             <th
+                data-pinned={column.key === 'player_name' ? 'left' : undefined}
                 class="{column.alignClass} sortable {sortColumn === column.key ? 'active' : ''} {column.metricKey ? 'has-tooltip' : ''}"
                 onclick={() => toggleSort(column.key)}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
@@ -1282,31 +1283,29 @@
         }
     }
 
-        /* Touch/mobile scroll mode */
+    @media (max-width: 1024px) {
+        .table-wrapper .name {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            box-shadow: 1px 0 0 var(--border-subtle);
+        }
+
+        .table-wrapper td.name {
+            background: var(--bg-surface);
+        }
+
+        .table-wrapper .name a {
+            display: block;
+            max-width: min(40vw, 200px);
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    /* Touch/mobile scroll mode */
     @media (hover: none) and (pointer: coarse) and (max-width: 1024px),
         (any-hover: none) and (any-pointer: coarse) and (max-width: 1024px) {
-        .sticky-header-shell {
-            display: none;
-        }
-
-        .table-body-scroll {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        .table-semantic-row {
-            display: none;
-        }
-
-        .table-sizing-head .table-sizing-row th {
-            visibility: visible;
-            pointer-events: auto;
-        }
-
-        th {
-            position: static;
-        }
-
         .lineups-grid {
             grid-template-columns: 1fr;
         }

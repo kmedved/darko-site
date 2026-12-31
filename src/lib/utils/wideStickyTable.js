@@ -48,15 +48,31 @@ export function setupWideStickyTable({
             return;
         }
 
-        headerTable.style.width = `${Math.ceil(bodyTable.getBoundingClientRect().width)}px`;
+        // Rounding every column independently puts the last labels more than
+        // 10px away from their numbers on a scrolled team roster.
+        headerTable.style.width = `${bodyTable.getBoundingClientRect().width}px`;
 
         for (let index = 0; index < sourceCells.length; index += 1) {
-            const width = Math.ceil(sourceCells[index].getBoundingClientRect().width);
+            const width = sourceCells[index].getBoundingClientRect().width;
             const headerCell = headerCells[index];
 
             headerCell.style.width = `${width}px`;
             headerCell.style.minWidth = `${width}px`;
             headerCell.style.maxWidth = `${width}px`;
+
+            // Start the scroll fade beside the pinned column, even when the
+            // phone opens and the column changes width or stops sticking.
+            const side = headerCell.dataset.pinned;
+            if (side && width) {
+                const style = getComputedStyle(headerCell);
+                const pinned = style.position === 'sticky' ? width + parseFloat(style[side]) : 0;
+                // WOWY keeps each season next to its player until the two
+                // share a cell. A hidden season must not reset the fade.
+                if (side === 'left' && headerCells[index + 1]?.dataset.pinned === 'left') {
+                    root.style.setProperty('--second-pinned-left', `${pinned}px`);
+                }
+                root.style.setProperty(side === 'left' ? '--pinned-width' : '--pinned-right-width', `${pinned}px`);
+            }
         }
 
         const sizingRows = Array.from(sourceHead.querySelectorAll('.table-sizing-row'));

@@ -545,10 +545,16 @@ test('from the v0.1.68 reviews: phone labels, a way down to the insights, the po
 	assert.match(layout, /:global\(:root\[data-time-machine='collapsed'\]\) \.tm-today-note \{\s*display: block;/);
 	assert.match(layout, /@media \(max-width: 900px\) \{\s*\.tm-today-note \{\s*display: block;/);
 
-	// Fantasy on a phone: the score the ranking comes from stays pinned at the right.
+	// Fantasy and Props share a header. Swiping keeps the name and, in Fantasy, the score.
 	const fantasy = await read('src/routes/projections/+page.svelte');
-	assert.equal((fantasy.match(/th\.value-col,\s*td\.value-cell \{\s*position: sticky;\s*right: 0;/g) || []).length, 2);
-	assert.match(fantasy, /bind:clientWidth=\{valueColumnWidth\}/);
+	const props = await read('src/routes/props/+page.svelte');
+	for (const page of [fantasy, props]) {
+		assert.match(page, /<ProjectionTable /);
+		assert.match(page, /<td class="player-col">/);
+	}
+	const projections = await read('src/lib/components/ProjectionTable.svelte');
+	assert.match(projections, /th\.player-col,[^{]*td\.player-col[^}]*position: sticky;\s*left: 0;/);
+	assert.match(projections, /th\.value-col,[^{]*td\.value-cell[^}]*position: sticky;\s*right: 0;/);
 	const app = await read('src/app.css');
 	assert.match(app, /\[data-overflow-right\]::after \{\s*right: var\(--pinned-right-width, 0px\);/);
 });

@@ -719,17 +719,21 @@
 	}
 
 	@media (max-width: 720px) {
+		.expanded {
+			padding-bottom: var(--timeline-height);
+		}
+
 		.tm-row {
 			gap: 8px;
 		}
 
 		.tm-track {
 			position: absolute;
-			top: calc(var(--time-machine-height) - 1px);
+			bottom: 0;
 			left: 0;
 			right: 0;
 			display: none;
-			height: 44px;
+			height: var(--timeline-height);
 			padding: 6px 16px 8px;
 			background: var(--bg-nav);
 			border-bottom: 1px solid var(--border);

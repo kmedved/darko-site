@@ -167,6 +167,9 @@
 
 	.calc label {
 		display: grid;
+		min-width: 0;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: end;
 		gap: 4px;
 		color: var(--text-secondary);
 		font-size: 12px;
@@ -175,6 +178,8 @@
 
 	.calc select,
 	.calc input {
+		width: 100%;
+		min-width: 0;
 		min-height: 34px;
 		padding: 4px 8px;
 		border: 1px solid var(--border);

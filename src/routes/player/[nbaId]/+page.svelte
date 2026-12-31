@@ -313,6 +313,7 @@
 
 	// The jump menu marks the section in view, and names the player once the header has gone by.
 	let jumpNav = $state(null);
+	let jumpHeight = $state(0);
 	let activeSection = $state(null);
 	let jumpStuck = $state(false);
 
@@ -434,7 +435,7 @@
 
 <!-- One tree for both views. The Modern view puts the player in a full-width header, with each
      chart's controls beside the chart; the Shiny view keeps its sidebar, controls and all. -->
-<div class="container player-profile-page" data-shiny-page>
+<div class="container player-profile-page" data-shiny-page style:--jump-height="{jumpHeight}px">
 	<div class="profile-layout" data-shiny-layout="sidebar">
 		<div class="profile-sidebar" data-shiny-surface="well">
 			<div class="sidebar-section profile-search">
@@ -533,6 +534,7 @@
 						class="profile-jump"
 						class:stuck={jumpStuck}
 						bind:this={jumpNav}
+						bind:offsetHeight={jumpHeight}
 						aria-label="Sections of {playerInfo.player_name}'s page"
 					>
 						<span class="profile-jump-name" aria-hidden="true">{playerInfo.player_name}</span>
@@ -1144,7 +1146,7 @@
 	   under the site's bar as the page scrolls, marks the section in view and, once the header
 	   has gone by, names the player. Section headings land clear of both. */
 	.player-profile-page {
-		--section-clearance: 60px;
+		--section-clearance: calc(var(--jump-height) + 16px);
 	}
 
 	.profile-jump {
@@ -1482,7 +1484,9 @@
 		.profile-actions .btn {
 			flex: 1 1 auto;
 		}
+	}
 
+	@media (max-width: 768px), (max-height: 500px) {
 		/* One row of section links that scrolls sideways rather than three rows of them. */
 		.profile-jump {
 			flex-wrap: nowrap;

@@ -574,7 +574,8 @@ function registerFigures() {
 				.attr('x1', m.l).attr('x2', w - m.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d));
 			svg.selectAll('g.yax').data([0]).join('g').attr('class', 'axis yax').attr('transform', `translate(${m.l},0)`)
 				.call(d3.axisLeft(y).tickValues([0, 0.5, 1]).tickFormat((d) => (d === 1 ? '100%' : d === 0.5 ? '50%' : '0')).tickSize(0).tickPadding(6));
-			const seasons = [82, 164, 246, 328, 410];
+			// A full season label needs about 80px. Keep the ends of the scale on phones.
+			const seasons = x(82) - x(0) >= 80 ? [82, 164, 246, 328, 410] : [164, 410];
 			svg.selectAll('g.xax').data([0]).join('g').attr('class', 'axis xax').attr('transform', `translate(0,${h - m.b})`)
 				.call(d3.axisBottom(x).tickValues([0, ...seasons]).tickFormat((d) => (d === 0 ? 'last night' : (d / 82) + (d === 82 ? ' season ago' : ' seasons'))).tickSize(4).tickPadding(6));
 

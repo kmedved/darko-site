@@ -1021,6 +1021,7 @@
         {#each tableColumns as column (column.key)}
             <th
                 scope="col"
+                data-pinned={column.key === 'player_name' || column.key === 'season' ? 'left' : undefined}
                 aria-sort={getSortAriaValue(sortColumn, sortDirection, column.key)}
                 class:align-right={column.align === 'right'}
                 class:wowy-under-name={isUnderName(column.key)}
@@ -2351,6 +2352,26 @@
         }
     }
 
+    /* Keep the season with the player on the all-time board. On compact
+       screens it moves under the name and the rank stays beside them. */
+    @media (max-width: 1024px) {
+        .wowy-player-cell,
+        .table-sizing-row th:nth-child(2) {
+            position: sticky;
+            left: var(--rank-width, 0px);
+            z-index: 1;
+            box-shadow: 1px 0 0 var(--border-subtle);
+        }
+
+        .wowy-season-cell,
+        .wowy-table--all-time .table-sizing-row th:nth-child(3) {
+            position: sticky;
+            left: var(--second-pinned-left);
+            z-index: 1;
+            box-shadow: 1px 0 0 var(--border-subtle);
+        }
+    }
+
     @media (max-width: 680px) {
         .wowy-page {
             padding: 0 0 26px;
@@ -2432,14 +2453,6 @@
             width: var(--rank-width);
             min-width: var(--rank-width);
             max-width: var(--rank-width);
-        }
-
-        .wowy-player-cell,
-        .table-sizing-row th:nth-child(2) {
-            position: sticky;
-            left: var(--rank-width);
-            z-index: 1;
-            box-shadow: 1px 0 0 var(--border-subtle);
         }
 
         .wowy-player-link {
