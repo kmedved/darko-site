@@ -5,7 +5,7 @@
 	import CareerArcsPlayback from './CareerArcsPlayback.svelte';
 	import CareerArcsReplayChart from './CareerArcsReplayChart.svelte';
 
-	let { league, rows, simulation = $bindable(), season = $bindable(), speed = $bindable(), linkedPlayer = $bindable() } = $props();
+	let { league, rows, simulation = $bindable(), season = $bindable(), speed = $bindable(), metric = $bindable(), linkedPlayer = $bindable() } = $props();
 
 	const replays = $derived(league.replays);
 	let playback = $state(null);
@@ -26,7 +26,8 @@
 		return () => { current = false; };
 	});
 
-	const seasons = $derived(draw ? replayStandings(league, rows, draw) : []);
+	const standings = $derived(draw ? replayStandings(league, rows, draw, linkedPlayer) : null);
+	const seasons = $derived(standings?.[metric] ?? []);
 	const tick = $derived(Math.round(season));
 	// The explorer can link to a specific season, even after a player's last game.
 	const last = $derived(Math.max(seasons.length - 1, tick));
@@ -82,13 +83,20 @@
 	{:else if !draw}
 		<p class="loading" role="status">Loading simulation {simulation}…</p>
 	{:else}
-		<CareerArcsReplayChart {seasons} dollars={league.fairSalary} time={season} firstSeason={league.firstSeason} />
 		{#if linked}
-			<p class="linked">{linked.player_name} · {!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}{#if careerValue != null}{' · '}{formatMillions(careerValue)} career value{/if}</p>
+			<div class="linked">
+				<strong>{linked.player_name}</strong>
+				{#if linked.best_draw === simulation && linked.best_h === tick + 1}<span class="best">Best sim</span>{/if}
+				<span>{!point ? 'No games' : point[0] == null ? 'Unrated' : formatArcSigned(point[0])}</span>
+				{#if point?.[3] != null}<span>{formatMillions(point[3])} this season</span>{/if}
+				{#if careerValue != null}<span>{formatMillions(careerValue)} career value</span>{/if}
+				<a href="#all-players">Back to table ↑</a>
+			</div>
 		{/if}
+		<CareerArcsReplayChart {seasons} {linkedPlayer} bind:metric dollars={league.fairSalary} time={season} firstSeason={league.firstSeason} />
 	{/if}
 
-	<p class="caption">{#if league.fairSalary}Fair salary is for the season shown, in 2026–27 dollars.{' '}{/if}Simulation {simulation} pairs independent forecasts for today’s players. Future draft classes aren’t included.</p>
+	<p class="caption">{#if league.fairSalary}Fair salary uses each season’s minutes, in 2026–27 dollars.{' '}{/if}Simulation {simulation} pairs independent forecasts for today’s players. Future draft classes aren’t included.</p>
 </div>
 
 <style>
@@ -125,7 +133,10 @@
 	svg { stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.9; fill: none; }
 	button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 	.count, .linked { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-	.linked { font-weight: 650; margin: 8px 0 0; }
+	.linked { display: flex; gap: 5px 14px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+	.linked strong { color: var(--text); font-size: 15px; }
+	.best { color: var(--accent); font-weight: 650; }
+	.linked a { margin-left: auto; font-weight: 600; }
 	.caption { font-size: 12px; color: var(--text-muted); line-height: 1.45; margin: 12px 0 0; }
 	.loading { min-height: 350px; }
 	@container (max-width: 840px) {

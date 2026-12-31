@@ -1,5 +1,5 @@
 <script>
-	import { formatMillions } from '$lib/utils/csvPresets.js';
+	import { formatDollarsMillions, formatMillions } from '$lib/utils/csvPresets.js';
 	import * as d3 from 'd3';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -11,7 +11,8 @@
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	// A rolling season window, like the WOWY history film. Each line ends at the playhead.
-	let { seasons, firstSeason, time, dollars = false } = $props();
+	let { seasons, firstSeason, time, linkedPlayer, dollars = false, metric = $bindable('rating') } = $props();
+	const salary = $derived(metric === 'salary');
 	const uid = $props.id();
 	const TRAIL = 6;
 	// Spread neighbouring lines across the site palette. A draw can use more than
@@ -25,10 +26,11 @@
 
 	const tick = $derived(Math.round(time));
 	const board = $derived(seasons[tick]?.board ?? []);
-	const active = $derived(board.some(({ player }) => player.key === hovered) ? hovered : held?.season === tick ? held.key : null);
+	const onBoard = (key) => board.some(({ player }) => player.key === key);
+	const active = $derived(onBoard(hovered) ? hovered : held?.season === tick && onBoard(held.key) ? held.key : null);
 	const compact = $derived(width < 520);
-	const left = $derived(compact ? 28 : 34);
-	const edge = $derived(width - (compact ? 145 : 194));
+	const left = $derived((compact ? 28 : 34) + (salary ? 17 : 0));
+	const edge = $derived(width - (compact ? 145 : 194) - (salary ? 16 : 0));
 	const labelX = $derived(edge + (compact ? 17 : 32));
 	const span = $derived(compact ? 4 : TRAIL);
 	const step = $derived((edge - left) / span);
@@ -39,13 +41,13 @@
 	const x = (h) => edge - (clock - h) * step;
 	const year = (h) => seasonLabelFromEndYear(firstSeason + h);
 
-	// Use the same rating scale throughout the draw, including the history visible in frame one.
+	// Keep one scale per metric throughout the draw, including the history visible in frame one.
 	const extent = $derived.by(() => {
 		const values = [0];
 		seasons.forEach(({ board }, h) => {
 			for (const { player } of board) {
 				const i = player.offset + h;
-				values.push(...player.ratings.slice(Math.max(i - TRAIL, 0), i + 1));
+				values.push(...player.series.slice(Math.max(i - TRAIL, 0), i + 1));
 			}
 		});
 		return d3.extent(values);
@@ -54,7 +56,7 @@
 	// One monotone cubic per pair of adjacent seasons. A level tangent at turns
 	// and gaps prevents overshoot. Keep the curves still as the window scrolls.
 	function curve(player) {
-		const values = player.ratings.map((v) => v == null ? null : y(v));
+		const values = player.series.map((v) => v == null ? null : y(v));
 		const slopes = values.map((v, i) => {
 			if (v == null || values[i - 1] == null || values[i + 1] == null) return 0;
 			const a = v - values[i - 1], b = values[i + 1] - v;
@@ -163,11 +165,11 @@
 
 	// Spread neighbouring end labels around their common centre, preserving vertical order.
 	const traces = $derived.by(() => {
-		const entries = board.map(({ player, rating }, i) => {
+		const entries = board.map(({ player, score, rank }) => {
 			const surname = lastName(player.name);
 			const matches = board.filter((p) => lastName(p.player.name) === surname);
 			const name = matches.length > 1 ? player.name : surname;
-			return { ...endpoint(player), player, name, rating, colour: colour(player), rank: i + 1, label: 0 };
+			return { ...endpoint(player), player, name, score, colour: colour(player), rank, label: 0 };
 		}).sort((a, b) => a.y - b.y);
 		const gap = compact ? 21 : 26;
 		const groups = [];
@@ -210,19 +212,27 @@
 <div class="race">
 	<div class="plot">
 		<div class="heading">
-			<h3>{board.length < 10 ? 'Highest rated' : 'Top 10 by rating'}</h3>
-			<span>Points above average per 100 possessions</span>
+			{#if dollars}
+				<h3>{board.length < 10 ? 'Rank by' : 'Top 10 by'}</h3>
+				<div class="arc-segmented metric" role="group" aria-label="Replay metric">
+					<button type="button" class:active={!salary} aria-pressed={!salary} onclick={() => metric = 'rating'}>Rating</button>
+					<button type="button" class:active={salary} aria-pressed={salary} onclick={() => metric = 'salary'}>Fair salary</button>
+				</div>
+			{:else}
+				<h3>{board.length < 10 ? 'Highest rated' : 'Top 10 by rating'}</h3>
+			{/if}
+			<span>{salary ? 'Season value in 2026–27 dollars' : 'Points above average per 100 possessions'}</span>
 		</div>
 		<div class="canvas" bind:clientWidth={width} bind:clientHeight={height}>
 			{#if width && height}
-				<svg {width} {height} role="img" aria-label="Highest-rated players through {year(tick)} in this simulation">
+				<svg {width} {height} role="img" aria-label="Top players by {salary ? 'fair salary' : 'rating'} through {year(tick)} in this simulation">
 					<defs>
 						<clipPath id="{uid}-portrait"><circle r={radius} /></clipPath>
 						<clipPath id="{uid}-plot"><rect x={left} y="0" width={edge - left + 1} height={bottom} /></clipPath>
 					</defs>
-					{#each y.ticks(7) as rating (rating)}
-						<line class="grid" class:average={rating === 0} x1={left} x2={edge} y1={y(rating)} y2={y(rating)} />
-						<text class="axis" x={left - 8} y={y(rating) + 4} text-anchor="end">{formatArcSigned(rating, 0)}</text>
+					{#each y.ticks(7) as value (value)}
+						<line class="grid" class:average={value === 0} x1={left} x2={edge} y1={y(value)} y2={y(value)} />
+						<text class="axis" x={left - 8} y={y(value) + 4} text-anchor="end">{salary ? formatDollarsMillions(value, 0) : formatArcSigned(value, 0)}</text>
 					{/each}
 					{#each d3.range(Math.ceil(clock - span), Math.floor(clock) + 1) as h (h)}
 						{#if step >= (compact ? 35 : 62) || (firstSeason + h) % 2 === 0}
@@ -242,7 +252,7 @@
 					</g>
 					{#each traces as entry (entry.player.key)}
 						{@const key = entry.player.key}
-						{@const strong = entry.rank === 1 || key === active}
+						{@const strong = entry.rank === 1 || key === (active ?? linkedPlayer)}
 						{@const path = curves.get(entry.player).path}
 						<!-- The ranked list provides the same interaction by keyboard. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -264,7 +274,7 @@
 							<text class="name" x={labelX} y={entry.label + 4}
 								textLength={entry.name.length > (compact ? 13 : 16) ? (compact ? 88 : 113) : undefined}
 								lengthAdjust="spacingAndGlyphs">{entry.name}</text>
-							<text class="score" x={width - 2} y={entry.label + 4} text-anchor="end">{formatArcSigned(entry.rating)}</text>
+							<text class="score" x={width - 2} y={entry.label + 4} text-anchor="end">{salary ? formatMillions(entry.score) : formatArcSigned(entry.score)}</text>
 						</g>
 					{/each}
 					{#each traces as entry (entry.player.key)}
@@ -294,30 +304,33 @@
 		</div>
 		<div class="legend">
 			{#if clock < span - 1}<span class="divide">Simulation begins in {year(0)}</span>{/if}
+			{#if salary && clock < span - 1}<span>{year(-1)} at 82-game pace</span>{/if}
 			<span class="other">Other contenders</span>
 		</div>
 	</div>
-	<div class="standings">
+	<div class="standings" class:priced={dollars}>
 		<div class="heading">
-			<h3>{year(tick)} by rating</h3>
-			<span>{dollars ? 'Fair salary' : 'Rating'}</span>
+			<h3>{year(tick)}</h3>
+			<span class:sorted={!salary}>Rating</span>
+			{#if dollars}<span class:sorted={salary}>Fair salary</span>{/if}
 			<span title="Rank change">Rank Δ</span>
 		</div>
 		<ol>
-			{#each board as entry, i (entry.player.key)}
+			{#each board as entry (entry.player.key)}
 				{@const player = entry.player}
-				<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }} in:fade={{ duration: prefersReducedMotion.current ? 0 : 250 }}>
-					<button type="button" class:show={active === player.key} style:--series={colour(player)}
+				<li class:extra={entry.rank > 10} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }} in:fade={{ duration: prefersReducedMotion.current ? 0 : 250 }}>
+					<button type="button" class:show={(active ?? linkedPlayer) === player.key} style:--series={colour(player)}
 						onpointermove={(event) => { if (event.pointerType === 'mouse') hovered = player.key; }}
 						onpointerleave={() => (hovered = null)}
 						onfocus={(event) => { if (event.currentTarget.matches(':focus-visible')) hovered = player.key; }}
 						onblur={() => (hovered = null)}
 						aria-pressed={held?.season === tick && held?.key === player.key}
 						onclick={() => highlight(player.key)}>
-						<span class="rank">{i + 1}</span>
+						<span class="rank">{entry.rank}</span>
 						<span class="swatch"></span>
-						<span class="full-name">{player.name}</span>
-						<strong>{dollars ? formatMillions(player.path[tick]?.[3]) : formatArcSigned(entry.rating)}</strong>
+						<span class="full-name" title={player.name}>{player.name}</span>
+						<span class="number" class:sorted={!salary}>{formatArcSigned(player.path[tick]?.[0])}</span>
+						{#if dollars}<span class="number" class:sorted={salary}>{formatMillions(player.path[tick]?.[3])}</span>{/if}
 						{#if typeof entry.change === 'string'}
 							<span class="entrant">{entry.change}</span>
 						{:else if entry.change}
@@ -332,7 +345,7 @@
 			{/each}
 		</ol>
 		{#if board.length < 10}
-			<p>{board.length === 1 ? 'One player has a rating' : board.length + ' players have ratings'} in {year(tick)}.</p>
+			<p>{board.length === 1 ? 'One player' : board.length + ' players'} with {salary ? 'a fair salary' : 'a rating'} in {year(tick)}.</p>
 		{/if}
 	</div>
 </div>
@@ -340,7 +353,7 @@
 <style>
 	.race {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(345px, 29cqi, 390px);
+		grid-template-columns: minmax(0, 1fr) clamp(395px, 33cqi, 455px);
 		gap: 26px;
 		margin-top: 20px;
 		--row: clamp(38px, 5.2dvh, 52px);
@@ -354,7 +367,11 @@
 		line-height: 1.35;
 		color: var(--text-muted);
 	}
-	.heading { min-height: 28px; }
+	.heading { min-height: 42px; align-items: center; margin-bottom: 6px; }
+	.metric button.active {
+		color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 11%, var(--bg-surface));
+	}
 	h3 { color: var(--text); margin: 0; font: 650 16px var(--font-sans); }
 	.canvas { height: calc(10 * var(--row)); }
 	svg { display: block; overflow: visible; }
@@ -392,9 +409,11 @@
 	.legend span { display: inline-flex; align-items: center; gap: 7px; }
 	.divide::before { content: ''; border-left: 1.5px dashed var(--graphic-muted); height: 12px; }
 	.other::before { content: ''; width: 18px; border-top: 2px solid var(--graphic-muted); opacity: 0.6; }
+	.standings { --figures: 48px 41px; }
+	.standings.priced { --figures: 48px 70px 41px; }
 	.standings .heading {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 65px 41px;
+		grid-template-columns: minmax(0, 1fr) var(--figures);
 		gap: 7px;
 		padding-right: 4px;
 	}
@@ -402,9 +421,10 @@
 	.standings p { font-size: 13px; color: var(--text-muted); }
 	ol { margin: 0; list-style: none; padding: 0; }
 	li { border-top: 1px solid var(--border-subtle); }
-	button {
+	li.extra { margin-top: 5px; border-top: 1px dashed var(--border); }
+	.standings button {
 		display: grid;
-		grid-template-columns: 18px 10px minmax(0, 1fr) 65px 41px;
+		grid-template-columns: 24px 10px minmax(0, 1fr) var(--figures);
 		align-items: center;
 		gap: 7px;
 		background: none;
@@ -418,7 +438,7 @@
 		color: var(--text);
 		cursor: pointer;
 	}
-	button.show, button:hover { background: color-mix(in srgb, var(--series) 9%, transparent); }
+	.standings button.show, .standings button:hover { background: color-mix(in srgb, var(--series) 9%, transparent); }
 	button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 	.rank { text-align: center; font-size: 13px; color: var(--text-muted); }
 	.swatch {
@@ -428,7 +448,9 @@
 		background: color-mix(in srgb, var(--series) 82%, var(--text));
 	}
 	.full-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	strong { text-align: right; font-weight: 700; }
+	.number { text-align: right; color: var(--text-secondary); }
+	.sorted { font-weight: 700; color: var(--text); }
+	.heading .sorted { color: var(--accent); }
 	.delta, .same, .entrant { font-size: 13px; text-align: right; }
 	.delta { color: var(--negative); }
 	.delta.up { color: var(--positive); }
@@ -441,10 +463,14 @@
 	@container (max-width: 519px) {
 		.race { margin-top: 14px; }
 		.heading { font-size: 11px; margin-bottom: 4px; gap: 4px 8px; }
+		.plot .heading > span { flex-basis: 100%; }
+		.standings.priced { --figures: 40px 60px 36px; }
+		.standings .heading, .standings button { gap: 5px; }
+		.standings button { font-size: 13px; }
+		.full-name { white-space: normal; line-height: 1.2; }
 		h3 { font-size: 14px; }
 		.canvas { height: clamp(282px, 48dvh, 362px); }
 		.name, .score, .axis { font-size: 11px; }
 		.legend { margin-left: 0; font-size: 11px; gap: 6px 12px; }
-		button { gap: 6px; }
 	}
 </style>

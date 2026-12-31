@@ -15,7 +15,8 @@
     import { getSeriesColor } from '$lib/utils/chartTheme.js';
     import { MAX_CHART_PLAYERS } from '$lib/utils/careerChartSpec.js';
     import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
-    import { formatAsOfDate } from '$lib/utils/timeMachine.js';
+    import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
+    import { formatAsOfDate, seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
     let { data } = $props();
 
@@ -25,8 +26,11 @@
     const rows = $derived(
         (data.players?.keys ? unpackRows(data.players) : []).map((row) => ({
             ...row,
-            peak_h: row.peak_h ?? null,
+            team_abbr: teamAbbr(row.team_name),
+            rating_now: row.o_now == null || row.d_now == null ? null : row.o_now + row.d_now,
             best_age: bestAheadAge(row),
+            best_season: row.best_h == null ? null : seasonLabelFromEndYear(metadata.firstSeason + row.best_h - 1),
+            mvp_odds: row.tier_odds?.[0] ?? null,
             all_star: row.tier_odds?.[2] ?? null
         })).sort((a, b) => (b.future_fair_salary ?? b.future_value) - (a.future_fair_salary ?? a.future_value))
     );
@@ -56,11 +60,13 @@
     let leagueSelection = $derived(data.requestedPlayerKey);
     let league = $state(null);
     let initialDraw = $state(null);
+    let initialBest = $state(null);
     let playerQuery = $state('');
     let leagueLoading = $state(true);
     let pending = $state.raw(null);
     let failed = $state(false);
     let stage = $state(null);
+    let charts = $state(null);
     let overview = $state(null);
 
     const selectedKey = $derived(player?.meta.player_key ?? null);
@@ -83,18 +89,27 @@
         loadLeague.then((file) => {
             const draw = Number(params.get('replay'));
             if (Number.isInteger(draw) && draw >= 1 && draw <= file?.replays?.count) initialDraw = draw;
+            const best = rows.find((row) => row.player_key === params.get('best'));
+            if (best?.best_draw && best.best_draw <= file?.replays?.count && (!initialDraw || initialDraw === best.best_draw)) {
+                initialDraw = best.best_draw;
+                initialBest = best;
+            }
             league = file;
         }).catch(() => {}).finally(async () => {
             leagueLoading = false;
-            if (initial && initial === selectedKey && !window.location.hash && !initialDraw) {
+            if (window.location.hash) return;
+            if (initialDraw) {
+                await tick();
+                charts?.scrollIntoView({ behavior: 'instant', block: 'start' });
+            } else if (initial && initial === selectedKey) {
                 await showPlayer('instant');
             }
         });
         if (initial && wanted.length) void choose([initial, ...wanted], { linked: true });
     });
 
-    function replay(key, draw, horizon) {
-        overview.replay(key, draw, horizon);
+    function replay(key, draw, horizon, best = false) {
+        overview.replay(key, draw, horizon, best);
     }
 
     async function showPlayer(behavior = 'smooth') {
@@ -125,6 +140,7 @@
         const url = new URL(window.location.href);
         url.hash = '';
         url.searchParams.delete('replay');
+        url.searchParams.delete('best');
         if (player) url.searchParams.set('player', player.meta.player_key);
         else url.searchParams.delete('player');
         if (rivals.length) url.searchParams.set('vs', rivals.map((rival) => rival.meta.player_key).join(','));
@@ -189,7 +205,9 @@
         </p>
         {#snippet actions()}
             {#if data.available}
-                <a class="jump" href="#all-players"><span class="long">All {rows.length} players</span><span class="short">Table</span> ↓</a>
+                {#if league || leagueLoading}
+                    <a class="jump" href="#league-charts"><span class="long">League charts</span><span class="short">Charts</span> ↓</a>
+                {/if}
                 <a class="jump" href="#player-explorer">Player<span class="long">{' '}explorer</span> ↓</a>
             {/if}
         {/snippet}
@@ -204,15 +222,19 @@
             <p class="arc-notice" role="status">Career Projections always looks ahead from the latest update, so the Time Machine date doesn’t change it.</p>
         {/if}
 
-        {#if league}
-            <CareerArcsOverview bind:this={overview} {initialDraw} {league} {rows} selectedKey={leagueSelection} onSelect={select} />
-        {:else if leagueLoading}
-            <div class="arc-loading" role="status">Loading league projections…</div>
-        {/if}
-
         <section class="arc-section" id="all-players" aria-labelledby="arc-directory-title">
-            <CareerArcsDirectory {rows} {league} {metadata} selectedKey={leagueSelection} onSelect={select} />
+            <CareerArcsDirectory {rows} {league} {metadata} selectedKey={leagueSelection} onSelect={select} onBest={(row) => replay(row.player_key, row.best_draw, row.best_h, true)} />
         </section>
+
+        {#if league || leagueLoading}
+            <div class="arc-section" id="league-charts" bind:this={charts}>
+                {#if league}
+                    <CareerArcsOverview bind:this={overview} {initialDraw} {initialBest} {league} {rows} selectedKey={leagueSelection} onSelect={select} />
+                {:else}
+                    <div class="arc-loading" role="status">Loading league projections…</div>
+                {/if}
+            </div>
+        {/if}
 
         <section id="player-explorer" class="arc-section" aria-labelledby="player-explorer-title" bind:this={stage} tabindex="-1">
             <div class="explorer-head">
@@ -285,11 +307,15 @@
                 <li>The shaded range covers 80% of the careers where he’s still playing that season, and the darker part covers the middle half.</li>
                 <li>Late in the chart, only his better careers are still going, so the line can level off or rise even as he ages. It fades to show how few are left.</li>
                 {#if ranks.length}<li>The levels describe how he plays, not awards or contracts. An MVP candidate, a max player and an All-Star are as valuable per game as today’s top {ranks[0]}, {ranks[1]} and {ranks[2]} players. Starters and rotation players are in the top {ranks[3]} and {ranks[4]} for value or for minutes per game.</li>{/if}
-                <li>His best season ahead is the middle of the ages at which those careers hit the best season he has left. The chance of a new best is how many of them have a season rated above today’s rating and every past season’s average. It’s about his rating alone, so more minutes don’t count.</li>
+                <li>For each simulated career with a rated season, we find the highest remaining season rating and the age when he reaches it. Peak rating and peak age are the medians of those two sets of numbers.</li>
+                {#if rows[0]?.best_rating != null}
+                    <li>Best sim is the highest single-season rating in any of the {metadata.draws.toLocaleString('en-US')} simulations. It’s an extreme outcome that can change with the number of simulations. Select the rating to replay that season.</li>
+                {/if}
+                <li>MVP odds are the share of all simulations in which he reaches MVP candidate level at least once. We don’t simulate award voting.</li>
                 <li>“Today’s No. 25” is the rating of the 25th-best player in the league right now, by this measure.</li>
                 {#if metadata.fairSalary}
                     <li>Career value is the sum of his future <a href="/about/fair-salary">fair salaries</a> in 2026–27 dollars. In each simulation we take his season rating plus 2, multiply by his minutes divided by 48, then apply DARKO’s 2026–27 dollar rate. We use NPI-RAPM here in place of DPM. Missed seasons add nothing and unrated appearances are left out.</li>
-                    <li>The table averages all {metadata.draws.toLocaleString('en-US')} simulations, including careers with no more games. Below-replacement play can have negative value. These estimates measure on-court value, with no contract minimums, maximums or future cap growth.</li>
+                    <li>Career value averages all {metadata.draws.toLocaleString('en-US')} simulations, including careers with no more games. Below-replacement play can have negative value. These estimates measure on-court value, with no contract minimums, maximums or future cap growth.</li>
                 {:else}
                     <li>Career value adds up the points he’d be worth above an average player, counting the chance that he’s no longer playing.</li>
                 {/if}
@@ -454,11 +480,10 @@
 
     .arc-section {
         scroll-margin-top: calc(var(--nav-sticky-offset) + 12px);
-    }
-
-    .arc-section {
         margin-top: 24px;
     }
+
+    #all-players { margin-top: 0; }
 
     .arc-section h2 {
         margin: 0 0 10px;
@@ -528,7 +553,7 @@
             clip-path: inset(50%);
         }
 
-        #all-players { margin-top: 16px; }
+        #all-players { margin-top: 8px; }
     }
 
     @media (max-width: 500px) {

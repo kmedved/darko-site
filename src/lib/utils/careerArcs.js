@@ -105,7 +105,7 @@ export function careerPaths(player, side = 'total') {
     return careers.o.map((offense, index) => offense.map((o, season) => ({
         age: meta.age_at_first_season + season,
         seasonLabel: seasonLabelFromEndYear(years[0].target_season + season),
-        value: sideValue({ o, d: careers.d[index][season] }, side)
+        value: side === 'total' && careers.total ? careers.total[index][season] : sideValue({ o, d: careers.d[index][season] }, side)
     })));
 }
 
@@ -394,12 +394,14 @@ export function buildCareerArcsLeague(payloads) {
     for (const { meta, years, history } of payloads) {
         const rows = unpackRows(years).slice(0, LEAGUE_SEASONS);
         league.firstSeason ??= rows[0].target_season;
-        const past = new Map((history ? unpackRows(history) : []).map((row) => [row.season, round(row.o + row.d, 2)]));
+        const past = new Map((history ? unpackRows(history) : []).map((row) => [row.season, row]));
         const since = past.size ? Math.min(...past.keys()) : null;
+        const seasons = since === null ? [] : Array.from({ length: league.firstSeason - 1 - since }, (_, index) => past.get(since + index));
         league.players[meta.player_key] = {
             since,
-            past: since === null ? [] : Array.from({ length: league.firstSeason - 1 - since }, (_, index) => past.get(since + index) ?? null),
+            past: seasons.map((row) => row ? round(row.o + row.d, 2) : null),
             now: meta.o_now == null || meta.d_now == null ? null : round(meta.o_now + meta.d_now, 2),
+            ...(league.fairSalary && { salaryHistory: [...seasons.map((row) => row?.fair_salary ?? null), meta.fair_salary_pace ?? null] }),
             total: rows.map((row) => round(row.total_display, 2)),
             play: rows.map((row) => round(row.p_play, 3)),
             value: rows.map((row) => league.fairSalary ? Math.round(row.fair_salary) : round(row.expected_value, 1))
@@ -409,52 +411,72 @@ export function buildCareerArcsLeague(payloads) {
 }
 
 /**
- * The history video's leaderboard, one season at a time. Rank by the plotted rating,
- * then by season value and player id for ties. Keep the same colours when scrubbing
- * backwards. A missing rating means a break in the trail, never a season at zero.
+ * Rank each season by the same series the replay plots. Use season points to
+ * break rating ties and rating to break dollar ties. A gap is never a zero.
  */
-export function replayStandings(league, rows, draw) {
+function replaySeasons(league, rows, draw, salary, linkedPlayer) {
     const players = rows.map(({ player_key: key, player_name: name }) => {
-        const { past, now } = league.players[key];
+        const { past, now, salaryHistory } = league.players[key];
         const path = draw[key] ?? [];
-        const ratings = [...past, now, ...path.map((point) => point?.[0] ?? null)];
-        return { key, name, ratings, offset: past.length + 1, path };
+        const history = salary ? salaryHistory ?? [null] : [...past, now];
+        const series = [...history, ...path.map((point) => point?.[salary ? 3 : 0] ?? null)];
+        return { key, name, series, offset: history.length, path };
     });
     const last = Math.max(...players.map((p) => p.path.length)) - 1;
     const seasons = [];
     const seen = new Set();
-    const appearances = new Map();
     let previous = new Map();
     for (let h = -1; h <= last; h++) {
         const rated = players.flatMap((player) => {
-            const rating = player.ratings[player.offset + h];
-            return rating == null ? [] : [{ player, rating, value: player.path[h]?.[1] ?? 0 }];
+            const score = player.series[player.offset + h];
+            return score == null ? [] : [{ player, score, tie: player.path[h]?.[salary ? 0 : 1] ?? 0 }];
         });
-        rated.sort((a, b) => b.rating - a.rating || b.value - a.value || Number(a.player.key) - Number(b.player.key));
+        rated.sort((a, b) => b.score - a.score || b.tie - a.tie || Number(a.player.key) - Number(b.player.key));
         const leaders = rated.slice(0, 10);
         if (h >= 0) {
-            const used = new Set();
-            const board = leaders.map(({ player, rating }, i) => {
+            const board = leaders.map(({ player, score }, i) => {
                 const change = previous.has(player) ? previous.get(player) - i : seen.has(player) ? 'Back' : 'New';
-                if (!appearances.has(player)) appearances.set(player, []);
-                appearances.get(player).push(used);
-                return { player, rating, change };
+                return { player, score, change, rank: i + 1 };
             });
+            // A player's best-ever season can still be outside the top ten.
+            // Keep all ten leaders and show his actual position separately.
+            const linkedIndex = linkedPlayer ? rated.findIndex(({ player }) => player.key === linkedPlayer) : -1;
+            if (linkedIndex >= 10) {
+                const { player, score } = rated[linkedIndex];
+                board.push({ player, score, rank: linkedIndex + 1, change: null });
+            }
             const playing = players.filter((p) => p.path[h] != null).length;
-            seasons.push({ board, playing, contenders: rated.slice(0, 20).map((r) => r.player) });
+            const contenders = rated.slice(0, 20).map((r) => r.player);
+            if (linkedIndex >= 20) contenders.push(rated[linkedIndex].player);
+            seasons.push({ board, playing, contenders });
         }
         previous = new Map(leaders.map(({ player }, i) => [player, i]));
         for (const { player } of leaders) seen.add(player);
     }
-    // Reserve one colour across all of a player's appearances, even after a missed year.
-    // Two players can share a colour only if they never appear together.
-    for (const [player, boards] of appearances) {
-        let slot = 0;
-        while (boards.some((used) => used.has(slot))) slot++;
-        player.slot = slot;
-        for (const used of boards) used.add(slot);
-    }
     return seasons;
+}
+
+/** One colour per player across both metrics and every season, including returns after a gap. */
+export function replayStandings(league, rows, draw, linkedPlayer = null) {
+    const views = { rating: replaySeasons(league, rows, draw, false, linkedPlayer) };
+    if (league.fairSalary) views.salary = replaySeasons(league, rows, draw, true, linkedPlayer);
+    const appearances = new Map();
+    for (const { board } of Object.values(views).flat()) {
+        const used = new Set();
+        for (const { player } of board) {
+            if (!appearances.has(player.key)) appearances.set(player.key, []);
+            appearances.get(player.key).push({ player, used });
+        }
+    }
+    for (const boards of appearances.values()) {
+        let slot = 0;
+        while (boards.some(({ used }) => used.has(slot))) slot++;
+        for (const { player, used } of boards) {
+            player.slot = slot;
+            used.add(slot);
+        }
+    }
+    return views;
 }
 
 /** One player's league entry as a line through his whole career: { season, rating, play }, oldest first. */
@@ -594,11 +616,37 @@ export function filterCareerArcsRows(rows, query = '') {
     );
 }
 
+// Bounds use the units in the table, including whole ages, percentages and millions of dollars.
+export function filterProjectionTable(rows, { query, team, draft, pick, ranges }) {
+    const [first, last = first] = pick.split('-').map(Number);
+    const limits = Object.entries(ranges);
+    return filterCareerArcsRows(rows, query).filter((row) => {
+        if (team && (row.team_abbr || 'none') !== team) return false;
+        if (draft && row.draft_year !== Number(draft)) return false;
+        if (pick === 'none' ? row.draft_slot != null : pick && !(row.draft_slot >= first && row.draft_slot <= last)) return false;
+        return limits.every(([key, { min, max }]) => {
+            let value = row[key];
+            if (value == null) return false;
+            if (key === 'best_age' || key === 'age_at_first_season') value = Math.floor(value);
+            else if (key === 'mvp_odds') value *= 100;
+            else {
+                if (key === 'future_fair_salary') value /= 1e6;
+                value = Number(value.toFixed(key === 'future_value' ? 0 : 1));
+            }
+            return (min == null || value >= min) && (max == null || value <= max);
+        });
+    });
+}
+
 export const CAREER_ARCS_SORT_CONFIG = Object.freeze({
     player_name: { type: 'text' },
     age_at_first_season: { type: 'number' },
+    rating_now: { type: 'number' },
     y1_total: { type: 'number' },
+    peak_rating: { type: 'number' },
+    best_rating: { type: 'number' },
     best_age: { type: 'number' },
+    mvp_odds: { type: 'number' },
     p_best_ahead: { type: 'number' },
     remaining_qual_seasons: { type: 'number' },
     s5: { type: 'number' },
@@ -612,16 +660,23 @@ export const CAREER_ARCS_CSV_COLUMNS = Object.freeze([
     { header: 'NBA ID', accessor: 'nba_id' },
     { header: 'Key Type', accessor: 'key_type' },
     { header: 'Player', accessor: 'player_name' },
+    { header: 'Team', accessor: 'team_name' },
     { header: 'Draft Year', accessor: 'draft_year' },
     { header: 'Draft Pick', accessor: 'draft_slot' },
     { header: 'First Season Age', accessor: 'age_at_first_season', format: (v) => (v == null ? '' : Number(v).toFixed(2)) },
+    { header: 'Current NPI-RAPM', accessor: 'rating_now', format: (v) => v == null ? '' : v.toFixed(3) },
     { header: 'Y1 Total NPI-RAPM', accessor: 'y1_total', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'Y1 Offense', accessor: 'y1_o', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'Y1 Defense', accessor: 'y1_d', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: '3-Yr Mean Total', accessor: 'total_1_3', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },
     { header: 'P(Total > 0, Y1)', accessor: 'p_positive_total', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'P(Total > 0, Y1-3)', accessor: 'p_positive_total_1_3', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
+    { header: 'Median Peak NPI-RAPM (Rated Careers)', accessor: 'peak_rating', format: (v) => v == null ? '' : v.toFixed(3) },
+    { header: 'Highest Simulated NPI-RAPM', accessor: 'best_rating', format: (v) => v == null ? '' : v.toFixed(3) },
+    { header: 'Best Simulation', accessor: 'best_draw' },
+    { header: 'Best Simulation Season', accessor: 'best_season' },
     { header: 'Typical Age in Best Season Ahead', accessor: 'best_age', format: (v) => (v == null ? '' : Number(v).toFixed(1)) },
+    { header: 'P(Ever MVP Candidate Level)', accessor: 'mvp_odds', format: (v) => v == null ? '' : v.toFixed(4) },
     { header: 'P(Season Rated Above Best So Far)', accessor: 'p_best_ahead', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'P(Ever All-Star Level)', accessor: 'all_star', format: (v) => (v == null ? '' : Number(v).toFixed(4)) },
     { header: 'Exp. Qualifying Seasons', accessor: 'remaining_qual_seasons', format: (v) => (v == null ? '' : Number(v).toFixed(3)) },

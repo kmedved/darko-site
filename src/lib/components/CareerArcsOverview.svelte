@@ -5,7 +5,7 @@
 	import CareerArcsTorch from './CareerArcsTorch.svelte';
 	import CareerArcsReplay from './CareerArcsReplay.svelte';
 
-	let { league, rows, selectedKey, onSelect, initialDraw } = $props();
+	let { league, rows, selectedKey, onSelect, initialDraw, initialBest } = $props();
 
 	const views = $derived([
 		...(Object.values(league.players).some((entry) => entry.past.length)
@@ -18,32 +18,39 @@
 	let expanded = $state(false);
 	let simulation = $derived(initialDraw ?? 1);
 	let replayRequest = $state(0);
-	let linkedPlayer = $state(null);
-	let season = $state(0);
+	let linkedPlayer = $derived(initialBest?.player_key ?? null);
+	let bestKey = $derived(initialBest?.player_key ?? null);
+	let season = $derived(initialBest ? initialBest.best_h - 1 : 0);
 	let speed = $state(1);
+	let metric = $state('rating');
 	let panel = $state(null);
 
 	// A numbered replay can be opened directly. Playing and scrubbing don't change the URL.
 	$effect(() => {
 		replayRequest;
 		const draw = view === 'replay' ? String(simulation) : null;
+		const best = draw && linkedPlayer === bestKey ? bestKey : null;
 		const url = new URL(window.location.href);
-		if (url.searchParams.get('replay') === draw) return;
+		if (url.searchParams.get('replay') === draw && url.searchParams.get('best') === best) return;
 		if (draw) {
 			url.hash = '';
 			url.searchParams.set('replay', draw);
 		} else url.searchParams.delete('replay');
+		if (best) url.searchParams.set('best', best);
+		else url.searchParams.delete('best');
 		replaceState(url, {});
 	});
 
 	// A line in the rating chart and a path through the Sankey share the same draw number.
-	export async function replay(key, draw, horizon = 1) {
+	export async function replay(key, draw, horizon = 1, best = false) {
 		// Stop any previous playback and reset the chart to the requested season.
 		replayRequest++;
 		chosen = 'replay';
 		simulation = draw;
 		season = horizon - 1;
 		linkedPlayer = key;
+		bestKey = best ? key : null;
+		if (best) metric = 'rating';
 		await tick();
 		panel.focus({ preventScroll: true });
 		panel.scrollIntoView({ block: 'start' });
@@ -82,7 +89,7 @@
 		<CareerArcsLeague {league} {rows} {selectedKey} {onSelect} />
 	{:else}
 		{#key replayRequest}
-			<CareerArcsReplay {league} {rows} bind:simulation bind:season bind:speed bind:linkedPlayer />
+			<CareerArcsReplay {league} {rows} bind:simulation bind:season bind:speed bind:metric bind:linkedPlayer />
 		{/key}
 	{/if}
 </section>
