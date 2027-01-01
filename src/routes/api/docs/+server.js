@@ -128,7 +128,7 @@ export async function GET({ setHeaders }) {
                 path: '/api/player/:id/longevity',
                 method: 'GET',
                 description:
-                    "Longevity trajectory for a single player: his age after his expected remaining seasons, as the model projected it at each season start. The model looks 15 seasons ahead, so a young player's figure is a minimum.",
+                    "Legacy survivorship longevity trajectory for a single player: his age after his expected remaining seasons on the latest model date in each season. The model looks 15 seasons ahead, so a young player's figure is a minimum. Rows dated on or before model_trained_through are in-sample retrospective replays from that survivorship bundle, not archived forecasts issued at the time.",
                 params: {
                     path: {
                         id: {
@@ -139,17 +139,17 @@ export async function GET({ setHeaders }) {
                     }
                 },
                 response:
-                    'Array of trajectory points. Each includes: season_start, season_start_year, projected_retirement_age.',
+                    'Array of trajectory points. Each includes: season_start, season_start_year, as_of_date, projected_retirement_age, estimate_source (retrospective_in_sample | post_cutoff_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season.',
                 cache: '1 hour edge, 24h stale-while-revalidate'
             },
             {
                 path: '/api/longevity',
                 method: 'GET',
                 description:
-                    'Longevity projections for all current-season players. Includes expected seasons left out of the next 15 (years_remaining), age after those seasons (est_retirement_age, a minimum for young players because the model stops at 15 seasons), and survival probabilities for the next 1-15 seasons.',
+                    'Legacy survivorship longevity projections for all current-season players. Includes expected seasons left out of the next 15 (years_remaining), age after those seasons (est_retirement_age, a minimum for young players because the model stops at 15 seasons), survival probabilities for the next 1-15 seasons, and model provenance.',
                 params: {},
                 response:
-                    'Array of current-season player longevity objects. Each includes: nba_id, player_name, rookie_season, career_games, age, est_retirement_age, years_remaining, p1-p15 (survival probabilities as percentages 0-100).',
+                    'Array of current-season player longevity objects. Each includes: nba_id, player_name, rookie_season, career_games, age, as_of_date, est_retirement_age, years_remaining, p1-p15 (survival probabilities as percentages 0-100), estimate_source (retrospective_in_sample | post_cutoff_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season.',
                 cache: '1 hour edge, 24h stale-while-revalidate'
             },
             {

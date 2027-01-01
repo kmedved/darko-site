@@ -32,6 +32,13 @@ import { searchByName } from '$lib/utils/nameSearch.js';
 import { mergeTrajectoryPlayers } from '$lib/utils/playerSearch.js';
 import { mergeWowyPages, namesMatching, wowySearchWord } from '$lib/utils/wowySearch.js';
 import { withGameNumbers } from '$lib/utils/seismograph.js';
+import {
+    annotateLongevityRow,
+    annotateLongevityTrajectory,
+    buildLongevityTrajectory,
+    classifyLongevityEstimate,
+    isoDateOnly
+} from '$lib/utils/longevityProvenance.js';
 
 // The server reads with a private key, because the public roles (anon, authenticated) have no access
 // to the public schema (#975 Phase 2.3): SUPABASE_SERVER_KEY when set, else the service-role key that
@@ -428,11 +435,6 @@ function normalizeProbability(value) {
     const parsed = Number.parseFloat(value);
     if (!Number.isFinite(parsed)) return null;
     return parsed <= 1 ? parsed * 100 : parsed;
-}
-
-function formatSeasonLabel(startYear) {
-    const endSuffix = String((startYear + 1) % 100).padStart(2, '0');
-    return `${startYear}-${endSuffix}`;
 }
 
 const POSITION_MAP = {
@@ -2160,125 +2162,146 @@ async function readRatedPlayers() {
     }
 }
 
+async function loadLongevityProvenance(release) {
+    if (!release?.index?.shared?.['longevity-provenance']) return null;
+    return release.shared('longevity-provenance').catch(() => {
+        markPartialRender();
+        return null;
+    });
+}
+
 export async function getLongevityRows(options = {}) {
     const release = staticRelease();
+    const provenancePromise = release ? loadLongevityProvenance(release) : null;
     if (release && options.activeOnly !== false) {
         // Releases from nba_darko#1123 on carry the active-player rows this returns, games included;
         // an earlier release's file covers every player without projections, so it is computed below
         // from the release's active players instead.
         // A failed read falls back below, and that page is kept at the edge only briefly.
-        const [rows, active] = await Promise.all([
+        const [rows, active, provenance] = await Promise.all([
             release.shared('longevity').catch(() => {
                 markPartialRender();
                 return null;
             }),
-            getActivePlayers()
+            getActivePlayers(),
+            provenancePromise
         ]);
-        if (rows?.length && rows.length === active.length) return rows;
+        if (rows?.length && rows.length === active.length) {
+            const datesById = new Map(active.map((row) => [Number(row.nba_id), isoDateOnly(row.date)]));
+            return rows.map((row) =>
+                annotateLongevityRow(row, provenance, {
+                    asOfDate: row.as_of_date ?? datesById.get(Number(row.nba_id)) ?? null
+                })
+            );
+        }
     }
     const activeOnly = options.activeOnly !== false;
     // Games played come from the season table (daily.js getCareerGames, which the route passes in):
     // player_ratings' career_game_num counts model rows, not games.
     const loadGames = options.loadGames ?? null;
     const key = cacheKey('longevityRows', activeOnly ? 'active' : 'all');
-    return runCached(key, CACHE_MS.longevityRows, async () => {
-        const rows = activeOnly ? await getActivePlayers() : await getPlayersIndex();
-        // Unknown when the table can't be read; zero for a player without a game in it yet.
-        const games = loadGames ? await loadGames(rows.map((row) => row.nba_id)).catch(() => null) : null;
-        const longevityRows = [];
+    const [baseRows, provenance] = await Promise.all([
+        runCached(key, CACHE_MS.longevityRows, async () => {
+            const rows = activeOnly ? await getActivePlayers() : await getPlayersIndex();
+            // Unknown when the table can't be read; zero for a player without a game in it yet.
+            const games = loadGames ? await loadGames(rows.map((row) => row.nba_id)).catch(() => null) : null;
+            const longevityRows = [];
 
-        for (const row of rows) {
-            const yearsRemaining = firstFiniteNumber(
-                row.projected_years_remaining,
-                row.projected_years_remaining_cal
-            );
-            const estRetirementAge = firstFiniteNumber(
-                row.x_retirement_age,
-                row.x_retirement_age_cal
-            );
+            for (const row of rows) {
+                const yearsRemaining = firstFiniteNumber(
+                    row.projected_years_remaining,
+                    row.projected_years_remaining_cal
+                );
+                const estRetirementAge = firstFiniteNumber(
+                    row.x_retirement_age,
+                    row.x_retirement_age_cal
+                );
+                const asOfDate = isoDateOnly(row.date);
 
-            longevityRows.push({
-                nba_id: row.nba_id,
-                player_name: row.player_name,
-                team_name: row.team_name ?? null,
-                tm_id: row.tm_id ?? null,
-                position: normalizePosition(row.position ?? row.x_position ?? null),
-                rookie_season: row.rookie_season ?? null,
-                career_games: games ? (games.get(Number(row.nba_id))?.regular ?? 0) : null,
-                age: row.age ?? null,
-                est_retirement_age: estRetirementAge,
-                years_remaining: yearsRemaining,
-                p1: normalizeProbability(row.s1),
-                p2: normalizeProbability(row.s2),
-                p3: normalizeProbability(row.s3),
-                p4: normalizeProbability(row.s4),
-                p5: normalizeProbability(row.s5),
-                p6: normalizeProbability(row.s6),
-                p7: normalizeProbability(row.s7),
-                p8: normalizeProbability(row.s8),
-                p9: normalizeProbability(row.s9),
-                p10: normalizeProbability(row.s10),
-                p11: normalizeProbability(row.s11),
-                p12: normalizeProbability(row.s12),
-                p13: normalizeProbability(row.s13),
-                p14: normalizeProbability(row.s14),
-                p15: normalizeProbability(row.s15)
-            });
-        }
-
-        longevityRows.sort((a, b) => {
-            const left = Number.parseFloat(a.years_remaining);
-            const right = Number.parseFloat(b.years_remaining);
-            if (Number.isFinite(left) && Number.isFinite(right)) {
-                if (right !== left) return right - left;
+                longevityRows.push({
+                    nba_id: row.nba_id,
+                    player_name: row.player_name,
+                    team_name: row.team_name ?? null,
+                    tm_id: row.tm_id ?? null,
+                    position: normalizePosition(row.position ?? row.x_position ?? null),
+                    rookie_season: row.rookie_season ?? null,
+                    career_games: games ? (games.get(Number(row.nba_id))?.regular ?? 0) : null,
+                    age: row.age ?? null,
+                    as_of_date: asOfDate,
+                    est_retirement_age: estRetirementAge,
+                    years_remaining: yearsRemaining,
+                    p1: normalizeProbability(row.s1),
+                    p2: normalizeProbability(row.s2),
+                    p3: normalizeProbability(row.s3),
+                    p4: normalizeProbability(row.s4),
+                    p5: normalizeProbability(row.s5),
+                    p6: normalizeProbability(row.s6),
+                    p7: normalizeProbability(row.s7),
+                    p8: normalizeProbability(row.s8),
+                    p9: normalizeProbability(row.s9),
+                    p10: normalizeProbability(row.s10),
+                    p11: normalizeProbability(row.s11),
+                    p12: normalizeProbability(row.s12),
+                    p13: normalizeProbability(row.s13),
+                    p14: normalizeProbability(row.s14),
+                    p15: normalizeProbability(row.s15),
+                    ...classifyLongevityEstimate(asOfDate, null)
+                });
             }
-            return String(a.player_name || '').localeCompare(String(b.player_name || ''));
-        });
 
-        return longevityRows;
-    });
+            longevityRows.sort((a, b) => {
+                const left = Number.parseFloat(a.years_remaining);
+                const right = Number.parseFloat(b.years_remaining);
+                if (Number.isFinite(left) && Number.isFinite(right)) {
+                    if (right !== left) return right - left;
+                }
+                return String(a.player_name || '').localeCompare(String(b.player_name || ''));
+            });
+
+            return longevityRows;
+        }),
+        provenancePromise
+    ]);
+    return provenance ? baseRows.map((row) => annotateLongevityRow(row, provenance)) : baseRows;
 }
 
 export async function getLongevityTrajectory(nbaId) {
     const release = staticRelease();
     if (release) {
-        const panel = await release.panel(nbaId);
-        if (panel) return panel.longevity;
+        const [panel, provenance] = await Promise.all([
+            release.panel(nbaId),
+            loadLongevityProvenance(release)
+        ]);
+        if (panel) {
+            const points = Array.isArray(panel.longevity) ? panel.longevity : [];
+            // Releases compiled before SITE_COMMIT carries as_of_date lack row dates and hit the
+            // old 1,000-row query cap for veterans; reconstruct from the release's full career.
+            if (points.length > 0 && points.some((point) => !isoDateOnly(point?.as_of_date))) {
+                const career = await release.career(nbaId, { allColumns: true }).catch(() => {
+                    markPartialRender();
+                    return null;
+                });
+                if (career?.full?.length) {
+                    return buildLongevityTrajectory(career.full, provenance);
+                }
+            }
+            return annotateLongevityTrajectory(points, provenance);
+        }
     }
     const key = cacheKey('longevityTrajectory', nbaId);
     return runCached(key, CACHE_MS.longevityTrajectory, async () => {
-        const { data, error } = await supabase
-            .from('player_ratings')
-            .select('season, date, x_retirement_age, x_retirement_age_cal')
-            .eq('nba_id', nbaId)
-            .order('season', { ascending: true })
-            .order('date', { ascending: true })
-            .limit(10_000);
+        const data = await fetchAllPages(
+            (options) =>
+                supabase
+                    .from('player_ratings')
+                    .select('season, date, x_retirement_age, x_retirement_age_cal', options)
+                    .eq('nba_id', nbaId)
+                    .order('season', { ascending: true })
+                    .order('date', { ascending: true }),
+            { pageSize: 1_000, guessPages: 1 }
+        );
 
-        if (error) throw error;
-
-        const bySeason = new Map();
-        for (const row of data || []) {
-            const season = Number.parseInt(row.season, 10);
-            if (!Number.isFinite(season)) continue;
-            bySeason.set(season, row);
-        }
-
-        const points = [];
-        for (const [season, row] of [...bySeason.entries()].sort((a, b) => a[0] - b[0])) {
-            const retirementAge = firstFiniteNumber(row.x_retirement_age, row.x_retirement_age_cal);
-            if (!Number.isFinite(retirementAge)) continue;
-            const seasonStartYear = season - 1;
-            if (!Number.isFinite(seasonStartYear)) continue;
-
-            points.push({
-                season_start: formatSeasonLabel(seasonStartYear),
-                season_start_year: seasonStartYear,
-                projected_retirement_age: Math.round(retirementAge * 10) / 10
-            });
-        }
-
-        return points;
+        return buildLongevityTrajectory(data, null);
     });
 }
 

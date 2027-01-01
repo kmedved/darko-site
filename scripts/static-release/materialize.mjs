@@ -14,6 +14,7 @@ import { signGet } from './sigv4.mjs';
 import { buildCareerArcsLeague, careerMatchups } from '../../src/lib/utils/careerArcs.js';
 import { packRows, unpackRows } from '../../src/lib/utils/columnar.js';
 import { COMPARE_CHART_COLUMNS } from '../../src/lib/utils/compareTransport.js';
+import { isValidLongevityProvenance } from '../../src/lib/utils/longevityProvenance.js';
 import { profileShellRows } from '../../src/lib/utils/profileShell.js';
 import { unpackCareer } from '../../src/lib/utils/staticReleaseFormat.js';
 
@@ -507,6 +508,12 @@ export function validateSchema({ manifest, files }) {
                 sampleRow.team_on_floor_late_fga > 0);
         if (!lateClock || typeof lateClock !== 'object' || !Number.isInteger(lateClock.season) || !Array.isArray(lateClock.players) || !sampleOk) {
             throw incompatible("the late-clock-share dataset doesn't have the shape this site reads");
+        }
+    }
+    if (manifest.shared['longevity-provenance']) {
+        const provenance = parse(manifest.shared['longevity-provenance']);
+        if (!isValidLongevityProvenance(provenance)) {
+            throw incompatible("the longevity-provenance dataset doesn't have the shape this site reads");
         }
     }
 }
