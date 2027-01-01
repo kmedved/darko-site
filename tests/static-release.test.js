@@ -104,7 +104,18 @@ test('release search ranks the published index, then fills a retired match’s l
 });
 
 // A small release with every part this site reads, written the way the publisher names files.
-function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = null, legacyCareer = false, dailyExtra = null, about = null } = {}) {
+function writeRelease(
+    dir,
+    {
+        corrupt = false,
+        wrongManifest = false,
+        mutate = null,
+        legacyCareer = false,
+        dailyExtra = null,
+        about = null,
+        longevityProvenance = null
+    } = {}
+) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const packed = (rows) => packRows(rows);
@@ -122,7 +133,8 @@ function writeRelease(dir, { corrupt = false, wrongManifest = false, mutate = nu
         lineups: { computedOn: '2026-12-13', sizes: { 5: packed([]) } },
         timeline: { calendar: [], trace: [], frames: { frames: [], names: {} } },
         longevity: packed([]),
-        ...(about !== null ? { about } : {})
+        ...(about !== null ? { about } : {}),
+        ...(longevityProvenance !== null ? { 'longevity-provenance': longevityProvenance } : {})
     };
     const files = {};
     const name = (stem, value) => {
@@ -313,7 +325,37 @@ test('with a release built in, /api/status reports that release, never the datab
 
 test('longevity comes from the release when its file holds the active players (nba_darko#1123 on)', () => {
     const supabase = read('src/lib/server/supabase.js');
-    assert.match(supabase, /if \(release && options\.activeOnly !== false\) \{[\s\S]*?if \(rows\?\.length && rows\.length === active\.length\) return rows;/);
+    assert.match(
+        supabase,
+        /if \(release && options\.activeOnly !== false\) \{[\s\S]*?if \(rows\?\.length && rows\.length === active\.length\) \{[\s\S]*?return rows\.map\(\(row\) =>/
+    );
+});
+
+test('the build validates optional longevity-provenance while staying backward-compatible (#1789)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'darko-release-1789-'));
+    try {
+        const valid = {
+            schemaVersion: 1,
+            modelSource: 'survivorship_projection_v1',
+            purpose: 'production',
+            trainedThroughDate: '2026-06-13',
+            trainedThroughSeason: 2026,
+            bundleSha256: 'a'.repeat(64),
+            scoredAtUtc: '2026-12-31T17:26:21.204988+00:00',
+            rowScope: "Rows dated through the bundle's through_date are in-sample for it."
+        };
+        const manifest = writeRelease(dir, { longevityProvenance: valid });
+        const release = await loadRelease(dirReader(dir));
+        assert.equal(serverIndex(release).shared['longevity-provenance'], manifest.shared['longevity-provenance']);
+
+        writeRelease(dir, { longevityProvenance: { ...valid, trainedThroughDate: '2026-02-31' } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the longevity-provenance dataset doesn't have the shape/);
+
+        writeRelease(dir, { longevityProvenance: { ...valid, purpose: 'unknown' } });
+        await assert.rejects(loadRelease(dirReader(dir)), /the longevity-provenance dataset doesn't have the shape/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test('the build validates optional Home/Daily/About static summaries while staying backward-compatible (#1173)', async () => {
