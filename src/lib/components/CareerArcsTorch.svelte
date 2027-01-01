@@ -3,7 +3,7 @@
 	import { cubicInOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import { biggestCareers, formatArcSigned } from '$lib/utils/careerArcs.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { lastName } from '$lib/utils/daily.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
@@ -141,7 +141,7 @@
 				<!-- Over every ridge, so a tall career never covers the name above it. -->
 				{#each ridges as ridge (ridge.key)}
 					{#if !narrow && nbaHeadshotUrl(ridge.key)}
-						<image href={nbaHeadshotUrl(ridge.key)} width="35" height="25" y={ridge.base - 24} pointer-events="none" />
+						<image href={nbaHeadshotUrl(ridge.key)} onerror={retryHeadshot} width="35" height="25" y={ridge.base - 24} pointer-events="none" />
 					{/if}
 					<text class="name" class:active={ridge.key === active} x={narrow ? 0 : 40} y={ridge.base - 7}>{ridge.label}</text>
 				{/each}

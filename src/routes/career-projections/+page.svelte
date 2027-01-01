@@ -14,7 +14,7 @@
     import { lastName } from '$lib/utils/daily.js';
     import { getSeriesColor } from '$lib/utils/chartTheme.js';
     import { MAX_CHART_PLAYERS } from '$lib/utils/careerChartSpec.js';
-    import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+    import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
     import { teamAbbr } from '$lib/utils/teamAbbreviations.js';
     import { formatAsOfDate } from '$lib/utils/timeMachine.js';
 
@@ -247,7 +247,7 @@
                             {#each displayed as item, i (item.meta.player_key)}
                                 {@const meta = item.meta}
                                 <span class="player-chip" style:--player-color={displayed.length === 1 ? 'var(--accent)' : getSeriesColor(i)}>
-                                    {#if meta.nba_id}<img src={nbaHeadshotUrl(meta.nba_id)} alt="" loading="lazy" />{/if}
+                                    {#if meta.nba_id}<img src={nbaHeadshotUrl(meta.nba_id)} onerror={retryHeadshot} alt="" loading="lazy" />{/if}
                                     <strong title={meta.player_name}>
                                         <span class="full-name">{meta.player_name}</span>
                                         <span class="short-name">{meta.player_name[0]}. {lastName(meta.player_name)}</span>

@@ -7,7 +7,7 @@
 	import { formatArcSigned } from '$lib/utils/careerArcs.js';
 	import { getSeriesColor } from '$lib/utils/chartTheme.js';
 	import { lastName } from '$lib/utils/daily.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	// A rolling season window, like the WOWY history film. Each line ends at the playhead.
@@ -291,7 +291,7 @@
 								onpointerleave={() => (hovered = null)}
 								onclick={() => highlight(key)}>
 								<circle r={radius + 1} />
-								<image href={photo} x={-radius} y={-radius} width={radius * 2} height={radius * 2}
+								<image href={photo} onerror={retryHeadshot} x={-radius} y={-radius} width={radius * 2} height={radius * 2}
 									preserveAspectRatio="xMidYMin slice" clip-path="url(#{uid}-portrait)" />
 							</g>
 						{/if}

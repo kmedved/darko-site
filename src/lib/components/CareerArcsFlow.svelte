@@ -4,7 +4,7 @@
 	import { cubicInOut, cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import { CAREER_TIERS, OUT_TIER, becomes, bestTier, bestTierOdds, careerPoints, formatArcOdds, formatArcSigned, outcomeDetail, outcomeSeasons, outcomeValue, tierAt, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -103,10 +103,6 @@
 		watcher.observe(node);
 		return { destroy: () => watcher.disconnect() };
 	}
-
-	function hideBrokenImage(event) {
-		event.currentTarget.hidden = true;
-	}
 </script>
 
 <div class="flow">
@@ -166,7 +162,7 @@
 
 		<div class="now" style:top="{layout.from}px" style:height="{layout.whole}px" style:width="{left - 14}px">
 			{#key photo}
-				{#if photo}<img src={photo} alt="" onerror={hideBrokenImage} />{/if}
+				{#if photo}<img src={photo} alt="" onerror={retryHeadshot} />{/if}
 			{/key}
 			<small>Right now</small>
 			<strong>{meta.tier_now == null ? 'Yet to play this season' : CAREER_TIERS[meta.tier_now].name}</strong>

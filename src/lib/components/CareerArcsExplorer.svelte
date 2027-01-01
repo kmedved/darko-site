@@ -28,7 +28,7 @@
 		unbroken
 	} from '$lib/utils/careerArcs.js';
 	import { getSeriesColor } from '$lib/utils/chartTheme.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -195,10 +195,6 @@
 			}
 		};
 	}
-
-	function hideBrokenImage(event) {
-		event.currentTarget.hidden = true;
-	}
 </script>
 
 {#snippet flow()}
@@ -244,7 +240,7 @@
 			</label>
 		{:else}
 			{#key photo}
-				{#if photo}<img class="arc-photo" src={photo} alt="" onerror={hideBrokenImage} />{/if}
+				{#if photo}<img class="arc-photo" src={photo} alt="" onerror={retryHeadshot} />{/if}
 			{/key}
 			<div class="arc-title">
 				<h2 id="arc-player-name">

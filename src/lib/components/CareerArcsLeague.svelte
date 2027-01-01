@@ -6,7 +6,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
 	import { formatArcOdds, formatArcSigned, leagueFrame } from '$lib/utils/careerArcs.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/** The whole league aging together: every player by age and rating, one season at a time. */
@@ -144,7 +144,7 @@
 						style:opacity={0.25 + 0.75 * player.play}
 						transition:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}
 					>
-						{#if nbaHeadshotUrl(player.key)}<img src={nbaHeadshotUrl(player.key)} alt="" draggable="false" />{/if}
+						{#if nbaHeadshotUrl(player.key)}<img src={nbaHeadshotUrl(player.key)} onerror={retryHeadshot} alt="" draggable="false" />{/if}
 					</span>
 				{/each}
 				{#if pointed}
