@@ -128,7 +128,7 @@ export async function GET({ setHeaders }) {
                 path: '/api/player/:id/longevity',
                 method: 'GET',
                 description:
-                    "Legacy survivorship longevity trajectory for a single player: his age after his expected remaining seasons on the latest model date in each season. The model looks 15 seasons ahead, so a young player's figure is a minimum. Rows dated on or before model_trained_through are in-sample retrospective replays from that survivorship bundle, not archived forecasts issued at the time.",
+                    "Legacy survivorship longevity trajectory for a single player: his age after his expected remaining seasons on the latest model date in each season. The model looks 15 seasons ahead, so a young player's figure is a minimum. Rows dated on or before model_trained_through are in-sample retrospective replays (retrospective_in_sample); past observations after model_trained_through through the release's game-date cutoff are post-cutoff retrospective replays (retrospective_post_cutoff); upcoming rows after the release cutoff are current forecasts (current_forecast).",
                 params: {
                     path: {
                         id: {
@@ -139,7 +139,7 @@ export async function GET({ setHeaders }) {
                     }
                 },
                 response:
-                    'Array of trajectory points. Each includes: season_start, season_start_year, as_of_date, projected_retirement_age, estimate_source (retrospective_in_sample | post_cutoff_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season.',
+                    'Array of trajectory points. Each includes: season_start, season_start_year, as_of_date, projected_retirement_age, estimate_source (retrospective_in_sample | retrospective_post_cutoff | current_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season, model_bundle_sha256.',
                 cache: '1 hour edge, 24h stale-while-revalidate'
             },
             {
@@ -149,7 +149,7 @@ export async function GET({ setHeaders }) {
                     'Legacy survivorship longevity projections for all current-season players. Includes expected seasons left out of the next 15 (years_remaining), age after those seasons (est_retirement_age, a minimum for young players because the model stops at 15 seasons), survival probabilities for the next 1-15 seasons, and model provenance.',
                 params: {},
                 response:
-                    'Array of current-season player longevity objects. Each includes: nba_id, player_name, rookie_season, career_games, age, as_of_date, est_retirement_age, years_remaining, p1-p15 (survival probabilities as percentages 0-100), estimate_source (retrospective_in_sample | post_cutoff_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season.',
+                    'Array of current-season player longevity objects. Each includes: nba_id, player_name, rookie_season, career_games, age, as_of_date, est_retirement_age, years_remaining, p1-p15 (survival probabilities as percentages 0-100), estimate_source (retrospective_in_sample | retrospective_post_cutoff | current_forecast | null), in_sample (boolean | null), model_source, model_trained_through (YYYY-MM-DD training cutoff), model_trained_through_season, model_bundle_sha256.',
                 cache: '1 hour edge, 24h stale-while-revalidate'
             },
             {

@@ -2172,6 +2172,7 @@ async function loadLongevityProvenance(release) {
 
 export async function getLongevityRows(options = {}) {
     const release = staticRelease();
+    const releaseCutoff = release?.index?.cutoffGameDate ?? null;
     const provenancePromise = release ? loadLongevityProvenance(release) : null;
     if (release && options.activeOnly !== false) {
         // Releases from nba_darko#1123 on carry the active-player rows this returns, games included;
@@ -2190,7 +2191,8 @@ export async function getLongevityRows(options = {}) {
             const datesById = new Map(active.map((row) => [Number(row.nba_id), isoDateOnly(row.date)]));
             return rows.map((row) =>
                 annotateLongevityRow(row, provenance, {
-                    asOfDate: row.as_of_date ?? datesById.get(Number(row.nba_id)) ?? null
+                    asOfDate: row.as_of_date ?? datesById.get(Number(row.nba_id)) ?? null,
+                    releaseCutoff
                 })
             );
         }
@@ -2262,12 +2264,13 @@ export async function getLongevityRows(options = {}) {
         }),
         provenancePromise
     ]);
-    return provenance ? baseRows.map((row) => annotateLongevityRow(row, provenance)) : baseRows;
+    return provenance ? baseRows.map((row) => annotateLongevityRow(row, provenance, { releaseCutoff })) : baseRows;
 }
 
 export async function getLongevityTrajectory(nbaId) {
     const release = staticRelease();
     if (release) {
+        const releaseCutoff = release.index?.cutoffGameDate ?? null;
         const [panel, provenance] = await Promise.all([
             release.panel(nbaId),
             loadLongevityProvenance(release)
@@ -2282,10 +2285,13 @@ export async function getLongevityTrajectory(nbaId) {
                     return null;
                 });
                 if (career?.full?.length) {
-                    return buildLongevityTrajectory(career.full, provenance);
+                    return buildLongevityTrajectory(career.full, provenance, {
+                        releaseCutoff,
+                        existingPoints: points
+                    });
                 }
             }
-            return annotateLongevityTrajectory(points, provenance);
+            return annotateLongevityTrajectory(points, provenance, { releaseCutoff });
         }
     }
     const key = cacheKey('longevityTrajectory', nbaId);
