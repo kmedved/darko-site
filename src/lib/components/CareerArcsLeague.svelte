@@ -1,30 +1,28 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import * as d3 from 'd3';
-	import { onDestroy } from 'svelte';
+	import CareerArcsPlayback from './CareerArcsPlayback.svelte';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
 	import { formatArcOdds, formatArcSigned, leagueFrame } from '$lib/utils/careerArcs.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/** The whole league aging together: every player by age and rating, one season at a time. */
 	let { league, rows, selectedKey = null, onSelect = () => {} } = $props();
 
 	const M = { top: 22, right: 18, bottom: 38, left: 40 };
-	const SEASON_MS = 1100;
 	const LISTED = 10;
 
 	// Seasons past the first forecast one. Whole at rest, in between while playing.
-	let time = $state(0);
-	let playing = $state(false);
 	let width = $state(0);
 	let screenHeight = $state(800);
 	$effect(() => {
 		if (width) screenHeight = window.innerHeight;
 	});
 	let hovered = $state(null);
-	let raf = 0;
+	let time = $state(0);
 
 	const seasons = $derived(Math.max(...Object.values(league.players).map((player) => player.total.length)));
 	const last = $derived(seasons - 1);
@@ -33,16 +31,19 @@
 	const top = $derived(frame.slice(0, LISTED));
 	// The list turns over once a season; following every step between would shuffle it faster than it reads.
 	const listed = $derived(leagueFrame(league, rows, season - league.firstSeason).slice(0, LISTED));
-	const topKeys = $derived(new Set(top.map((player) => player.key)));
 	const chosen = $derived(frame.find((player) => player.key === selectedKey) ?? null);
-	const faces = $derived(chosen && !topKeys.has(chosen.key) ? [...top, chosen] : top);
-	// Where the chosen player goes, all fifteen seasons at once.
+	const faces = $derived(chosen && !top.includes(chosen) ? [...top, chosen] : top);
+	const faceKeys = $derived(new Set(faces.map((player) => player.key)));
+	// Leave gaps where a player misses a season.
 	const chosenPath = $derived.by(() => {
 		const row = rows.find((item) => item.player_key === selectedKey);
 		const entry = league.players[selectedKey];
 		if (!row || !entry) return null;
-		const points = entry.total.flatMap((rating, index) => (rating === null || entry.play[index] < 0.05 ? [] : [{ age: row.age_at_first_season + index, rating }]));
-		return d3.line().x((point) => x(point.age)).y((point) => y(point.rating)).curve(d3.curveMonotoneX)(points);
+		return d3.line()
+			.defined((rating, index) => rating !== null && entry.play[index] >= 0.05)
+			.x((_, index) => x(row.age_at_first_season + index))
+			.y((rating) => y(rating))
+			.curve(d3.curveMonotoneX)(entry.total);
 	});
 
 	const face = $derived(width < 520 ? 26 : 34);
@@ -56,7 +57,7 @@
 
 	const labels = $derived.by(() => {
 		const placed = [];
-		for (const player of chosen ? [chosen, ...top.filter((other) => other !== chosen)] : top) {
+		for (const player of chosen ? [chosen, ...faces.filter((other) => other !== chosen)] : faces) {
 			const text = player.name.split(' ').slice(1).join(' ') || player.name;
 			const half = text.length * 3.6;
 			const at = Math.max(M.left + half, Math.min(width - M.right - half, x(player.age)));
@@ -72,40 +73,14 @@
 
 	const pointed = $derived(hovered ? frame.find((player) => player.key === hovered) : null);
 
-	function stop() {
-		playing = false;
-		cancelAnimationFrame(raf);
-	}
-
-	function play() {
-		if (playing) {
-			stop();
-			time = Math.round(time);
-			return;
-		}
-		if (time >= last) time = 0;
-		playing = true;
-		const from = time;
-		const started = performance.now();
-		const tick = (now) => {
-			const elapsed = from + (now - started) / SEASON_MS;
-			// Reduced motion steps a season at a time instead of gliding.
-			time = Math.min(last, prefersReducedMotion.current ? Math.floor(elapsed) : elapsed);
-			if (time >= last) stop();
-			else raf = requestAnimationFrame(tick);
-		};
-		raf = requestAnimationFrame(tick);
-	}
-
-	onDestroy(() => {
-		if (playing) stop();
-	});
-
 	function nearest(event) {
 		const box = event.currentTarget.getBoundingClientRect();
 		const [px, py] = [event.clientX - box.left, event.clientY - box.top];
 		let best = null;
 		let gap = 24;
+		for (const player of faces) {
+			if (Math.hypot(x(player.age) - px, y(player.rating) - py) <= face / 2) return player;
+		}
 		for (const player of frame) {
 			if (player.play < 0.05) continue;
 			const distance = Math.hypot(x(player.age) - px, y(player.rating) - py);
@@ -116,23 +91,7 @@
 </script>
 
 <div class="league">
-	<div class="league-controls" data-shiny-surface="controls">
-		<button type="button" class="btn btn-primary" onclick={play}>{playing ? 'Pause' : time >= last ? 'Replay' : 'Play'}</button>
-		<input
-			type="range"
-			min="0"
-			max={last}
-			step={playing ? 'any' : 1}
-			value={time}
-			style:--played="{(time / last) * 100}%"
-			aria-label="Season"
-			aria-valuetext={seasonLabelFromEndYear(season)}
-			oninput={(event) => {
-				stop();
-				time = Math.round(event.currentTarget.value);
-			}}
-		/>
-	</div>
+	<CareerArcsPlayback firstSeason={league.firstSeason} {last} bind:time />
 
 	<div class="league-body">
 		<!-- The list beside it reaches the same players by keyboard. -->
@@ -161,8 +120,10 @@
 					<text class="tick" x={(M.left + width - M.right) / 2} y={height - 4} text-anchor="middle">Age</text>
 
 					{#each frame as player (player.key)}
-						{#if !topKeys.has(player.key) && player.key !== selectedKey}
-							<circle class="player" cx={x(player.age)} cy={y(player.rating)} r="3.5" opacity={player.play * 0.6} />
+						{#if !faceKeys.has(player.key)}
+							<circle class="player"
+								cx={x(player.age)} cy={y(player.rating)} r="3.5"
+								opacity={player.play * 0.6} />
 						{/if}
 					{/each}
 					{#if chosenPath}<path class="chosen-path" d={chosenPath} />{/if}
@@ -170,7 +131,7 @@
 						<text class="label" x={label.x} y={label.y} text-anchor="middle">{label.text}</text>
 					{/each}
 					{#if pointed}
-						<circle class="halo" cx={x(pointed.age)} cy={y(pointed.rating)} r={topKeys.has(pointed.key) || pointed.key === selectedKey ? face / 2 + 3 : 8} />
+						<circle class="halo" cx={x(pointed.age)} cy={y(pointed.rating)} r={faceKeys.has(pointed.key) ? face / 2 + 3 : 8} />
 					{/if}
 				</svg>
 				{#each faces as player (player.key)}
@@ -183,7 +144,7 @@
 						style:opacity={0.25 + 0.75 * player.play}
 						transition:fade={{ duration: prefersReducedMotion.current ? 0 : 200 }}
 					>
-						{#if nbaHeadshotUrl(player.key)}<img src={nbaHeadshotUrl(player.key)} alt="" draggable="false" />{/if}
+						{#if nbaHeadshotUrl(player.key)}<img src={nbaHeadshotUrl(player.key)} onerror={retryHeadshot} alt="" draggable="false" />{/if}
 					</span>
 				{/each}
 				{#if pointed}
@@ -198,7 +159,10 @@
 
 		<div class="league-list">
 			<h3>Most valuable in {seasonLabelFromEndYear(season)}</h3>
-			<p class="heads"><span>Rating</span><span title="Points above average, counting the chance he plays">Value</span></p>
+			<p class="heads">
+				{#if league.fairSalary}<span class="basis">2026–27 dollars</span>{/if}
+				<span>Rating</span><span title={league.fairSalary ? 'Expected fair salary for this season' : 'Points above average, counting the chance he plays'}>{league.fairSalary ? 'Fair salary' : 'Value'}</span>
+			</p>
 			<ol>
 				{#each listed as player, index (player.key)}
 					<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 350 }}>
@@ -206,7 +170,7 @@
 							<span class="rank">{index + 1}</span>
 							<span class="name">{player.name}</span>
 							<span class="rating">{formatArcSigned(player.rating)}</span>
-							<strong>{formatArcSigned(player.value, 0)}</strong>
+							<strong>{league.fairSalary ? formatMillions(player.value) : formatArcSigned(player.value, 0)}</strong>
 						</button>
 					</li>
 				{/each}
@@ -216,51 +180,6 @@
 </div>
 
 <style>
-	.league-controls {
-		display: flex;
-		align-items: center;
-		gap: 14px;
-		margin-bottom: 10px;
-	}
-
-	.league-controls .btn {
-		min-width: 76px;
-	}
-
-	.league-controls input {
-		flex: 1;
-		min-width: 0;
-		height: 24px;
-		appearance: none;
-		background: linear-gradient(to right, var(--accent) var(--played), var(--border) var(--played)) center / 100% 6px no-repeat;
-		border-radius: 3px;
-		cursor: pointer;
-	}
-
-	.league-controls input::-webkit-slider-thumb {
-		width: 20px;
-		height: 20px;
-		appearance: none;
-		border: 3px solid var(--bg-surface);
-		border-radius: 50%;
-		background: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
-	}
-
-	.league-controls input::-moz-range-thumb {
-		width: 14px;
-		height: 14px;
-		border: 3px solid var(--bg-surface);
-		border-radius: 50%;
-		background: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
-	}
-
-	.league-controls input:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 3px;
-	}
-
 	.watermark {
 		fill: color-mix(in srgb, var(--bg-hover) 65%, var(--bg-surface));
 		font-family: var(--font-display);
@@ -270,8 +189,9 @@
 	}
 
 	.league-body {
+		margin-top: 10px;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 296px;
+		grid-template-columns: minmax(0, 1fr) 316px;
 		gap: 20px;
 	}
 
@@ -335,7 +255,7 @@
 	}
 
 	.face.selected {
-		z-index: 1;
+		z-index: 2;
 		border-color: var(--accent);
 		box-shadow: 0 0 0 2px var(--accent);
 	}
@@ -354,6 +274,7 @@
 	}
 
 	.tip {
+		z-index: 3;
 		position: absolute;
 		display: grid;
 		padding: 7px 10px;
@@ -393,6 +314,9 @@
 		width: 40px;
 	}
 
+	.league-list .heads span:last-child { width: 68px; }
+	.league-list .heads .basis { margin-right: auto; width: auto; }
+
 	.league-list ol {
 		margin: 0;
 		padding: 0;
@@ -401,7 +325,7 @@
 
 	.league-list button {
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) 40px 38px;
+		grid-template-columns: 18px minmax(0, 1fr) 40px 68px;
 		align-items: center;
 		gap: 5px;
 		width: 100%;

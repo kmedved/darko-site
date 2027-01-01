@@ -3,7 +3,7 @@
 	import { ratherHave, unbroken } from '$lib/utils/careerArcs.js';
 	import { getSeriesColor } from '$lib/utils/chartTheme.js';
 	import { lastName } from '$lib/utils/daily.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 
 	/**
 	 * Two players and the answer, one card each: their careers season by season, one fading as the
@@ -22,7 +22,7 @@
 			keys,
 			rows,
 			names,
-			answer: ratherHave(names, values, firstSeason),
+			answer: ratherHave(names, values, firstSeason, rows[0].future_fair_salary != null),
 			arcs: careers.map((career) => ({
 				line: d3.line().x(([season]) => x(season)).y(([, rating]) => y(rating)).curve(d3.curveMonotoneX)(career),
 				area: d3.area().x(([season]) => x(season)).y0(y(0)).y1(([, rating]) => y(Math.max(0, rating))).curve(d3.curveMonotoneX)(career)
@@ -34,10 +34,6 @@
 			selected: keys.join() === selectedKeys.join()
 		};
 	}));
-
-	function hideBrokenImage(event) {
-		event.currentTarget.style.visibility = 'hidden';
-	}
 </script>
 
 <div class="matchups">
@@ -46,7 +42,7 @@
 			<span class="pair">
 				{#each card.rows as row, index (row.player_key)}
 					{#if index}<span class="versus">vs.</span>{/if}
-					<img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" onerror={hideBrokenImage} style:border-color={getSeriesColor(index)} />
+					<img src={nbaHeadshotUrl(row.nba_id)} alt="" loading="lazy" onerror={retryHeadshot} style:border-color={getSeriesColor(index)} />
 				{/each}
 				<strong>{card.names[0]}</strong>
 				<strong>{card.names[1]}</strong>

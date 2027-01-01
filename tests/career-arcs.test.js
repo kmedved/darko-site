@@ -21,6 +21,7 @@ import {
     evenOddsPoint,
     extremePaths,
     filterCareerArcsRows,
+    filterProjectionTable,
     flowStops,
     formatArcOdds,
     formatArcSigned,
@@ -34,6 +35,7 @@ import {
     outcomeSeasons,
     parseCareerArcsPlayerKey,
     ratherHave,
+    replayStandings,
     similarArcs,
     tierOdds,
     unpackCareerArcsPlayer
@@ -118,6 +120,10 @@ test('a career reads as one line: past seasons, the rating now, then a forecast 
 
     const paths = careerPaths(player);
     assert.deepEqual(paths.map((path) => path.map((point) => point.value)), [[2, null, 5], [0.5], []]);
+    // A newer release also carries the total rounded only after both sides are added.
+    const published = { ...player, careers: { ...player.careers, total: [[2.1, null, 5], [0.5], []] } };
+    assert.equal(careerPaths(published)[0][0].value, 2.1);
+    assert.equal(careerPaths(published, 'o')[0][0].value, 1);
     assert.deepEqual(extremePaths(paths), { best: 0, worst: 2 });
     assert.equal(careerShareBehind(player), 0.3);
 });
@@ -223,6 +229,51 @@ test('the chance each season is his last adds up to one', () => {
     assert.ok(Math.abs(bars.reduce((sum, bar) => sum + bar.odds, 0) - 1) < 1e-9);
 });
 
+test('replay follows the highest ratings and keeps a missed season blank when a leader returns', () => {
+    // The players in the 2028-29 through 2030-31 top tens in v2.5 draw 745.
+    const draw = {
+        1641705: [[8.7, 199.5, 0, 38727325], [10.2, 262.2, 0, 50921767], null, [9.7, 165.3, 1, 33965104]],
+        203999: [[7.9, 363.8, 0, 79264268], [6.7, 305.4, 0, 63219825], [6.4, 104.3, 1, 22910366], [5, 33.7, 4, 7799428]],
+        1628369: [[5, 301.1, 1, 65872597], [6, 419.8, 0, 87230448], [7, 277.1, 0, 60414642], [6.4, 157.5, 0, 34050513]],
+        1628401: [[5.1, 239.8, 1, 51591285], [6, 250.7, 1, 56170154], [6.1, 254.3, 1, 56727542], [5, 234.6, 1, 54788978]],
+        1627936: [[5.8, 109.7, 3, 24856071], [5.7, 132.8, 2, 30080708], [4.9, 95.6, 3, 21488505], [3.3, 81.1, 3, 21813322]],
+        1631096: [[5.7, 161.4, 1, 35369467], [5.6, 330.4, 0, 73693879], [6.3, 339.3, 0, 75239686], [6.9, 318.2, 0, 69539872]],
+        1642270: [[4.7, 78.9, 3, 18207913], [5.4, 152.7, 2, 33317753], [6.2, 107.1, 0, 23804150], [5, 87.7, 2, 20630041]],
+        1641744: [[3.9, 28.8, 3, 7678875], [5, 135.6, 2, 34264350], [5.4, 192.7, 1, 43646429], [4.4, 190.9, 2, 44992749]],
+        1630578: [[3.6, 159.4, 2, 41226253], [4.8, 289.4, 1, 65967252], [5.8, 265.3, 0, 57775045], [5.1, 237, 1, 56141996]],
+        1630549: [[3.6, 81.6, 3, 21380003], [4.9, 107.1, 3, 25238381], [5.1, 208.3, 1, 46147279], [4.4, 122.6, 1, 29998702]],
+        1630163: [[4.5, 247.4, 1, 60074002], [4.8, 192, 1, 43116065], [5.4, 275.1, 0, 60905125], [3.9, 102.9, 1, 25807624]],
+        1627750: [[1.3, 69, 3, 28989770], [3.4, 141.2, 3, 38236977], [5.1, 215.6, 0, 46181242], [4.3, 214.8, 1, 51820307]],
+        1642843: [[4, 207.1, 1, 49254057], [4.2, 168.9, 1, 43018390], [4.2, 109.9, 1, 25694907], [4.3, 264.5, 1, 61399675]]
+    };
+    const rows = Object.keys(draw).map((player_key) => ({ player_key }));
+    const players = Object.fromEntries(Object.keys(draw).map((key) => [key, { past: [], now: null }]));
+    const { rating, salary: priced } = replayStandings({ players, fairSalary: true }, rows, draw);
+    const [, before, missed, back] = rating;
+    assert.equal(before.board[0].score, 10.2);
+    assert.equal(missed.playing, 12);
+    assert.deepEqual(missed.board.slice(0, 3).map((entry) => entry.player.key), ['1628369', '203999', '1631096']);
+    assert.equal(missed.board[8].player.key, '1627750');
+    assert.equal(missed.board[8].change, 'New');
+    assert.equal(new Set(missed.board.map(({ player }) => player.slot)).size, 10);
+    assert.equal(back.board[0].player.key, '1641705');
+    assert.equal(back.board[0].player.slot, before.board[0].player.slot);
+    assert.equal(back.board[0].change, 'Back');
+    assert.deepEqual(back.board[0].player.series.slice(-4), [8.7, 10.2, null, 9.7]);
+    assert.equal(back.board.at(-1).player.key, '1642843');
+
+    assert.deepEqual(priced[0].board.slice(0, 2).map(({ player, score }) => [player.key, score]), [['203999', 79264268], ['1628369', 65872597]]);
+    assert.equal(priced[0].board[0].player.slot, rating[0].board[1].player.slot);
+    const returned = priced[3].board.find(({ player }) => player.key === '1641705');
+    assert.deepEqual(returned.player.series.slice(-4), [38727325, 50921767, null, 33965104]);
+    assert.equal(returned.change, 'Back');
+    assert.equal(priced[2].playing, missed.playing);
+
+    const linked = replayStandings({ players }, rows, draw, '1627750').rating[0].board;
+    assert.deepEqual(linked.slice(0, 10).map((r) => r.player.key), rating[0].board.map((r) => r.player.key));
+    assert.deepEqual([linked.at(-1).player.key, linked.at(-1).rank], ['1627750', 13]);
+});
+
 test('the league file carries each career and blends between seasons', () => {
     const star = { ...flagg, meta: { ...flagg.meta, player_key: '8', age_at_first_season: 33 }, history: packRows([{ season: 2025, games: 80, minutes: 3000, o: 6, d: 3 }]) };
     const league = buildCareerArcsLeague([flagg, star]);
@@ -268,14 +319,19 @@ test('featured matchups pair players whose lead changes hands, each in one pair 
 
 test('filterCareerArcsRows searches draftees by name or key', () => {
     const rows = [
-        { player_key: '1641705', nba_id: 1641705, player_name: 'Victor Wembanyama', draft_slot: 1 },
+        { player_key: '1641705', nba_id: 1641705, player_name: 'Victor Wembanyama', team_abbr: 'SAS', draft_year: 2023, draft_slot: 1, future_fair_salary: 522956654, peak_rating: 11.3241 },
         { player_key: '-2026060', nba_id: null, player_name: 'Malique Lewis', draft_slot: 60 }
     ];
     assert.equal(filterCareerArcsRows(rows, '').length, 2);
     assert.deepEqual(filterCareerArcsRows(rows, '-2026060').map((r) => r.player_name), ['Malique Lewis']);
     assert.deepEqual(filterCareerArcsRows(rows, 'malique').map((r) => r.player_key), ['-2026060']);
+    const filters = { team: 'SAS', draft: '2023', pick: '1-5', ranges: { future_fair_salary: { min: 523 }, peak_rating: { max: 11.3 } } };
+    assert.deepEqual(filterProjectionTable(rows, filters), [rows[0]]);
+    assert.deepEqual(filterProjectionTable(rows, { ...filters, pick: '2' }), []);
+    assert.deepEqual(filterProjectionTable(rows, { team: 'none', draft: '', pick: '60', ranges: {} }), [rows[1]]);
     assert.equal(formatArcSigned(5054.6, 0), '+5,055');
     assert.ok(CAREER_ARCS_CSV_COLUMNS.some((c) => c.accessor === 's15'));
+    assert.ok(!CAREER_ARCS_CSV_COLUMNS.some((c) => ['best_rating', 'best_draw', 'best_season'].includes(c.accessor)));
 });
 
 test('loadCareerArcsRelease validates manifest, checksums, unlinked keys, and omits cleanly when absent', async () => {

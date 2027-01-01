@@ -1,4 +1,5 @@
 <script>
+	import { formatDollarsMillions, formatMillions } from '$lib/utils/csvPresets.js';
 	import * as d3 from 'd3';
 	import {
 		bestAheadAge,
@@ -13,11 +14,13 @@
 	import { scrub } from '$lib/utils/scrub.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
-	/** Two or three players side by side: what each adds up to over the next few seasons, then the facts. */
+	/** Selected players side by side: what each adds up to over the next few seasons, then the facts. */
 	let { players, colors } = $props();
 
 	const HEIGHT = 230;
-	const M = { top: 18, right: 28, bottom: 30, left: 52 };
+	const dollars = $derived(players[0].meta.future_fair_salary != null);
+	const formatValue = (value) => dollars ? formatMillions(value) : formatArcSigned(value, 0);
+	const M = $derived({ top: 18, right: 28, bottom: 30, left: dollars ? 66 : 52 });
 
 	let width = $state(0);
 	let picked = $state(null);
@@ -32,7 +35,7 @@
 	const firstSeason = $derived(players[0].years[0].target_season);
 	// The last of `count` seasons kept, by name.
 	const until = (count) => seasonLabelFromEndYear(firstSeason + count - 1);
-	const ticks = $derived(d3.range(1, seasons + 1, width < 560 ? 4 : 2));
+	const ticks = $derived(d3.range(1, seasons + 1, Math.max(1, Math.ceil(seasons * 70 / Math.max(1, width - M.left - M.right)))));
 
 	const x = $derived(d3.scaleLinear().domain([0, seasons]).range([M.left, width - M.right]));
 	const y = $derived(d3.scaleLinear().domain(d3.extent([0, ...series.flat()])).nice(4).range([HEIGHT - M.bottom, M.top]));
@@ -50,7 +53,7 @@
 			label: `${CAREER_TIERS[tier].name}${tier === 0 ? '' : ' or better'} odds`,
 			value: ({ meta }) => formatArcOdds(meta.tier_odds[tier])
 		})),
-		{ label: 'Career value ahead', value: ({ meta }) => formatArcSigned(meta.future_value, 0) }
+		{ label: 'Career value ahead', value: ({ meta }) => formatValue(meta.future_fair_salary ?? meta.future_value) }
 	]);
 
 	function pick(event) {
@@ -68,7 +71,7 @@
 
 <section class="faceoff" aria-labelledby="arc-faceoff-title" data-shiny-surface="panel">
 	<h3 id="arc-faceoff-title">Who would you rather have?</h3>
-	<p class="answer">{unbroken(ratherHave(names, series, firstSeason))}</p>
+	<p class="answer">{unbroken(ratherHave(names, series, firstSeason, dollars))}</p>
 
 	<div class="faceoff-body">
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -82,7 +85,7 @@
 			aria-valuemin="1"
 			aria-valuemax={seasons}
 			aria-valuenow={span}
-			aria-valuetext="Through {until(span)}: {ranked.map((entry) => `${names[entry.index]} ${formatArcSigned(entry.value, 0)}`).join(', ')}"
+			aria-valuetext="Through {until(span)}: {ranked.map((entry) => `${names[entry.index]} ${formatValue(entry.value)}`).join(', ')}"
 			{onkeydown}
 			{...scrub(pick)}
 		>
@@ -90,13 +93,13 @@
 				<svg {width} height={HEIGHT} aria-hidden="true">
 					{#each y.ticks(4) as tick (tick)}
 						<line class="grid" x1={M.left} x2={width - M.right} y1={y(tick)} y2={y(tick)} />
-						<text class="tick" x={M.left - 8} y={y(tick) + 4} text-anchor="end">{formatArcSigned(tick, 0)}</text>
+						<text class="tick" x={M.left - 8} y={y(tick) + 4} text-anchor="end">{dollars ? formatDollarsMillions(tick, 0) : formatArcSigned(tick, 0)}</text>
 					{/each}
 					{#each ticks as tick (tick)}
 						<text class="tick" x={x(tick)} y={HEIGHT - 9} text-anchor="middle">{until(tick)}</text>
 					{/each}
 					<line class="cursor" x1={x(span)} x2={x(span)} y1={M.top - 8} y2={HEIGHT - M.bottom} />
-					{#each series as values, index (names[index])}
+					{#each series as values, index (players[index].meta.player_key)}
 						<path d={line([0, ...values])} style:stroke={colors[index]} />
 						<circle cx={x(span)} cy={y(values[span - 1])} r="5" style:fill={colors[index]} />
 					{/each}
@@ -111,11 +114,11 @@
 					<li>
 						<span class="dot" style:background={colors[entry.index]}></span>
 						<span class="name">{names[entry.index]}</span>
-						<strong>{formatArcSigned(entry.value, 0)}</strong>
+						<strong>{formatValue(entry.value)}</strong>
 					</li>
 				{/each}
 			</ol>
-			<small>Points above average, counting the chance he’s done</small>
+			<small>{dollars ? 'Total fair salary in 2026–27 dollars, including the chance he stops playing' : 'Points above average, counting the chance he’s done'}</small>
 		</div>
 	</div>
 
@@ -124,7 +127,7 @@
 			<thead>
 				<tr>
 					<td></td>
-					{#each names as name, index (name)}
+					{#each names as name, index (players[index].meta.player_key)}
 						<th scope="col"><span class="dot" style:background={colors[index]}></span>{name}</th>
 					{/each}
 				</tr>
@@ -166,7 +169,7 @@
 
 	.faceoff-body {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 240px;
+		grid-template-columns: minmax(0, 1fr) 278px;
 		align-items: center;
 		gap: 20px;
 	}
@@ -263,6 +266,7 @@
 	}
 
 	.facts {
+		overflow-x: auto;
 		margin-top: 12px;
 	}
 
@@ -290,6 +294,10 @@
 	}
 
 	tbody th {
+		position: sticky;
+		left: 0;
+		background: var(--bg-surface);
+		min-width: 106px;
 		padding-left: 0;
 		color: var(--text-secondary);
 		font-weight: 400;
@@ -297,6 +305,8 @@
 	}
 
 	tbody td {
+		white-space: nowrap;
+		min-width: 98px;
 		font-weight: 650;
 	}
 

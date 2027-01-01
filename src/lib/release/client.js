@@ -141,6 +141,13 @@ export function releaseCareerArcsPlayer(playerKey) {
     }, MAX_FILES));
 }
 
+/** One numbered draw across today's players. An absent player never plays in this draw. */
+export async function releaseCareerArcsReplay({ files: batches, size }, draw) {
+    const file = batches[Math.floor((draw - 1) / size)];
+    const batch = await recovering(remember(files, file, () => fetchReleaseJson(file), MAX_FILES));
+    return batch[(draw - 1) % size];
+}
+
 /** Every player's Career Arcs forecast by season (buildCareerArcsLeague), or null without one. */
 export function releaseCareerArcsLeague() {
     return recovering(remember(permanent, 'career-arcs-league', async () => {

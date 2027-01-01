@@ -1,9 +1,10 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import { untrack } from 'svelte';
 	import { cubicInOut, cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
-	import { CAREER_TIERS, OUT_TIER, becomes, bestTierOdds, careerPoints, formatArcOdds, formatArcSigned, outcomeDetail, outcomeSeasons, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
-	import { nbaHeadshotUrl } from '$lib/utils/headshots.js';
+	import { CAREER_TIERS, OUT_TIER, becomes, bestTier, bestTierOdds, careerPoints, formatArcOdds, formatArcSigned, outcomeDetail, outcomeSeasons, outcomeValue, tierAt, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
+	import { nbaHeadshotUrl, retryHeadshot } from '$lib/utils/headshots.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -41,9 +42,12 @@
 	const season = $derived(h === null ? null : seasonAt(h));
 	const lit = $derived(over ?? picked);
 	const story = $derived(becomes(odds, meta.tier_now, season, lit));
-	const detail = $derived(lit === null ? 'Pick a level to see his chance of getting there.' : outcomeDetail(odds, lit, season, ranks));
+	const detail = $derived(lit === null ? h === null ? 'Each band shows his highest level. Pick one to include better outcomes.' : 'Each band shows one level that season. Pick one to include better outcomes.' : outcomeDetail(odds, lit, season, ranks));
 	// Reaching a level counts everything better too, but being out of the league is only itself.
 	const isLit = (tier) => lit === null || (lit === OUT_TIER ? tier === lit : tier <= lit);
+
+	const salary = $derived(lit === null ? meta.future_fair_salary
+		: outcomeValue(player, (career) => isLit(h === null ? bestTier(career) : tierAt(career, h))));
 
 	const narrow = $derived(width > 0 && width < 560);
 	const left = $derived(narrow ? 82 : 196);
@@ -99,15 +103,17 @@
 		watcher.observe(node);
 		return { destroy: () => watcher.disconnect() };
 	}
-
-	function hideBrokenImage(event) {
-		event.currentTarget.hidden = true;
-	}
 </script>
 
 <div class="flow">
 	<div class="flow-lead">
-		<p aria-live="polite">{unbroken(story)} <small>{unbroken(detail)}</small></p>
+		<p aria-live="polite">
+			{unbroken(story)}
+			{#if salary != null}
+				<small>Average career value <strong>{formatMillions(salary)}</strong>{#if lit !== null}{' · '}{formatMillions(meta.future_fair_salary)} overall{/if}</small>
+			{/if}
+			<small>{unbroken(detail)}</small>
+		</p>
 		<div class="arc-segmented" role="group" aria-label="When">
 			<button type="button" class:active={h === null} aria-pressed={h === null} onclick={() => (ahead = null)}>Best from here</button>
 			{#each seasons as choice (choice)}
@@ -156,7 +162,7 @@
 
 		<div class="now" style:top="{layout.from}px" style:height="{layout.whole}px" style:width="{left - 14}px">
 			{#key photo}
-				{#if photo}<img src={photo} alt="" onerror={hideBrokenImage} />{/if}
+				{#if photo}<img src={photo} alt="" onerror={retryHeadshot} />{/if}
 			{/key}
 			<small>Right now</small>
 			<strong>{meta.tier_now == null ? 'Yet to play this season' : CAREER_TIERS[meta.tier_now].name}</strong>
@@ -212,6 +218,8 @@
 		font-size: 14px;
 		font-weight: 400;
 	}
+
+	.flow-lead strong { color: var(--text); font-variant-numeric: tabular-nums; }
 
 	.flow-plot {
 		position: relative;

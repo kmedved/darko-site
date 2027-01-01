@@ -1,8 +1,9 @@
 <script>
+	import { formatMillions } from '$lib/utils/csvPresets.js';
 	import { untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, likelyTier, tierAt, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
+	import { CAREER_TIERS, OUT_TIER, careerFlow, flowStops, formatArcOdds, likelyTier, outcomeValue, tierAt, tierOdds, unbroken } from '$lib/utils/careerArcs.js';
 	import { seasonLabelFromEndYear } from '$lib/utils/timeMachine.js';
 
 	/**
@@ -10,7 +11,7 @@
 	 * the share of careers making each move. Picking a level in a season keeps only the careers that
 	 * pass through it. `ranks` says where each level sits in today's league (top 5, top 15…).
 	 */
-	let { player, ranks = [] } = $props();
+	let { player, ranks = [], onReplay = null } = $props();
 
 	const uid = $props.id();
 	const TOP = 44;
@@ -71,6 +72,13 @@
 		stop();
 	}
 
+	function replayOne() {
+		const { h, tier } = picked;
+		const matching = careers.flatMap((career, index) => tierAt(career, h) === tier ? [index + 1] : []);
+		stop();
+		onReplay(meta.player_key, matching[Math.floor(Math.random() * matching.length)], h);
+	}
+
 	const firstSeason = $derived(player.years[0].target_season);
 	const seasonAt = (stop) => seasonLabelFromEndYear(firstSeason - 1 + stops[stop]);
 	const ageAt = (stop) => Math.floor(meta.age_at_first_season - 1 + stops[stop]);
@@ -85,6 +93,9 @@
 	});
 	const traced = $derived(through ? careerFlow(careers, stops, meta.tier_now, through) : null);
 	const flow = $derived(traced ?? all);
+	const salary = $derived(through && stops[through.stop] > 0
+		? outcomeValue(player, (career) => tierAt(career, stops[through.stop]) === through.tier)
+		: meta.future_fair_salary);
 
 	$effect.pre(() => {
 		meta.player_key;
@@ -178,7 +189,7 @@
 			.sort((a, b) => b.count - a.count)
 			.slice(0, 3)
 			.map(({ to, count }) => `${formatArcOdds(count / traced.total)} ${CAREER_TIERS[to].name.replace(/^(?!MVP|All-Star)./, (letter) => letter.toLowerCase())}`);
-		return `${lead} ${now ? 'By' : 'If so, by'} ${seasonAt(stop + 1)}: ${after.join(', ')}.`;
+		return `${lead} ${now ? 'By' : 'If so, by'} ${seasonAt(stop + 1)} — ${after.join(', ')}.`;
 	});
 
 	// Dots ride the bands, one simulated career each, from the first season drawn to his last.
@@ -292,8 +303,14 @@
 	<div class="flow-lead">
 		<p aria-live="polite">
 			{unbroken(story ?? summary)}
+			{#if salary != null}
+				<span>Average career value <strong>{formatMillions(salary)}</strong>{#if through}{' · '}{formatMillions(meta.future_fair_salary)} overall{/if}</span>
+			{/if}
 			<span>
 				{through ? 'Other percentages are for these careers only.' : 'Pick a level to see how he gets there and what follows.'}
+				{#if picked?.h && traced && onReplay}
+					<button class="arc-replay-link" type="button" onclick={replayOne}>Replay {traced.total === 1 ? 'this path' : 'one of these ' + traced.total.toLocaleString('en-US')} across the league ↑</button>
+				{/if}
 			</span>
 		</p>
 		<div class="flow-tools">
@@ -421,6 +438,8 @@
 		font-size: 13px;
 		font-weight: 400;
 	}
+
+	.flow-lead strong { color: var(--text); font-variant-numeric: tabular-nums; }
 
 	.flow-tools {
 		display: flex;
@@ -571,12 +590,12 @@
 	@media (max-width: 760px) {
 		.flow-lead {
 			flex-direction: column;
-			min-height: 0;
+			min-height: 98px;
 			margin-bottom: 8px;
 		}
 
 		.flow-lead p {
-			min-height: 60px;
+			flex: 1;
 		}
 
 		.flow-tools .btn {
@@ -590,12 +609,6 @@
 
 		.share.big {
 			font-size: 13px;
-		}
-	}
-
-	@media (max-width: 560px) {
-		.flow-lead p {
-			min-height: 81px;
 		}
 	}
 </style>

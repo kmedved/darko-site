@@ -1,5 +1,6 @@
 import { setEdgeCache } from '$lib/server/cacheHeaders.js';
 import { getCareerArcsDirectory, getCareerArcsPlayer } from '$lib/server/careerArcs.js';
+import { getActivePlayers } from '$lib/server/supabase.js';
 import { packRows } from '$lib/utils/columnar.js';
 import { parseCareerArcsPlayerKey } from '$lib/utils/careerArcs.js';
 import { AS_OF_PARAM, parseAsOfDate } from '$lib/utils/timeMachine.js';
@@ -21,25 +22,29 @@ export async function load({ url, setHeaders }) {
             metadata: null,
             players: [],
             matchups: [],
-            initialPlayerKey: null,
+            requestedPlayerKey: null,
             initialPlayer: null,
             asOfDate
         };
     }
 
     const requested = parseCareerArcsPlayerKey(url.searchParams.get('player'));
-    // Opens on the biggest future still in doubt: a sure thing makes a dull first look.
-    const inDoubt = directory.players.find((row) => !(row.tier_odds?.[0] > 0.95));
-    const fallbackKey = (inDoubt ?? directory.players[0])?.player_key ?? null;
-    const initialPlayerKey = requested && directory.byKey.has(requested) ? requested : fallbackKey;
-    const initialPlayer = initialPlayerKey ? await getCareerArcsPlayer(initialPlayerKey) : null;
+    // Flagg opens in the explorer below the league. Only an explicit player link jumps to it.
+    const requestedPlayerKey = directory.byKey.has(requested) ? requested : null;
+    const explorerKey = requestedPlayerKey ?? '1642843';
+    const [initialPlayer, active] = await Promise.all([
+        directory.byKey.has(explorerKey) ? getCareerArcsPlayer(explorerKey) : null,
+        getActivePlayers()
+    ]);
+    // Use the same current roster as the Active Leaderboard. A past club is not a current team.
+    const teams = new Map(active.map((player) => [player.nba_id, player.team_name]));
 
     return {
         available: true,
         metadata: directory.metadata,
-        players: packRows(directory.players),
+        players: packRows(directory.players.map((row) => ({ ...row, team_name: teams.get(row.nba_id) ?? null }))),
         matchups: directory.matchups,
-        initialPlayerKey,
+        requestedPlayerKey,
         initialPlayer,
         asOfDate
     };

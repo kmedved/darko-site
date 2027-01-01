@@ -571,6 +571,21 @@ export function browserSearch({ players, snapshots, wowyPlayers }) {
     };
 }
 
+/** The publisher batches whole draws, including the rating and value of each season.
+ * Older releases only have outcome levels for all draws. They cannot replay the ratings. */
+function leagueWithReplays(arcs, manifest) {
+    const league = buildCareerArcsLeague(arcs);
+    const { replayBatchSize: size, draws: count, shared } = manifest;
+    if (!size) return league;
+    const files = [];
+    for (let first = 1; first <= count; first += size) {
+        const name = shared[`replay-${first}`];
+        if (!name) throw incompatible(`Career Arcs replay batch starting at ${first} is missing`);
+        files.push(name);
+    }
+    return { ...league, replays: { size, count, files } };
+}
+
 /**
  * Files derived from the verified release (#975 Phase 2.2b, #1174):
  * - `c/<id>.<hash8>.json`, each player's career as pages read it (pageCareer);
@@ -616,7 +631,7 @@ export function derivedFiles({ manifest, files }, careerArcs = null) {
                 modelVersion: careerArcs.manifest.modelVersion,
                 issueDate: careerArcs.manifest.issueDate,
                 directory: careerArcs.manifest.shared.directory,
-                league: add('career-arcs/league', buildCareerArcsLeague(arcs)),
+                league: add('career-arcs/league', leagueWithReplays(arcs, careerArcs.manifest)),
                 players: Object.fromEntries(
                     Object.entries(careerArcs.players).map(([key, file]) => [key, file.split('.')[1]])
                 )

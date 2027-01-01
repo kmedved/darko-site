@@ -1,6 +1,6 @@
 import { COMPARE_CHART_COLUMNS, decodeComparePayload } from './utils/compareTransport.js';
 import { besideEarlier, isEarlierPlayer } from './utils/earlierPlayers.js';
-import { pinnedRelease, releaseCareer, releaseSearch, releaseSnapshot } from './release/client.js';
+import { pinnedRelease, releaseCareer, releaseCareerArcsPlayer, releaseSearch, releaseSnapshot } from './release/client.js';
 
 async function fetchJson(path) {
     const response = await fetch(path);
@@ -19,6 +19,11 @@ async function fetchJson(path) {
     }
 
     return response.json();
+}
+
+export async function apiCareerProjection(key) {
+    const raw = pinnedRelease() ? await releaseCareerArcsPlayer(key) : null;
+    return raw ?? fetchJson(`/api/career-arcs/${encodeURIComponent(key)}`);
 }
 
 const activePlayersPromiseCache = new Map();

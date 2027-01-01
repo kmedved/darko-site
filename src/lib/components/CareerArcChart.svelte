@@ -61,6 +61,10 @@
 		const starts = arcs.map((arc) => arc.points.find((point) => point.kind === 'future')?.age ?? 0);
 		// The axis runs until about one simulated career in a hundred is left; the marks have faded by then.
 		const reached = arcs.flatMap((arc) => arc.points.filter((point) => point.play >= 0.01).map((point) => point.age));
+		// One of the sampled careers can outlast the 1% cutoff used for the forecast band.
+		if (single && view === 'careers') {
+			for (const path of main.paths) if (path.length) reached.push(path.at(-1).age);
+		}
 		const x = d3.scaleLinear()
 			.domain([Math.min(...ages, ...starts) - 0.5, Math.max(...reached, Math.max(...starts) + 4) + 0.4])
 			.range([M.left, width - M.right]);
@@ -81,7 +85,7 @@
 		const y = d3.scaleLinear().domain([low - room, high + room]).range([plotBottom, M.top]);
 		const strip = d3.scaleLinear().domain([0, 1]).range([stripTop + STRIP, stripTop]);
 
-		const step = [1, 2, 3, 4, 5, 10].find((size) => (x(size) - x(0)) >= (single ? 50 : 34)) ?? 10;
+		const step = [1, 2, 3, 4, 5, 10].find((size) => (x(size) - x(0)) >= (single ? 64 : 34)) ?? 10;
 		// One player's labels sit under his own seasons, counted out from next season. Several players'
 		// birthdays differ, so theirs sit mid-year: a season just left of "33" is one he plays at 32.
 		const next = main.points.find((point) => point.kind === 'future') ?? main.points.at(-1);
@@ -157,8 +161,8 @@
 	});
 
 	const evenOdds = $derived(single && main?.points.find((point) => point.kind === 'future')?.play >= 0.5 ? evenOddsPoint(main.points) : null);
-	const selected = $derived(selectedAge === null ? [] : arcs.map((arc) => nearest(arc.points, selectedAge)).filter(Boolean));
-	const cursorAge = $derived(selected[0]?.age ?? null);
+	const selected = $derived(selectedAge === null ? [] : arcs.map((arc) => nearest(arc.points, selectedAge)));
+	const cursorAge = $derived(single ? selected[0]?.age ?? null : selectedAge);
 	const peak = $derived(single && bestAge !== null ? nearest(main.points.filter((point) => point.kind === 'future'), bestAge) : null);
 	const focused = $derived(chart?.paths.find((path) => path.index === focus) ?? null);
 
@@ -253,12 +257,14 @@
 		const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
 		if (!move) return;
 		event.preventDefault();
-		const points = main.points.filter((point) => point.age <= chart.x.domain()[1]);
-		const index = points.indexOf(nearest(points, selectedAge ?? points[0].age));
-		onselect(points[Math.max(0, Math.min(points.length - 1, index + move))].age);
+		const ages = [...new Set(arcs.flatMap((arc) => arc.points.map((point) => point.age)))]
+			.filter((age) => age <= chart.x.domain()[1]).sort((a, b) => a - b);
+		const index = d3.bisectCenter(ages, selectedAge ?? ages[0]);
+		onselect(ages[Math.max(0, Math.min(ages.length - 1, index + move))]);
 	}
 
 	const spoken = $derived.by(() => {
+		if (!single) return selected.flatMap((point, i) => point ? [`${arcs[i].name} ${formatArcSigned(point.value)}`] : []).join(', ');
 		const point = selected[0];
 		if (!point) return '';
 		const chance = point.kind === 'future' ? `, ${Math.round(point.play * 100)}% chance he plays` : '';
@@ -273,9 +279,9 @@
 	style:min-height={width ? `${height}px` : undefined}
 	role="slider"
 	tabindex="0"
-	aria-label="Season"
-	aria-valuemin={Math.floor(main?.points[0]?.age ?? 0)}
-	aria-valuemax={Math.floor(main?.points.at(-1)?.age ?? 0)}
+	aria-label={single ? 'Season' : 'Age'}
+	aria-valuemin={Math.floor(d3.min(arcs, (arc) => arc.points[0]?.age) ?? 0)}
+	aria-valuemax={Math.floor(chart?.x.domain()[1] ?? 0)}
 	aria-valuenow={Math.floor(cursorAge ?? 0)}
 	aria-valuetext={spoken}
 	{onkeydown}
@@ -386,7 +392,7 @@
 			{/if}
 
 			{#each selected as point, index (index)}
-				{#if point.kind === 'future' && view === 'range'}
+				{#if point?.kind === 'future' && view === 'range'}
 					<circle class="mark" cx={chart.x(point.age)} cy={chart.y(point.value)} r="5.5" style:fill={arcs[index]?.color} />
 				{/if}
 			{/each}
