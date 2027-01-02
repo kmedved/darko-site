@@ -95,14 +95,14 @@ test('WOWY RAPM is a primary navigation destination', async () => {
     );
 });
 
-test('Teams and the two labs are in the top bar; the specialist views are under More', async () => {
+test('Both career views sit together in the top bar, followed by teams and the labs', async () => {
     const contents = await fs.readFile(path.resolve(process.cwd(), LAYOUT_FILE), 'utf8');
     const primary = contents.match(/const PRIMARY_NAV_ITEMS = \[([\s\S]*?)\];/)[1];
     const more = contents.match(/const MORE_NAV_ITEMS = \[([\s\S]*?)\];/)[1];
     const hrefs = (block) => [...block.matchAll(/href: '([^']+)'/g)].map((match) => match[1]);
 
-    assert.deepEqual(hrefs(primary), ['/daily', '/', '/trajectories', '/teams', '/standings', '/wowy', '/lineups', '/lab', '/projections', '/research']);
-    assert.deepEqual(hrefs(more), ['/props', '/rewind', '/career-projections', '/scatterplot', '/compare', '/rate', '/assistant', '/about']);
+    assert.deepEqual(hrefs(primary), ['/daily', '/', '/trajectories', '/career-projections', '/teams', '/standings', '/wowy', '/lineups', '/lab', '/projections', '/research']);
+    assert.deepEqual(hrefs(more), ['/props', '/rewind', '/scatterplot', '/compare', '/rate', '/assistant', '/about']);
     // Career Trajectories, DARKO's signature view, sits beside the leaderboard.
     assert.match(primary, /\{ href: '\/trajectories', label: 'Career Trajectories', match: \(path\) => path === '\/trajectories' \}/);
     // A team's own page counts as Teams.
