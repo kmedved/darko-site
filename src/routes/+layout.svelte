@@ -39,6 +39,7 @@
 		{ href: '/daily', label: 'The Daily', match: (path) => path === '/daily' },
 		{ href: '/', label: 'Active Leaderboard', match: (path) => path === '/' },
 		{ href: '/trajectories', label: 'Career Trajectories', match: (path) => path === '/trajectories' },
+		{ href: '/career-projections', label: 'Career Projections', match: (path) => path.startsWith('/career-projections') },
 		{ href: '/teams', label: 'Teams', match: (path) => path === '/teams' || path.startsWith('/team/') },
 		{ href: '/standings', label: 'Standings', match: (path) => path.startsWith('/standings') },
 		{ href: '/wowy', label: 'WOWY RAPM', match: (path) => path.startsWith('/wowy') },
@@ -47,10 +48,16 @@
 		{ href: '/projections', label: 'Fantasy Lab', match: (path) => path === '/projections' },
 		{ href: '/research', label: 'Research', match: (path) => path.startsWith('/research') }
 	];
+	// Full names in the drawer and on wide screens. Keep both career links on the bar.
+	const compactLabels = new Map([
+		['/daily', 'Daily'],
+		['/', 'Leaderboard'],
+		['/trajectories', 'Trajectories'],
+		['/wowy', 'WOWY']
+	]);
 	const MORE_NAV_ITEMS = [
 		{ href: '/props', label: 'Player Props', match: (path) => path === '/props' },
 		{ href: '/rewind', label: 'Rewind', match: (path) => path === '/rewind' },
-		{ href: '/career-projections', label: 'Career Projections', match: (path) => path.startsWith('/career-projections') },
 		{ href: '/scatterplot', label: 'Scatterplot', match: (path) => path === '/scatterplot' },
 		{ href: '/compare', label: 'Compare', match: (path) => path === '/compare' },
 		{ href: '/rate', label: 'Rate a Player', match: (path) => path === '/rate' },
@@ -524,10 +531,21 @@
                 />
             </span>
         </a>
-		<span class="mobile-current-page">{currentPageLabel}</span>
+		{#if $page.url.pathname === '/' && !timeMachine.date}
+			<a class="mobile-current-page careers-link" href="/career-projections">Career Projections <span aria-hidden="true">→</span></a>
+		{:else}
+			<span class="mobile-current-page">{currentPageLabel}</span>
+		{/if}
         <div class="links desktop-links">
 			{#each primaryNavItems as item (item.href)}
-				<a href={navHref(item.href)} class:active={isNavItemActive(item, $page.url.pathname)}>{item.label}</a>
+				{@const short = compactLabels.get(item.href)}
+				<a href={navHref(item.href)} class:active={isNavItemActive(item, $page.url.pathname)} aria-label={short ? item.label : undefined}>
+					{#if short}
+						<span class="nav-full">{item.label}</span><span class="nav-compact">{short}</span>
+					{:else}
+						{item.label}
+					{/if}
+				</a>
 			{/each}
 			<details class="nav-more" class:active={moreMenuActive} bind:this={moreMenu}>
 				<!-- A dot on the button says there's something new, or nobody sees the count until they
@@ -1034,6 +1052,39 @@
 		white-space: nowrap;
 	}
 
+	/* The space between the logo and controls changes with view, font and Time Machine. */
+	.desktop-links {
+		container-type: inline-size;
+	}
+
+	.nav-compact {
+		display: none;
+	}
+
+	@container (max-width: 1170px) {
+		.desktop-links > a,
+		.nav-more summary {
+			padding-inline: 7px;
+		}
+	}
+
+	@container (max-width: 1090px) {
+		.nav-full {
+			display: none;
+		}
+
+		.nav-compact {
+			display: inline;
+		}
+	}
+
+	@container (max-width: 970px) {
+		.desktop-links > a,
+		.nav-more summary {
+			padding-inline: 5px;
+		}
+	}
+
 	.nav-more,
 	.display-menu {
 		position: relative;
@@ -1400,6 +1451,13 @@
 		.mobile-current-page {
 			display: block;
 			flex: 1 1 auto;
+		}
+
+		.careers-link {
+			color: var(--accent);
+			padding-block: 7px;
+			white-space: normal;
+			text-decoration: none;
 		}
 
 		.font-select {
